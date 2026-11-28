@@ -12,7 +12,11 @@ import {
   Link,
   Eye,
   Layers,
+  Zap,
+  ExternalLink,
 } from 'lucide-react';
+import { ClientLaunchModal } from '@/components/ClientLaunchModal';
+import { getClientSchemeUrl, launchClient, type SupportedClient } from '@/lib/client-launcher';
 import type {
   ProfileDetailDto,
   ProfileSummaryDto,
@@ -44,6 +48,16 @@ const TARGET_FORMATS: TargetFormat[] = [
   'quanx',
   'base64',
 ];
+
+const TARGET_TO_CLIENT: Record<TargetFormat, SupportedClient> = {
+  mihomo: 'clash',
+  singbox: 'singbox',
+  surge: 'surge',
+  loon: 'loon',
+  shadowrocket: 'shadowrocket',
+  quanx: 'quanx',
+  base64: 'shadowrocket',
+};
 
 export function ProfilesPage({
   onJumpToPreview,
@@ -79,6 +93,7 @@ export function ProfilesPage({
     title: '',
     url: '',
   });
+  const [launchState, setLaunchState] = useState<{ open: boolean; title: string; url: string } | null>(null);
 
   const profilesQuery = useQuery({ queryKey: ['profiles'], queryFn: api.listProfiles });
   const templatesQuery = useQuery({ queryKey: ['templates'], queryFn: api.listTemplates });
@@ -204,6 +219,16 @@ export function ProfilesPage({
     try {
       const detail = await api.getProfile(id);
       setLinksModalProfile(detail);
+    } catch (err) {
+      toast.error('获取订阅链接失败', err instanceof Error ? err.message : undefined);
+    }
+  };
+
+  const openLaunchProfile = async (id: string) => {
+    try {
+      const detail = await api.getProfile(id);
+      const autoUrl = getUrlForTarget(detail, 'auto');
+      setLaunchState({ open: true, title: detail.name, url: autoUrl });
     } catch (err) {
       toast.error('获取订阅链接失败', err instanceof Error ? err.message : undefined);
     }
@@ -344,6 +369,15 @@ export function ProfilesPage({
                       onClick={() => openLinksModal(p.id)}
                     >
                       <Link className="h-3 w-3 shrink-0" /> 链接与二维码
+                    </Button>
+                    <Button
+                      size="xs"
+                      variant="outline"
+                      className="gap-1 whitespace-nowrap px-2 text-indigo-600 hover:bg-indigo-50 dark:text-indigo-400 dark:hover:bg-indigo-950/50"
+                      onClick={() => openLaunchProfile(p.id)}
+                      title="一键调起本地 Clash、小火箭、Sing-box 等客户端"
+                    >
+                      <Zap className="h-3 w-3 shrink-0 fill-amber-500 text-amber-500" /> 调起客户端
                     </Button>
                     <Button
                       size="xs"
@@ -606,7 +640,19 @@ export function ProfilesPage({
                 <span className="text-xs font-semibold text-indigo-900 dark:text-indigo-200">
                   通用智能链接 (根据客户端 User-Agent 自动匹配格式)
                 </span>
-                <div className="flex gap-1.5">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <Button
+                    size="xs"
+                    variant="primary"
+                    className="gap-1 shadow-xs"
+                    onClick={() => {
+                      const url = getUrlForTarget(linksModalProfile, 'auto');
+                      setLaunchState({ open: true, title: linksModalProfile.name, url });
+                    }}
+                    title="调起本地 Clash / 小火箭等客户端"
+                  >
+                    <Zap className="h-3 w-3 fill-current" /> 调起客户端
+                  </Button>
                   <Button
                     size="xs"
                     variant="outline"
@@ -657,9 +703,24 @@ export function ProfilesPage({
                         <Button
                           size="xs"
                           variant="outline"
+                          className="gap-1 text-indigo-600 hover:bg-indigo-50 dark:text-indigo-400 dark:hover:bg-indigo-950/50"
+                          onClick={() => {
+                            const clientKey = TARGET_TO_CLIENT[fmt];
+                            const schemeUrl = getClientSchemeUrl(clientKey, url, linksModalProfile.name);
+                            launchClient(schemeUrl);
+                            toast.success(`正在唤起 ${meta.shortLabel}`, '若未自动唤醒，请确认本地已安装对应客户端');
+                          }}
+                          title={`直接调起 ${meta.shortLabel} 客户端`}
+                        >
+                          <ExternalLink className="h-3 w-3" /> 调起
+                        </Button>
+                        <Button
+                          size="xs"
+                          variant="outline"
                           onClick={async () => {
                             if (await copyToClipboard(url)) toast.success(`已复制 ${meta.shortLabel} 链接`);
                           }}
+                          title="复制订阅链接"
                         >
                           <Copy className="h-3 w-3" />
                         </Button>
@@ -673,6 +734,7 @@ export function ProfilesPage({
                               url,
                             })
                           }
+                          title="显示二维码"
                         >
                           <QrCode className="h-3 w-3" />
                         </Button>
@@ -713,6 +775,13 @@ export function ProfilesPage({
         onClose={() => setQrState((p) => ({ ...p, open: false }))}
         title={qrState.title}
         url={qrState.url}
+      />
+
+      <ClientLaunchModal
+        open={Boolean(launchState?.open)}
+        onClose={() => setLaunchState(null)}
+        title={launchState?.title ?? ''}
+        url={launchState?.url ?? ''}
       />
     </div>
   );

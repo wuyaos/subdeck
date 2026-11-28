@@ -14,7 +14,9 @@ import {
   Globe,
   Eye,
   Sparkles,
+  Zap,
 } from 'lucide-react';
+import { ClientLaunchModal } from '@/components/ClientLaunchModal';
 import type { ManualNodeDto, SourceSummaryDto } from '@subdeck/shared';
 import { api, ApiError } from '@/lib/api-client';
 import { formatBytes, formatExpiry, formatRelativeTime } from '@/lib/format';
@@ -70,6 +72,7 @@ export function SourcesPage() {
 
   const [nodeModalOpen, setNodeModalOpen] = useState(false);
   const [editingNode, setEditingNode] = useState<ManualNodeDto | null>(null);
+  const [launchState, setLaunchState] = useState<{ open: boolean; title: string; url: string } | null>(null);
 
   const sourcesQuery = useQuery({
     queryKey: ['sources'],
@@ -293,6 +296,19 @@ export function SourcesPage() {
     }
   };
 
+  const openLaunchSource = async (src: SourceSummaryDto) => {
+    try {
+      const detail = await api.getSource(src.id);
+      if (!detail.url) {
+        toast.error('未找到该订阅源的远程链接');
+        return;
+      }
+      setLaunchState({ open: true, title: detail.name, url: detail.url });
+    } catch (err) {
+      toast.error('加载订阅源链接失败', err instanceof Error ? err.message : undefined);
+    }
+  };
+
   const openEditManualNode = async (id: string) => {
     try {
       const detail = await api.getManualNode(id);
@@ -467,17 +483,28 @@ export function SourcesPage() {
                       )}
                     </div>
 
-                    <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3 dark:border-slate-800">
-                      <div className="flex items-center gap-1.5">
+                    <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3 dark:border-slate-800">
+                      <div className="flex flex-wrap items-center gap-1.5">
                         {src.kind === 'subscription' && (
-                          <Button
-                            size="xs"
-                            variant="outline"
-                            loading={syncMutation.isPending && syncMutation.variables === src.id}
-                            onClick={() => syncMutation.mutate(src.id)}
-                          >
-                            <RefreshCw className="h-3 w-3" /> 同步
-                          </Button>
+                          <>
+                            <Button
+                              size="xs"
+                              variant="outline"
+                              loading={syncMutation.isPending && syncMutation.variables === src.id}
+                              onClick={() => syncMutation.mutate(src.id)}
+                            >
+                              <RefreshCw className="h-3 w-3" /> 同步
+                            </Button>
+                            <Button
+                              size="xs"
+                              variant="outline"
+                              className="gap-1 whitespace-nowrap text-indigo-600 hover:bg-indigo-50 dark:text-indigo-400 dark:hover:bg-indigo-950/50"
+                              onClick={() => openLaunchSource(src)}
+                              title="一键调起 Clash、小火箭等客户端导入此订阅源"
+                            >
+                              <Zap className="h-3 w-3 shrink-0 fill-amber-500 text-amber-500" /> 调起客户端
+                            </Button>
+                          </>
                         )}
                         <Button size="xs" variant="ghost" onClick={() => setViewingSource(src)}>
                           <Eye className="h-3 w-3" /> 节点
@@ -781,6 +808,19 @@ export function SourcesPage() {
         subtitle="当前最新快照解析结果（凭据已脱敏）"
         maxWidth="max-w-3xl"
       >
+        {viewingSource?.kind === 'subscription' && (
+          <div className="flex justify-end pb-3">
+            <Button
+              size="xs"
+              variant="primary"
+              className="gap-1 shadow-xs"
+              onClick={() => openLaunchSource(viewingSource!)}
+              title="一键调起 Clash、小火箭等客户端导入此源"
+            >
+              <Zap className="h-3.5 w-3.5 fill-current" /> 调起客户端导入此源
+            </Button>
+          </div>
+        )}
         {sourceNodesQuery.isLoading ? (
           <div className="py-12 text-center text-xs text-slate-400">正在加载节点...</div>
         ) : (sourceNodesQuery.data?.length ?? 0) === 0 ? (
@@ -882,6 +922,13 @@ export function SourcesPage() {
         sources={sources}
         saving={saveManualNodeMutation.isPending}
         onSubmit={(payload) => saveManualNodeMutation.mutate(payload)}
+      />
+
+      <ClientLaunchModal
+        open={Boolean(launchState?.open)}
+        onClose={() => setLaunchState(null)}
+        title={launchState?.title ?? ''}
+        url={launchState?.url ?? ''}
       />
     </div>
   );

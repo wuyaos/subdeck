@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
-import { Copy, Download } from 'lucide-react';
+import { Copy, Download, Zap } from 'lucide-react';
+import { launchClient, getClientSchemeUrl } from '@/lib/client-launcher';
 import { Button, Modal } from './ui/Primitives';
 import { copyToClipboard } from '@/lib/format';
 import { useToast } from './ui/Toast';
@@ -71,28 +72,42 @@ export function QrModal({
           <p className="break-all font-mono text-[11px] text-slate-600 dark:text-slate-300">{url}</p>
         </div>
 
-        <div className="flex w-full gap-2">
+        <div className="flex w-full flex-col gap-2">
           <Button
-            variant="outline"
-            className="flex-1"
-            onClick={async () => {
-              const ok = await copyToClipboard(url);
-              if (ok) toast.success('订阅链接已复制');
+            variant="primary"
+            className="w-full gap-1.5 shadow-xs"
+            onClick={() => {
+              const clashScheme = getClientSchemeUrl('clash', url, title);
+              launchClient(clashScheme);
+              toast.success('正在唤起 Clash 客户端', '若未自动唤醒，请确认本地已安装客户端');
             }}
           >
-            <Copy className="h-3.5 w-3.5" />
-            复制链接
+            <Zap className="h-3.5 w-3.5 fill-current" />
+            立即调起 Clash
           </Button>
-          {dataUrl && (
-            <a
-              href={dataUrl}
-              download={`${title.replace(/[^a-zA-Z0-9_-]/g, '_')}-qr.png`}
-              className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+          <div className="flex w-full gap-2">
+            <Button
+              variant="outline"
+              className="flex-1"
+              onClick={async () => {
+                const ok = await copyToClipboard(url);
+                if (ok) toast.success('订阅链接已复制');
+              }}
             >
-              <Download className="h-3.5 w-3.5" />
-              保存图片
-            </a>
-          )}
+              <Copy className="h-3.5 w-3.5" />
+              复制链接
+            </Button>
+            {dataUrl && (
+              <a
+                href={dataUrl}
+                download={`${title.replace(/[^a-zA-Z0-9_-]/g, '_')}-qr.png`}
+                className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+              >
+                <Download className="h-3.5 w-3.5" />
+                保存图片
+              </a>
+            )}
+          </div>
         </div>
       </div>
     </Modal>
