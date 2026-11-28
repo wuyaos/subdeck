@@ -613,6 +613,17 @@ export function StrategyRoutingTab({
                             ) : (
                               <ChevronRight className="h-3.5 w-3.5 text-slate-400" />
                             )}
+                            {group.icon ? (
+                              <img
+                                src={group.icon}
+                                alt=""
+                                className="h-4 w-4 shrink-0 rounded object-contain"
+                                loading="lazy"
+                                onError={(e) => {
+                                  (e.currentTarget as HTMLImageElement).style.display = 'none';
+                                }}
+                              />
+                            ) : null}
                             <span className="truncate text-xs font-semibold text-slate-900 dark:text-slate-100">
                               {group.name}
                             </span>

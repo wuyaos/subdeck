@@ -91,6 +91,32 @@ function renderTypeIcon(type: string, editorKind: ClientViewGroup['editorKind'])
   }
 }
 
+function ClientGroupIcon({
+  icon,
+  type,
+  editorKind,
+}: {
+  icon?: string;
+  type: string;
+  editorKind: ClientViewGroup['editorKind'];
+}) {
+  const [hasError, setHasError] = useState(false);
+
+  if (icon && !hasError) {
+    return (
+      <img
+        src={icon}
+        alt=""
+        className="h-4 w-4 shrink-0 rounded object-contain"
+        loading="lazy"
+        onError={() => setHasError(true)}
+      />
+    );
+  }
+
+  return renderTypeIcon(type, editorKind);
+}
+
 export function ClientVisualGraph({
   templateId,
   ir,
@@ -393,7 +419,7 @@ export function ClientVisualGraph({
                         )}
                       </button>
 
-                      {renderTypeIcon(group.compiledType, group.editorKind)}
+                      <ClientGroupIcon icon={group.icon} type={group.compiledType} editorKind={group.editorKind} />
 
                       <span className="truncate text-xs font-semibold text-slate-900 dark:text-slate-100">
                         {group.displayName}
