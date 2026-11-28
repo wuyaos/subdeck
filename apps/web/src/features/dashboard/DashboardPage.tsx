@@ -238,9 +238,10 @@ export function DashboardPage({
                     style={{ width: `${usagePct}%` }}
                   />
                 </div>
-                <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">
-                  已用 {formatBytes(summary.totalUsed)} / {formatBytes(summary.totalQuota)} |{' '}
-                  {summary.nearestExpire ? expiryInfo.label : '未报告到期时间'}
+                <p className="flex flex-wrap items-center gap-x-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+                  <span>已用 {formatBytes(summary.totalUsed)} / {formatBytes(summary.totalQuota)}</span>
+                  <span className="opacity-40">|</span>
+                  <span>{summary.nearestExpire ? expiryInfo.label : '未报告到期时间'}</span>
                 </p>
               </>
             ) : (
@@ -267,7 +268,7 @@ export function DashboardPage({
             </div>
           </div>
           <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">
-            累计客户端订阅拉取 {summary.totalAccess} 次 | 模板 {templates.length} 个
+            累计拉取 {summary.totalAccess} 次 | 模板 {templates.length} 个
           </p>
         </Card>
       </div>
@@ -419,12 +420,16 @@ export function DashboardPage({
                           {p.enabled ? '启用' : '停用'}
                         </Badge>
                       </div>
-                      <p className="mt-0.5 truncate text-[11px] text-slate-500 dark:text-slate-400">
-                        模板: {p.templateName || templateNameMap.get(p.templateId) || p.templateId} |{' '}
-                        {p.defaultTarget === 'auto'
-                          ? '自动识别'
-                          : TARGET_FORMAT_META[p.defaultTarget].shortLabel}{' '}
-                        | 拉取 {p.accessCount} 次
+                      <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+                        <span className="max-w-[140px] truncate">{p.templateName || templateNameMap.get(p.templateId) || p.templateId}</span>
+                        <span className="opacity-40">|</span>
+                        <span>
+                          {p.defaultTarget === 'auto'
+                            ? '自动识别'
+                            : TARGET_FORMAT_META[p.defaultTarget].shortLabel}
+                        </span>
+                        <span className="opacity-40">|</span>
+                        <span>拉取 {p.accessCount} 次</span>
                       </p>
                     </div>
                     <Button
@@ -481,14 +486,9 @@ export function DashboardPage({
                       <span className="truncate font-medium text-slate-800 dark:text-slate-200">
                         {log.action}
                       </span>
-                      {log.targetId && (
-                        <span className="hidden truncate font-mono text-[11px] text-slate-400 sm:inline dark:text-slate-500">
-                          {log.targetId}
-                        </span>
-                      )}
                     </div>
                     <span className="shrink-0 font-mono text-[11px] text-slate-400 dark:text-slate-500">
-                      {formatDateTime(log.createdAt)}
+                      {formatRelativeTime(log.createdAt)}
                     </span>
                   </div>
                 ))}

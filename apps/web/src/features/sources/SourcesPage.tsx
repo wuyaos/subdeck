@@ -441,8 +441,12 @@ export function SourcesPage() {
                             {src.prefixTag && <Badge tone="indigo">[{src.prefixTag}]</Badge>}
                             {!src.enabled && <Badge tone="neutral">已禁用</Badge>}
                           </div>
-                          <p className="mt-0.5 text-xs text-slate-400 dark:text-slate-400">
-                            {src.kind === 'subscription' ? '远程订阅' : '手动合集'} / {src.nodeCount} 节点 / 上次同步 {formatRelativeTime(src.lastSyncAt)}
+                          <p className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-slate-500 dark:text-slate-400">
+                            <span>{src.kind === 'subscription' ? '远程订阅' : '手动合集'}</span>
+                            <span className="opacity-40">/</span>
+                            <span>{src.nodeCount} 节点</span>
+                            <span className="opacity-40">/</span>
+                            <span className="whitespace-nowrap">上次同步 {formatRelativeTime(src.lastSyncAt)}</span>
                           </p>
                         </div>
                         {statusBadge}
@@ -506,17 +510,18 @@ export function SourcesPage() {
                             </Button>
                           </>
                         )}
-                        <Button size="xs" variant="ghost" onClick={() => setViewingSource(src)}>
-                          <Eye className="h-3 w-3" /> 节点
+                        <Button size="xs" variant="outline" onClick={() => setViewingSource(src)}>
+                          <Eye className="h-3 w-3" /> 节点池
                         </Button>
                       </div>
-                      <div className="flex items-center gap-1">
-                        <Button size="xs" variant="ghost" onClick={() => openEditSource(src.id)}>
+                      <div className="ml-auto flex items-center gap-1">
+                        <Button size="xs" variant="ghost" onClick={() => openEditSource(src.id)} title="编辑订阅源">
                           <Pencil className="h-3 w-3" />
                         </Button>
                         <Button
                           size="xs"
                           variant="ghost"
+                          title="删除订阅源"
                           onClick={() => {
                             if (confirm(`确认删除订阅源「${src.name}」及其所有快照？`)) {
                               deleteSourceMutation.mutate(src.id);

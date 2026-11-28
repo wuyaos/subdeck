@@ -259,7 +259,7 @@ export function TemplatesPage({
           <Sparkles className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" />
           <span>内置精品预设 (点击查看，或一键克隆为自己的模板)</span>
         </div>
-        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
           {builtinTemplates.map((tpl: TemplateSummaryDto) => {
             const presetInfo = tpl.presetKey ? PRESET_BADGE_MAP[tpl.presetKey] : undefined;
             const selected = selectedId === tpl.id;
@@ -267,24 +267,27 @@ export function TemplatesPage({
               <div
                 key={tpl.id}
                 onClick={() => setSelectedId(tpl.id)}
-                className={`flex cursor-pointer flex-col justify-between rounded-xl border p-3 transition-all ${
+                className={`flex h-full cursor-pointer flex-col justify-between rounded-2xl border p-3.5 transition-all ${
                   selected
-                    ? 'border-indigo-500 bg-indigo-50/50 ring-2 ring-indigo-500/10 dark:border-indigo-500 dark:bg-indigo-950/40 dark:ring-indigo-500/20'
-                    : 'border-slate-200 bg-white hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-slate-700'
+                    ? 'border-indigo-500 bg-indigo-50/60 ring-2 ring-indigo-500/20 shadow-xs dark:border-indigo-500 dark:bg-indigo-950/40 dark:ring-indigo-500/30'
+                    : 'border-slate-200/90 bg-white hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-slate-700'
                 }`}
               >
                 <div>
-                  <div className="flex items-center justify-between gap-1">
-                    <span className="truncate text-xs font-bold text-slate-900 dark:text-slate-100">
+                  <div className="flex items-center justify-between gap-1.5">
+                    <span
+                      className="truncate text-xs font-bold text-slate-900 dark:text-slate-100"
+                      title={presetInfo?.label ?? tpl.name}
+                    >
                       {presetInfo?.label ?? tpl.name}
                     </span>
                     <Badge tone="neutral">内置</Badge>
                   </div>
-                  <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                  <p className="mt-1.5 min-h-[2.25rem] text-[11px] text-slate-500 dark:text-slate-400 line-clamp-2">
                     {presetInfo?.desc ?? `${tpl.groupCount} 策略组 / ${tpl.ruleSetCount} 规则集`}
                   </p>
                 </div>
-                <div className="mt-2.5 flex justify-end">
+                <div className="mt-3 flex justify-end">
                   <Button
                     size="xs"
                     variant="outline"
@@ -308,12 +311,12 @@ export function TemplatesPage({
 
       {/* User Templates Selector Bar */}
       <Card className="flex flex-wrap items-center justify-between gap-3 p-4">
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
           <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">当前编辑模板:</span>
           <Select
             value={selectedId ?? ''}
             onChange={(e) => setSelectedId(e.target.value)}
-            className="w-72"
+            className="w-64 sm:w-72"
           >
             {userTemplates.length > 0 && (
               <optgroup label="我的自定义模板">
@@ -334,7 +337,7 @@ export function TemplatesPage({
           </Select>
 
           {currentMeta && (
-            <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+            <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
               <Badge tone="neutral">v{revision}</Badge>
               {currentMeta.referencingProfileCount > 0 && (
                 <Badge tone="sky">被 {currentMeta.referencingProfileCount} 个分发绑定</Badge>

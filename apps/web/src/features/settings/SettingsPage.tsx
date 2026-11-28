@@ -259,7 +259,7 @@ export function SettingsPage() {
               />
             </FieldLabel>
             <div className="flex justify-end pt-2">
-              <Button type="submit" size="sm" variant="secondary" loading={changePasswordMutation.isPending}>
+              <Button type="submit" size="sm" variant="primary" loading={changePasswordMutation.isPending}>
                 <KeyRound className="h-3.5 w-3.5" /> 更新密码
               </Button>
             </div>
@@ -385,7 +385,7 @@ export function SettingsPage() {
               />
             </FieldLabel>
 
-            <div className="flex flex-wrap gap-2">
+            <div className="flex justify-end pt-1">
               <Button
                 size="sm"
                 variant="outline"

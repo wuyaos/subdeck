@@ -329,7 +329,7 @@ export function ProfilesPage({
                             title="前往模板工坊编辑此模板"
                           >
                             <Layers className="h-3 w-3" />
-                            编辑模板
+                            编辑
                           </button>
                         )}
                       </div>
@@ -346,12 +346,6 @@ export function ProfilesPage({
                       </span>
                     </div>
                     <div className="flex justify-between gap-2">
-                      <span className="shrink-0 text-slate-400 dark:text-slate-400">Token 前缀</span>
-                      <span className="font-mono text-[11px] text-slate-700 dark:text-slate-300">
-                        {p.tokenPrefix}…
-                      </span>
-                    </div>
-                    <div className="flex justify-between gap-2">
                       <span className="shrink-0 text-slate-400 dark:text-slate-400">拉取统计</span>
                       <span className="truncate tabular-nums">
                         {p.accessCount} 次 / 最近 {formatRelativeTime(p.lastAccessAt)}
@@ -360,20 +354,21 @@ export function ProfilesPage({
                   </div>
                 </div>
 
-                <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3 dark:border-slate-800">
-                  <div className="flex flex-wrap items-center gap-1.5">
+                <div className="mt-4 space-y-2 border-t border-slate-100 pt-3 dark:border-slate-800">
+                  <div className="grid grid-cols-3 gap-1.5">
                     <Button
                       size="xs"
                       variant="primary"
-                      className="whitespace-nowrap"
+                      className="w-full truncate px-1"
                       onClick={() => openLinksModal(p.id)}
+                      title="查看订阅链接与客户端二维码"
                     >
-                      <Link className="h-3 w-3 shrink-0" /> 链接与二维码
+                      <Link className="h-3 w-3 shrink-0" /> 链接二维码
                     </Button>
                     <Button
                       size="xs"
                       variant="outline"
-                      className="gap-1 whitespace-nowrap text-indigo-600 hover:bg-indigo-50 dark:text-indigo-400 dark:hover:bg-indigo-950/50"
+                      className="w-full truncate px-1 text-indigo-600 hover:bg-indigo-50 dark:text-indigo-400 dark:hover:bg-indigo-950/50"
                       onClick={() => openLaunchProfile(p.id)}
                       title="一键调起本地 Clash、小火箭、Sing-box 等客户端"
                     >
@@ -382,44 +377,49 @@ export function ProfilesPage({
                     <Button
                       size="xs"
                       variant="outline"
-                      className="whitespace-nowrap"
+                      className="w-full truncate px-1"
                       onClick={() => onJumpToPreview?.(p.id)}
+                      title="实时预览各客户端配置输出"
                     >
                       <Eye className="h-3 w-3 shrink-0" /> 预览输出
                     </Button>
                   </div>
-                  <div className="ml-auto flex items-center gap-1">
-                    <Button
-                      size="xs"
-                      variant="ghost"
-                      className="whitespace-nowrap"
-                      onClick={() => openClone(p)}
-                      title="克隆为新分发配置"
-                    >
-                      <CopyPlus className="h-3 w-3 shrink-0" /> 克隆
-                    </Button>
-                    <Button
-                      size="xs"
-                      variant="ghost"
-                      onClick={() => openEdit(p)}
-                      title="编辑配置"
-                      aria-label="编辑配置"
-                    >
-                      <Pencil className="h-3 w-3" />
-                    </Button>
-                    <Button
-                      size="xs"
-                      variant="ghost"
-                      title="删除配置"
-                      aria-label="删除配置"
-                      onClick={() => {
-                        if (confirm(`确认删除分发配置「${p.name}」？旧链接将立即失效。`)) {
-                          deleteMutation.mutate(p.id);
-                        }
-                      }}
-                    >
-                      <Trash2 className="h-3 w-3 text-rose-500" />
-                    </Button>
+                  <div className="flex items-center justify-between pt-0.5 text-xs">
+                    <span className="font-mono text-[11px] text-slate-400 dark:text-slate-500">
+                      Token: {p.tokenPrefix}…
+                    </span>
+                    <div className="flex items-center gap-1">
+                      <Button
+                        size="xs"
+                        variant="ghost"
+                        onClick={() => openClone(p)}
+                        title="克隆为新分发配置"
+                      >
+                        <CopyPlus className="h-3 w-3 shrink-0" /> 克隆
+                      </Button>
+                      <Button
+                        size="xs"
+                        variant="ghost"
+                        onClick={() => openEdit(p)}
+                        title="编辑配置"
+                        aria-label="编辑配置"
+                      >
+                        <Pencil className="h-3 w-3" /> 编辑
+                      </Button>
+                      <Button
+                        size="xs"
+                        variant="ghost"
+                        title="删除配置"
+                        aria-label="删除配置"
+                        onClick={() => {
+                          if (confirm(`确认删除分发配置「${p.name}」？旧链接将立即失效。`)) {
+                            deleteMutation.mutate(p.id);
+                          }
+                        }}
+                      >
+                        <Trash2 className="h-3 w-3 text-rose-500" />
+                      </Button>
+                    </div>
                   </div>
                 </div>
               </Card>
