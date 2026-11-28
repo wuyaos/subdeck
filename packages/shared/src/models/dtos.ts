@@ -477,7 +477,7 @@ export const SystemHealthDtoSchema = z.object({
 export type SystemHealthDto = z.infer<typeof SystemHealthDtoSchema>;
 
 export const SystemSettingsDtoSchema = z.object({
-  defaultFetchUserAgent: z.string().default('clash-verge/v2.2.3'),
+  defaultFetchUserAgent: z.string().default('mihomo'),
   upstreamProxyEnabled: z.boolean().default(false),
   upstreamProxyUrlRedacted: z.string().nullable().default(null),
   hasUpstreamProxy: z.boolean().default(false),

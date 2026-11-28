@@ -10,6 +10,7 @@ export const ProxyProtocolSchema = z.enum([
   'wireguard',
   'socks5',
   'http',
+  'anytls',
 ]);
 export type ProxyProtocol = z.infer<typeof ProxyProtocolSchema>;
 

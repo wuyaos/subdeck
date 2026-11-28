@@ -260,6 +260,18 @@ export function parseSingboxJsonOutbounds(
         ...(asString(item.password) ? { password: asString(item.password) } : {}),
         ...(tls ? { tls } : {}),
       });
+    } else if (type === 'anytls') {
+      const password = asString(item.password);
+      if (!password) continue;
+      nodes.push({
+        id: nodeId,
+        name,
+        protocol: 'anytls',
+        server,
+        port,
+        password,
+        ...(tls ? { tls } : {}),
+      });
     } else {
       warnings.push(`Skipped unsupported Sing-box outbound type "${type}" ("${name}")`);
     }

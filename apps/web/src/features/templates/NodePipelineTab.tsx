@@ -14,6 +14,7 @@ const PROTOCOL_OPTIONS: ProxyProtocol[] = [
   'wireguard',
   'socks5',
   'http',
+  'anytls',
 ];
 
 export function NodePipelineTab({

@@ -14,6 +14,7 @@ const MIHOMO_PROTOCOLS: ReadonlySet<ProxyProtocol> = new Set([
   'wireguard',
   'socks5',
   'http',
+  'anytls',
 ]);
 
 function resolveBuiltinName(target: BuiltinTarget): string {
@@ -70,7 +71,7 @@ function serializeMihomoTls(node: ResolvedProxyNode, out: Record<string, unknown
     if (tls.enabled) out.tls = true;
   }
   if (tls.serverName) {
-    if (node.protocol === 'trojan' || node.protocol === 'hysteria2' || node.protocol === 'tuic') {
+    if (node.protocol === 'trojan' || node.protocol === 'hysteria2' || node.protocol === 'tuic' || node.protocol === 'anytls') {
       out.sni = tls.serverName;
     } else {
       out.servername = tls.serverName;
@@ -156,6 +157,10 @@ function serializeMihomoProxy(node: ResolvedProxyNode): Record<string, unknown> 
     case 'http':
       if (node.username) out.username = node.username;
       if (node.password) out.password = node.password;
+      serializeMihomoTls(node, out);
+      break;
+    case 'anytls':
+      out.password = node.password ?? '';
       serializeMihomoTls(node, out);
       break;
   }

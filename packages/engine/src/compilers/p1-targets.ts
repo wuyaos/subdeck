@@ -35,6 +35,7 @@ const SHADOWROCKET_PROTOCOLS: ReadonlySet<ProxyProtocol> = new Set([
   'wireguard',
   'socks5',
   'http',
+  'anytls',
 ]);
 
 const QUANX_PROTOCOLS: ReadonlySet<ProxyProtocol> = new Set([
@@ -69,6 +70,8 @@ function formatSurgeProxyLine(node: ResolvedProxyNode): string {
       return `${node.name} = socks5, ${node.server}, ${node.port}${node.username ? `, username=${node.username}` : ''}${node.password ? `, password=${node.password}` : ''}`;
     case 'http':
       return `${node.name} = ${node.tls?.enabled ? 'https' : 'http'}, ${node.server}, ${node.port}${node.username ? `, username=${node.username}` : ''}${node.password ? `, password=${node.password}` : ''}`;
+    case 'anytls':
+      return `${node.name} = anytls, ${node.server}, ${node.port}, password=${node.password ?? ''}${tlsPart}`;
     default:
       return `${node.name} = custom, ${node.server}, ${node.port}`;
   }

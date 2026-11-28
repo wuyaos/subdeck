@@ -637,6 +637,23 @@ export function parseProxyUri(rawLine: string, nodeId: string): ProxyNode | null
     };
   }
 
+  if (scheme === 'anytls') {
+    const password = safeDecodeStrict(parts.userinfo);
+    if (!password) return null;
+    const tls = parseTlsFromParams(parts.params, true);
+    const udpParam = parseBoolParam(parts.params.get('udp') ?? undefined);
+    return {
+      id: nodeId,
+      name: parts.name,
+      protocol: 'anytls',
+      server: parts.server,
+      port: parts.port,
+      password,
+      udp: udpParam ?? true,
+      ...(tls ? { tls } : {}),
+    };
+  }
+
   return null;
 }
 
@@ -804,6 +821,13 @@ export function encodeProxyUri(node: ProxyNode): string | null {
         ? `${encodeURIComponent(node.username)}:${encodeURIComponent(node.password ?? '')}@`
         : '';
       return `${scheme}://${auth}${host}:${node.port}#${tag}`;
+    }
+    case 'anytls': {
+      const params = new URLSearchParams();
+      appendTlsParams(params, node.tls);
+      if (node.udp !== undefined) params.set('udp', node.udp ? '1' : '0');
+      const q = params.toString();
+      return `anytls://${encodeURIComponent(node.password ?? '')}@${host}:${node.port}${q ? `?${q}` : ''}#${tag}`;
     }
   }
 }

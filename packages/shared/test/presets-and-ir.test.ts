@@ -183,7 +183,7 @@ describe('Emoji Rules, Exclude Remarks, Flag-Fronting, Icon Map & Catalog', () =
 
 describe('ProxyNode, IP-ASN CustomRule, and Diagnostic Schemas', () => {
   it('supports all 9 proxy protocols and IP-ASN custom rule', () => {
-    const protocols = ['vless', 'vmess', 'trojan', 'ss', 'hysteria2', 'tuic', 'wireguard', 'socks5', 'http'] as const;
+    const protocols = ['vless', 'vmess', 'trojan', 'ss', 'hysteria2', 'tuic', 'wireguard', 'socks5', 'http', 'anytls'] as const;
     for (const protocol of protocols) {
       const node = ProxyNodeSchema.parse({
         id: `node-${protocol}`,

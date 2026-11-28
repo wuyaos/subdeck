@@ -14,6 +14,7 @@ const SINGBOX_PROTOCOLS: ReadonlySet<ProxyProtocol> = new Set([
   'wireguard',
   'socks5',
   'http',
+  'anytls',
 ]);
 
 const MCX_SING_BASE = 'https://github.com/MetaCubeX/meta-rules-dat/raw/refs/heads/sing/geo';
@@ -186,6 +187,15 @@ function serializeSingboxOutbound(node: ResolvedProxyNode): Record<string, unkno
       base.server_port = node.port;
       if (node.username) base.username = node.username;
       if (node.password) base.password = node.password;
+      const tls = serializeSingboxTls(node);
+      if (tls) base.tls = tls;
+      break;
+    }
+    case 'anytls': {
+      base.type = 'anytls';
+      base.server = node.server;
+      base.server_port = node.port;
+      base.password = node.password ?? '';
       const tls = serializeSingboxTls(node);
       if (tls) base.tls = tls;
       break;

@@ -91,6 +91,7 @@ export const PROTOCOLS: ProxyProtocol[] = [
   'wireguard',
   'socks5',
   'http',
+  'anytls',
 ];
 
 export function createEmptyMatcher(): NodeMatcher {

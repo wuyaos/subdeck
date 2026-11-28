@@ -18,6 +18,7 @@ const PROTOCOLS: Array<{ value: ProxyProtocol; label: string }> = [
   { value: 'wireguard', label: 'WireGuard' },
   { value: 'socks5', label: 'SOCKS5' },
   { value: 'http', label: 'HTTP / HTTPS' },
+  { value: 'anytls', label: 'AnyTLS' },
 ];
 
 type TransportType = TransportConfig['type'];
@@ -241,7 +242,8 @@ export function ManualNodeModal({
       form.protocol === 'hysteria2' ||
       form.protocol === 'tuic' ||
       form.protocol === 'socks5' ||
-      form.protocol === 'http'
+      form.protocol === 'http' ||
+      form.protocol === 'anytls'
         ? { password: form.password || undefined }
         : {}),
       ...(form.protocol === 'socks5' || form.protocol === 'http'
@@ -400,7 +402,8 @@ export function ManualNodeModal({
           form.protocol === 'ss' ||
           form.protocol === 'hysteria2' ||
           form.protocol === 'socks5' ||
-          form.protocol === 'http') && (
+          form.protocol === 'http' ||
+          form.protocol === 'anytls') && (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {form.protocol === 'ss' && (
               <FieldLabel label="加密算法 (Cipher)">

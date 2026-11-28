@@ -24,7 +24,7 @@ export interface LoadedSystemSettings {
   upstreamProxyUrl: string | null;
 }
 
-const DEFAULT_UA = 'clash-verge/v2.2.3';
+const DEFAULT_UA = 'mihomo';
 const DEFAULT_BRANDING = 'SubDeck';
 const DEFAULT_RULE_MIRROR: RuleMirror = 'jsdelivr-testingcf';
 

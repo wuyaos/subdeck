@@ -25,6 +25,7 @@ describe('Parsers: 9 Protocols, Roundtrip, Userinfo & UA Detection', () => {
       'wireguard://privKey123@wg.example.com:51820?publickey=pubKey456&presharedkey=psk789&address=10.0.0.2/32,fd00::2/128&reserved=1,2,3&mtu=1280#US%20WG',
       'socks5://suser:spass@socks.example.com:1080#Direct%20Socks',
       'http://huser:hpass@http.example.com:8080#Direct%20HTTP',
+      'anytls://ab07c0a4-2059-4770-8e13-629db95f29b5@anytls.example.com:9101?sni=mobile.yangkeduo.com&alpn=h2%2Chttp%2F1.1&insecure=1&fp=chrome&udp=1#HK%20AnyTLS',
     ];
 
     const parsed = parseSubscription(uris.join('\n'), {
@@ -35,7 +36,15 @@ describe('Parsers: 9 Protocols, Roundtrip, Userinfo & UA Detection', () => {
 
     expect(parsed.format).toBe('uri-list');
     expect(parsed.warnings).toHaveLength(0);
-    expect(parsed.nodes).toHaveLength(11);
+    expect(parsed.nodes).toHaveLength(12);
+
+    // Check AnyTLS details
+    expect(parsed.nodes[11]?.protocol).toBe('anytls');
+    expect(parsed.nodes[11]?.password).toBe('ab07c0a4-2059-4770-8e13-629db95f29b5');
+    expect(parsed.nodes[11]?.tls?.serverName).toBe('mobile.yangkeduo.com');
+    expect(parsed.nodes[11]?.tls?.skipCertVerify).toBe(true);
+    expect(parsed.nodes[11]?.tls?.fingerprint).toBe('chrome');
+    expect(parsed.nodes[11]?.udp).toBe(true);
 
     // Check Reality, XHTTP, SS2022, Hy2, TUIC, WG details
     expect(parsed.nodes[0]?.tls?.reality?.publicKey).toBe('PUBKEY123');
@@ -83,6 +92,14 @@ proxies:
     down: 500 Mbps
     ports: 30000-40000
     sni: hy.example.com
+  - name: "AnyTLS Node"
+    type: anytls
+    server: any.example.com
+    port: 9101
+    password: anypass
+    client-fingerprint: chrome
+    udp: true
+    sni: any.example.com
 `;
     const resClash = parseSubscription(clashYaml);
     expect(resClash.format).toBe('clash-yaml');
@@ -91,6 +108,18 @@ proxies:
       upMbps: 100,
       downMbps: 500,
       ports: '30000-40000',
+    });
+    expect(resClash.nodes[1]).toMatchObject({
+      protocol: 'anytls',
+      server: 'any.example.com',
+      port: 9101,
+      password: 'anypass',
+      udp: true,
+      tls: {
+        enabled: true,
+        serverName: 'any.example.com',
+        fingerprint: 'chrome',
+      },
     });
 
     const singboxJson = JSON.stringify({

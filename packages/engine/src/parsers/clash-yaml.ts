@@ -386,6 +386,24 @@ export function parseClashYamlProxies(
         ...(password ? { password } : {}),
         ...(tls ? { tls } : {}),
       });
+    } else if (rawType === 'anytls') {
+      const password = asString(item.password);
+      if (!password) {
+        warnings.push(`Skipped AnyTLS proxy "${name}": missing password`);
+        continue;
+      }
+      const tls = parseClashTls(item, true);
+      nodes.push({
+        id: nodeId,
+        name,
+        protocol: 'anytls',
+        server,
+        port,
+        password,
+        ...(udp !== undefined ? { udp } : { udp: true }),
+        ...(tfo !== undefined ? { tfo } : {}),
+        ...(tls ? { tls } : {}),
+      });
     } else {
       warnings.push(`Skipped unsupported Clash proxy type "${rawType}" ("${name}")`);
     }

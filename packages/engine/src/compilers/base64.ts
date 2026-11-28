@@ -14,6 +14,7 @@ const BASE64_PROTOCOLS: ReadonlySet<ProxyProtocol> = new Set([
   'wireguard',
   'socks5',
   'http',
+  'anytls',
 ]);
 
 export const base64Compiler: CompilerPlugin = {
