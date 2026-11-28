@@ -450,7 +450,7 @@ export function RuleOrderPanel({
               </span>
             )}
             <div className="flex items-center gap-2">
-              <Button size="xs" variant="ghost" onClick={() => setShowAddCustom(false)}>
+              <Button size="xs" variant="outline" onClick={() => setShowAddCustom(false)}>
                 取消
               </Button>
               <Button size="xs" disabled={!newRuleValue.trim()} onClick={handleCreateCustomRule}>

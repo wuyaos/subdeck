@@ -297,14 +297,15 @@ export function DnsTab({
                 {!readOnly && (
                   <Button
                     size="xs"
-                    variant="ghost"
+                    variant="outline"
+                    className="text-rose-600 hover:border-rose-300 hover:text-rose-700 dark:text-rose-400"
                     onClick={() => {
                       const nextHosts = { ...dns.hosts };
                       delete nextHosts[domain];
                       updateDns({ hosts: nextHosts });
                     }}
                   >
-                    <Trash2 className="h-3.5 w-3.5 text-rose-500" />
+                    <Trash2 className="h-3 w-3 text-rose-500" /> 删除
                   </Button>
                 )}
               </div>

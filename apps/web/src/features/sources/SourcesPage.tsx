@@ -487,48 +487,63 @@ export function SourcesPage() {
                       )}
                     </div>
 
-                    <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3 dark:border-slate-800">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        {src.kind === 'subscription' && (
+                    <div className="mt-4 border-t border-slate-100 pt-3 dark:border-slate-800">
+                      <div className="grid grid-cols-5 gap-1.5">
+                        {src.kind === 'subscription' ? (
                           <>
                             <Button
                               size="xs"
                               variant="outline"
+                              className="w-full truncate px-1"
                               loading={syncMutation.isPending && syncMutation.variables === src.id}
                               onClick={() => syncMutation.mutate(src.id)}
+                              title="拉取最新节点与流量数据"
                             >
-                              <RefreshCw className="h-3 w-3" /> 同步
+                              <RefreshCw className="h-3 w-3 shrink-0" /> 同步
                             </Button>
                             <Button
                               size="xs"
                               variant="outline"
-                              className="gap-1 whitespace-nowrap text-indigo-600 hover:bg-indigo-50 dark:text-indigo-400 dark:hover:bg-indigo-950/50"
+                              className="w-full truncate px-1 text-indigo-600 hover:bg-indigo-50 dark:text-indigo-400 dark:hover:bg-indigo-950/50"
                               onClick={() => openLaunchSource(src)}
                               title="一键调起 Clash、小火箭等客户端导入此订阅源"
                             >
-                              <Zap className="h-3 w-3 shrink-0 fill-amber-500 text-amber-500" /> 调起客户端
+                              <Zap className="h-3 w-3 shrink-0 fill-amber-500 text-amber-500" /> 客户端
                             </Button>
                           </>
+                        ) : (
+                          <div className="col-span-2" />
                         )}
-                        <Button size="xs" variant="outline" onClick={() => setViewingSource(src)}>
-                          <Eye className="h-3 w-3" /> 节点池
-                        </Button>
-                      </div>
-                      <div className="ml-auto flex items-center gap-1">
-                        <Button size="xs" variant="ghost" onClick={() => openEditSource(src.id)} title="编辑订阅源">
-                          <Pencil className="h-3 w-3" />
+                        <Button
+                          size="xs"
+                          variant="outline"
+                          className="w-full truncate px-1"
+                          onClick={() => setViewingSource(src)}
+                          title="查看解析得到的节点列表与健康度"
+                        >
+                          <Eye className="h-3 w-3 shrink-0" /> 节点池
                         </Button>
                         <Button
                           size="xs"
-                          variant="ghost"
-                          title="删除订阅源"
+                          variant="outline"
+                          className="w-full truncate px-1"
+                          onClick={() => openEditSource(src.id)}
+                          title="编辑订阅源配置"
+                        >
+                          <Pencil className="h-3 w-3 shrink-0" /> 编辑
+                        </Button>
+                        <Button
+                          size="xs"
+                          variant="outline"
+                          className="w-full truncate px-1 text-rose-600 hover:border-rose-300 hover:text-rose-700 dark:text-rose-400 dark:hover:border-rose-800"
+                          title="删除订阅源及其快照缓存"
                           onClick={() => {
                             if (confirm(`确认删除订阅源「${src.name}」及其所有快照？`)) {
                               deleteSourceMutation.mutate(src.id);
                             }
                           }}
                         >
-                          <Trash2 className="h-3 w-3 text-rose-500" />
+                          <Trash2 className="h-3 w-3 shrink-0 text-rose-500" /> 删除
                         </Button>
                       </div>
                     </div>
@@ -624,20 +639,21 @@ export function SourcesPage() {
                           </div>
                         </td>
                         <td className="px-4 py-3 text-right">
-                          <div className="inline-flex items-center gap-1">
-                            <Button size="xs" variant="ghost" onClick={() => openEditManualNode(node.id)}>
-                              <Pencil className="h-3.5 w-3.5" />
+                          <div className="inline-flex items-center gap-1.5">
+                            <Button size="xs" variant="outline" onClick={() => openEditManualNode(node.id)}>
+                              <Pencil className="h-3 w-3" /> 编辑
                             </Button>
                             <Button
                               size="xs"
-                              variant="ghost"
+                              variant="outline"
+                              className="text-rose-600 hover:border-rose-300 hover:text-rose-700 dark:text-rose-400"
                               onClick={() => {
                                 if (confirm(`确认删除节点「${node.name}」？`)) {
                                   deleteManualNodeMutation.mutate(node.id);
                                 }
                               }}
                             >
-                              <Trash2 className="h-3.5 w-3.5 text-rose-500" />
+                              <Trash2 className="h-3 w-3 text-rose-500" /> 删除
                             </Button>
                           </div>
                         </td>

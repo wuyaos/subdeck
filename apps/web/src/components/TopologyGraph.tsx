@@ -222,8 +222,8 @@ export function TopologyGraphView({
           <Button size="xs" variant="outline" onClick={() => setZoom((z) => Math.min(1.8, +(z + 0.15).toFixed(2)))}>
             <ZoomIn className="h-3.5 w-3.5" />
           </Button>
-          <Button size="xs" variant="ghost" onClick={() => setZoom(1)}>
-            <RotateCcw className="h-3.5 w-3.5" />
+          <Button size="xs" variant="outline" onClick={() => setZoom(1)}>
+            <RotateCcw className="h-3 w-3" /> 重置
           </Button>
         </div>
       </div>

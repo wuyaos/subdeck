@@ -9,6 +9,7 @@ import {
   AlertTriangle,
   Activity,
   Zap,
+  RefreshCw,
 } from 'lucide-react';
 import type { BackupInspectResponse, RuleMirror } from '@subdeck/shared';
 import { api, ApiError } from '@/lib/api-client';
@@ -54,6 +55,15 @@ export function SettingsPage() {
 
   const settingsQuery = useQuery({ queryKey: ['system-settings'], queryFn: api.getSettings });
   const logsQuery = useQuery({ queryKey: ['audit-logs'], queryFn: () => api.listAuditLogs(40) });
+
+  // Domestic mirror connectivity test query
+  const mirrorTestQuery = useQuery({
+    queryKey: ['mirror-tests'],
+    queryFn: api.testMirrors,
+    staleTime: 60000,
+  });
+  const mirrorResults = mirrorTestQuery.data?.results ?? [];
+  const selectedMirrorStatus = mirrorResults.find((m) => m.id === ruleMirror);
 
   useEffect(() => {
     if (settingsQuery.data) {
@@ -269,7 +279,7 @@ export function SettingsPage() {
 
       {/* Rule-Source Mirror Acceleration */}
       <Card className="space-y-4 p-5">
-        <div className="flex items-start justify-between gap-3">
+        <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <div className="flex items-center gap-2">
               <Zap className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
@@ -279,6 +289,15 @@ export function SettingsPage() {
               编译订阅时自动将 GitHub 规则文件地址改写为镜像源，解决国内客户端直连 GitHub 缓慢或超时的问题，Sing-box 改写后的规则集将自动走直连下载。
             </p>
           </div>
+          <Button
+            size="xs"
+            variant="outline"
+            loading={mirrorTestQuery.isFetching}
+            onClick={() => mirrorTestQuery.refetch()}
+            title="测试各国内镜像源当前连接性与往返延迟"
+          >
+            <RefreshCw className="h-3 w-3" /> 测速连接性
+          </Button>
         </div>
 
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -305,6 +324,73 @@ export function SettingsPage() {
               />
             </FieldLabel>
           )}
+
+          {/* Domestic Mirror Connectivity Indicator Grid */}
+          <div className="col-span-full space-y-2 rounded-xl border border-slate-100/90 bg-slate-50/70 p-3.5 dark:border-slate-800/80 dark:bg-slate-950/40">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 text-xs font-medium text-slate-700 dark:text-slate-300">
+                <Activity className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" />
+                <span>国内镜像实时连接性探测：</span>
+                {selectedMirrorStatus && (
+                  <Badge
+                    tone={
+                      !selectedMirrorStatus.ok
+                        ? 'rose'
+                        : (selectedMirrorStatus.latencyMs ?? 999) < 120
+                          ? 'emerald'
+                          : 'amber'
+                    }
+                  >
+                    当前生效: {selectedMirrorStatus.ok ? `${selectedMirrorStatus.latencyMs}ms` : '不可达'}
+                  </Badge>
+                )}
+              </div>
+              <span className="text-[11px] text-slate-400 dark:text-slate-500">
+                {mirrorTestQuery.isFetching ? '正在测速探针中...' : '由服务端环境发包直测'}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+              {mirrorResults.length === 0 ? (
+                <div className="col-span-full py-2 text-center text-xs text-slate-400">
+                  {mirrorTestQuery.isFetching ? '正在检测国内镜像连通性...' : '点击上方「测速连接性」进行连通性检测'}
+                </div>
+              ) : (
+                mirrorResults.map((m) => {
+                  const isSelected = ruleMirror === m.id;
+                  const latency = m.latencyMs;
+                  const quality =
+                    !m.ok
+                      ? { text: '连接超时', tone: 'rose' as const }
+                      : latency !== null && latency < 100
+                        ? { text: `${latency}ms 极佳`, tone: 'emerald' as const }
+                        : latency !== null && latency < 250
+                          ? { text: `${latency}ms 良好`, tone: 'amber' as const }
+                          : { text: `${latency}ms 偏慢`, tone: 'neutral' as const };
+
+                  return (
+                    <div
+                      key={m.id}
+                      onClick={() => setRuleMirror(m.id as RuleMirror)}
+                      className={`flex cursor-pointer items-center justify-between rounded-lg border p-2.5 transition-all ${
+                        isSelected
+                          ? 'border-indigo-500 bg-indigo-50/70 shadow-2xs dark:border-indigo-500/80 dark:bg-indigo-950/40'
+                          : 'border-slate-200/80 bg-white hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900/80 dark:hover:border-slate-700'
+                      }`}
+                    >
+                      <div className="min-w-0 pr-1">
+                        <p className="truncate text-xs font-semibold text-slate-900 dark:text-slate-100">{m.name}</p>
+                        <p className="truncate font-mono text-[10px] text-slate-400 dark:text-slate-500">
+                          {m.url.replace('/geoip.dat', '').replace('https://', '')}
+                        </p>
+                      </div>
+                      <Badge tone={quality.tone}>{quality.text}</Badge>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </div>
         </div>
 
         <div className="flex justify-end">

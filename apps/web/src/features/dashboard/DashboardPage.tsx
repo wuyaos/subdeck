@@ -284,7 +284,7 @@ export function DashboardPage({
                 订阅源运行状态与流量
               </h2>
             </div>
-            <Button size="xs" variant="ghost" onClick={() => onNavigate('sources')}>
+            <Button size="xs" variant="outline" onClick={() => onNavigate('sources')}>
               全部管理
             </Button>
           </div>
@@ -395,7 +395,7 @@ export function DashboardPage({
                   活跃分发配置
                 </h2>
               </div>
-              <Button size="xs" variant="ghost" onClick={() => onNavigate('profiles')}>
+              <Button size="xs" variant="outline" onClick={() => onNavigate('profiles')}>
                 管理全部
               </Button>
             </div>
@@ -455,7 +455,7 @@ export function DashboardPage({
                   近期审计日志
                 </h2>
               </div>
-              <Button size="xs" variant="ghost" onClick={() => onNavigate('settings')}>
+              <Button size="xs" variant="outline" onClick={() => onNavigate('settings')}>
                 查看全部
               </Button>
             </div>

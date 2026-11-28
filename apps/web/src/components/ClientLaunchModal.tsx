@@ -163,8 +163,8 @@ export function ClientLaunchModal({
             <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
               原始订阅直链 (可在客户端中手动粘贴)
             </span>
-            <Button size="xs" variant="ghost" className="h-6 px-2 text-xs" onClick={handleCopyRawUrl}>
-              <Copy className="mr-1 h-3 w-3" /> 复制原始链接
+            <Button size="xs" variant="outline" onClick={handleCopyRawUrl}>
+              <Copy className="h-3 w-3" /> 复制原始链接
             </Button>
           </div>
           <p className="break-all font-mono text-[11px] text-slate-700 dark:text-slate-300">

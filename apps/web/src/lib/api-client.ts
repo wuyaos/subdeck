@@ -351,6 +351,18 @@ export const api = {
   // System
   health: () => request<SystemHealthDto>('/api/system/health'),
   getSettings: () => request<SystemSettingsDto>('/api/system/settings'),
+  testMirrors: () =>
+    request<{
+      results: Array<{
+        id: string;
+        name: string;
+        url: string;
+        ok: boolean;
+        latencyMs: number | null;
+        statusCode?: number;
+        error?: string;
+      }>;
+    }>('/api/system/test-mirrors'),
   updateSettings: (body: UpdateSystemSettingsRequest) =>
     request<SystemSettingsDto>('/api/system/settings', {
       method: 'PATCH',

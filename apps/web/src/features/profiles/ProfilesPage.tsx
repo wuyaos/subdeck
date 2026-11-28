@@ -355,15 +355,16 @@ export function ProfilesPage({
                 </div>
 
                 <div className="mt-4 space-y-2 border-t border-slate-100 pt-3 dark:border-slate-800">
+                  {/* Row 1: 3 Client Actions - Equal Width, All Outline, All Icon + Text */}
                   <div className="grid grid-cols-3 gap-1.5">
                     <Button
                       size="xs"
-                      variant="primary"
-                      className="w-full truncate px-1"
+                      variant="outline"
+                      className="w-full truncate px-1 text-indigo-600 hover:bg-indigo-50 dark:text-indigo-400 dark:hover:bg-indigo-950/50"
                       onClick={() => openLinksModal(p.id)}
                       title="查看订阅链接与客户端二维码"
                     >
-                      <Link className="h-3 w-3 shrink-0" /> 链接二维码
+                      <Link className="h-3 w-3 shrink-0" /> 订阅二维码
                     </Button>
                     <Button
                       size="xs"
@@ -384,42 +385,42 @@ export function ProfilesPage({
                       <Eye className="h-3 w-3 shrink-0" /> 预览输出
                     </Button>
                   </div>
-                  <div className="flex items-center justify-between pt-0.5 text-xs">
-                    <span className="font-mono text-[11px] text-slate-400 dark:text-slate-500">
-                      Token: {p.tokenPrefix}…
-                    </span>
-                    <div className="flex items-center gap-1">
-                      <Button
-                        size="xs"
-                        variant="ghost"
-                        onClick={() => openClone(p)}
-                        title="克隆为新分发配置"
-                      >
-                        <CopyPlus className="h-3 w-3 shrink-0" /> 克隆
-                      </Button>
-                      <Button
-                        size="xs"
-                        variant="ghost"
-                        onClick={() => openEdit(p)}
-                        title="编辑配置"
-                        aria-label="编辑配置"
-                      >
-                        <Pencil className="h-3 w-3" /> 编辑
-                      </Button>
-                      <Button
-                        size="xs"
-                        variant="ghost"
-                        title="删除配置"
-                        aria-label="删除配置"
-                        onClick={() => {
-                          if (confirm(`确认删除分发配置「${p.name}」？旧链接将立即失效。`)) {
-                            deleteMutation.mutate(p.id);
-                          }
-                        }}
-                      >
-                        <Trash2 className="h-3 w-3 text-rose-500" />
-                      </Button>
-                    </div>
+
+                  {/* Row 2: 3 Management Actions - Equal Width, All Outline, All Icon + Text */}
+                  <div className="grid grid-cols-3 gap-1.5">
+                    <Button
+                      size="xs"
+                      variant="outline"
+                      className="w-full truncate px-1"
+                      onClick={() => openClone(p)}
+                      title="基于此配置克隆新副本"
+                    >
+                      <CopyPlus className="h-3 w-3 shrink-0" /> 克隆副本
+                    </Button>
+                    <Button
+                      size="xs"
+                      variant="outline"
+                      className="w-full truncate px-1"
+                      onClick={() => openEdit(p)}
+                      title="编辑配置"
+                      aria-label="编辑配置"
+                    >
+                      <Pencil className="h-3 w-3 shrink-0" /> 编辑配置
+                    </Button>
+                    <Button
+                      size="xs"
+                      variant="outline"
+                      className="w-full truncate px-1 text-rose-600 hover:border-rose-300 hover:text-rose-700 dark:text-rose-400"
+                      title="删除配置"
+                      aria-label="删除配置"
+                      onClick={() => {
+                        if (confirm(`确认删除分发配置「${p.name}」？旧链接将立即失效。`)) {
+                          deleteMutation.mutate(p.id);
+                        }
+                      }}
+                    >
+                      <Trash2 className="h-3 w-3 shrink-0 text-rose-500" /> 删除配置
+                    </Button>
                   </div>
                 </div>
               </Card>

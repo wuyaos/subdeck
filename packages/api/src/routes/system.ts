@@ -48,6 +48,71 @@ export function createSystemRoutes(deps: AppDeps): Hono<AppHonoEnv> {
     return c.json(updated.dto);
   });
 
+  router.get('/test-mirrors', requireAuth, async (c) => {
+    const loaded = await loadSystemSettings(deps.dbRuntime, deps.appSecret);
+    const proxyPrefix = (loaded.dto.ruleMirrorProxyPrefix || 'https://ghfast.top/').trim();
+    const normalizedPrefix = proxyPrefix.endsWith('/') ? proxyPrefix : `${proxyPrefix}/`;
+
+    const targets = [
+      {
+        id: 'jsdelivr-testingcf',
+        name: 'jsDelivr testingcf (推荐国内)',
+        testUrl: 'https://testingcf.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@release/geoip.dat',
+      },
+      {
+        id: 'jsdelivr',
+        name: 'jsDelivr 官方主站',
+        testUrl: 'https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@release/geoip.dat',
+      },
+      {
+        id: 'jsdelivr-fastly',
+        name: 'jsDelivr Fastly 节点',
+        testUrl: 'https://fastly.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@release/geoip.dat',
+      },
+      {
+        id: 'ghproxy',
+        name: `GitHub 代理前缀 (${normalizedPrefix.replace(/https?:\/\//, '').replace(/\/$/, '')})`,
+        testUrl: `${normalizedPrefix}https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/release/geoip.dat`,
+      },
+    ];
+
+    const results = await Promise.all(
+      targets.map(async (item) => {
+        const start = Date.now();
+        try {
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(), 4000);
+          const res = await fetch(item.testUrl, {
+            method: 'GET',
+            headers: { Range: 'bytes=0-0', 'User-Agent': 'SubDeck-Probe/1.0' },
+            signal: controller.signal,
+          });
+          clearTimeout(timer);
+          const latencyMs = Date.now() - start;
+          return {
+            id: item.id,
+            name: item.name,
+            url: item.testUrl,
+            ok: res.ok || res.status === 206 || res.status === 200,
+            statusCode: res.status,
+            latencyMs,
+          };
+        } catch (err) {
+          return {
+            id: item.id,
+            name: item.name,
+            url: item.testUrl,
+            ok: false,
+            latencyMs: null,
+            error: err instanceof Error ? err.message : '连接超时或网络不可达',
+          };
+        }
+      })
+    );
+
+    return c.json({ results });
+  });
+
   router.get('/audit-logs', requireAuth, async (c) => {
     const limitRaw = Number(c.req.query('limit') ?? 50);
     const offsetRaw = Number(c.req.query('offset') ?? 0);

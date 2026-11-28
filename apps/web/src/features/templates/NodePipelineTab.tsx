@@ -526,7 +526,7 @@ export function NodePipelineTab({
                       className="font-mono text-xs"
                     />
                   </div>
-                  <div className="col-span-3 flex items-center gap-2">
+                  <div className="col-span-4 flex items-center justify-between gap-2">
                     <Switch
                       disabled={readOnly}
                       checked={rep.isRegex}
@@ -543,12 +543,11 @@ export function NodePipelineTab({
                       }
                       label="正则"
                     />
-                  </div>
-                  <div className="col-span-1 text-right">
                     {!readOnly && (
                       <Button
                         size="xs"
-                        variant="ghost"
+                        variant="outline"
+                        className="text-rose-600 hover:border-rose-300 hover:text-rose-700 dark:text-rose-400"
                         onClick={() =>
                           updatePipeline((p) => ({
                             ...p,
@@ -559,7 +558,7 @@ export function NodePipelineTab({
                           }))
                         }
                       >
-                        <Trash2 className="h-3.5 w-3.5 text-rose-500" />
+                        <Trash2 className="h-3 w-3 text-rose-500" /> 删除
                       </Button>
                     )}
                   </div>

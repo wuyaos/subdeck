@@ -421,14 +421,15 @@ export function TemplatesPage({
                 </Button>
                 <Button
                   size="sm"
-                  variant="ghost"
+                  variant="outline"
+                  className="text-rose-600 hover:border-rose-300 hover:text-rose-700 dark:text-rose-400"
                   onClick={() => {
                     if (confirm(`确认删除模板「${currentMeta.name}」？`)) {
                       deleteMutation.mutate(currentMeta.id);
                     }
                   }}
                 >
-                  <Trash2 className="h-3.5 w-3.5 text-rose-500" />
+                  <Trash2 className="h-3.5 w-3.5 text-rose-500" /> 删除模板
                 </Button>
               </>
             )}
