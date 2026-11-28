@@ -1,0 +1,12 @@
+node_modules
+dist
+data
+.git
+.env
+.env.*
+.wrangler
+*.db
+*.db-shm
+*.db-wal
+*.log
+*.tsbuildinfo

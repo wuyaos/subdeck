@@ -10,6 +10,7 @@ COPY packages/engine/package.json ./packages/engine/
 COPY packages/db/package.json ./packages/db/
 COPY packages/api/package.json ./packages/api/
 COPY apps/server-node/package.json ./apps/server-node/
+COPY apps/server-cf/package.json ./apps/server-cf/
 COPY apps/web/package.json ./apps/web/
 
 RUN pnpm install --frozen-lockfile

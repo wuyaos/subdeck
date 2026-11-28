@@ -1,13 +1,13 @@
 services:
   subdeck:
+    image: ghcr.io/wuyaos/subdeck:latest
     build:
       context: .
       dockerfile: Dockerfile
-    image: subdeck:latest
     container_name: subdeck
     restart: unless-stopped
     ports:
-      - "3000:3000"
+      - "${SUBDECK_PORT:-3000}:3000"
     environment:
       PORT: "3000"
       DB_PATH: "/data/subdeck.db"
@@ -15,6 +15,9 @@ services:
       APP_SECRET: "${APP_SECRET:-change-me-to-a-32-byte-random-secret}"
     volumes:
       - subdeck_data:/data
+
+volumes:
+  subdeck_data:
 
 volumes:
   subdeck_data:
