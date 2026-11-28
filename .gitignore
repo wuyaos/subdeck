@@ -1,0 +1,25 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build outputs
+dist/
+build/
+.next/
+.wrangler/
+*.tsbuildinfo
+
+# Local data & env
+.env
+.env.*
+!.env.example
+*.db
+*.db-wal
+*.db-shm
+data/
+
+# Logs & OS
+*.log
+.DS_Store
+Thumbs.db
+coverage/

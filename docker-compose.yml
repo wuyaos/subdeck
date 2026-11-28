@@ -1,0 +1,20 @@
+services:
+  subdeck:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: subdeck:latest
+    container_name: subdeck
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      PORT: "3000"
+      DB_PATH: "/data/subdeck.db"
+      # Replace with a strong random secret (e.g. `openssl rand -base64 32`)
+      APP_SECRET: "${APP_SECRET:-change-me-to-a-32-byte-random-secret}"
+    volumes:
+      - subdeck_data:/data
+
+volumes:
+  subdeck_data:

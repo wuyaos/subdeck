@@ -1,0 +1,161 @@
+import { useEffect, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { api, setUnauthorizedHandler } from '@/lib/api-client';
+import { ToastProvider, useToast } from '@/components/ui/Toast';
+import { I18nProvider } from '@/lib/i18n';
+import { ThemeProvider } from '@/lib/theme';
+import { AppShell, type NavTab } from '@/components/layout/AppShell';
+import { PreviewDrawer, type PreviewDrawerState } from '@/components/PreviewDrawer';
+import { AuthScreen } from '@/features/auth/AuthScreen';
+import { DashboardPage } from '@/features/dashboard/DashboardPage';
+import { SourcesPage } from '@/features/sources/SourcesPage';
+import { TemplatesPage } from '@/features/templates/TemplatesPage';
+import { ProfilesPage } from '@/features/profiles/ProfilesPage';
+import { SettingsPage } from '@/features/settings/SettingsPage';
+
+function SubDeckConsole() {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const [activeTab, setActiveTab] = useState<NavTab>('dashboard');
+  const [editingTemplateId, setEditingTemplateId] = useState<string | null>(null);
+  const [previewDrawer, setPreviewDrawer] = useState<PreviewDrawerState>({ open: false });
+
+  const authQuery = useQuery({
+    queryKey: ['auth-status'],
+    queryFn: api.authStatus,
+    retry: false,
+  });
+
+  const healthQuery = useQuery({
+    queryKey: ['system-health'],
+    queryFn: api.health,
+    retry: false,
+  });
+
+  const settingsQuery = useQuery({
+    queryKey: ['system-settings'],
+    queryFn: api.getSettings,
+    enabled: Boolean(authQuery.data?.authenticated),
+    retry: false,
+  });
+
+  useEffect(() => {
+    setUnauthorizedHandler(() => {
+      qc.invalidateQueries({ queryKey: ['auth-status'] });
+    });
+    return () => setUnauthorizedHandler(null);
+  }, [qc]);
+
+  const handleLogout = async () => {
+    try {
+      await api.logout();
+      qc.clear();
+      await qc.invalidateQueries({ queryKey: ['auth-status'] });
+      toast.info('已安全退出登录');
+    } catch {
+      // ignore
+    }
+  };
+
+  if (authQuery.isLoading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-slate-50 text-sm text-slate-500 dark:bg-slate-950 dark:text-slate-400">
+        正在连接 SubDeck 服务...
+      </div>
+    );
+  }
+
+  if (authQuery.isError || !authQuery.data) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-slate-50 p-4 text-center dark:bg-slate-950">
+        <p className="text-sm font-semibold text-rose-600 dark:text-rose-400">
+          无法连接 SubDeck 后端 API
+        </p>
+        <p className="text-xs text-slate-500 dark:text-slate-400">
+          请确认后端服务已启动，然后点击重试
+        </p>
+        <button
+          type="button"
+          onClick={() => authQuery.refetch()}
+          className="rounded-lg bg-indigo-600 px-4 py-2 text-xs font-medium text-white hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-600"
+        >
+          重试连接
+        </button>
+      </div>
+    );
+  }
+
+  const auth = authQuery.data;
+
+  if (!auth.initialized || !auth.authenticated) {
+    return (
+      <AuthScreen
+        initialized={auth.initialized}
+        onSuccess={() => {
+          qc.invalidateQueries({ queryKey: ['auth-status'] });
+        }}
+      />
+    );
+  }
+
+  return (
+    <>
+      <AppShell
+        activeTab={activeTab}
+        onSelectTab={setActiveTab}
+        username={auth.user?.username}
+        brandingTitle={settingsQuery.data?.brandingTitle ?? 'SubDeck'}
+        health={healthQuery.data}
+        onLogout={handleLogout}
+      >
+        {activeTab === 'dashboard' && (
+          <DashboardPage
+            onNavigate={setActiveTab}
+            onOpenPreview={(profileId) =>
+              setPreviewDrawer({ open: true, mode: 'profile', profileId })
+            }
+          />
+        )}
+        {activeTab === 'sources' && <SourcesPage />}
+        {activeTab === 'templates' && (
+          <TemplatesPage
+            initialTemplateId={editingTemplateId}
+            onOpenPreview={(payload) =>
+              setPreviewDrawer({ open: true, mode: 'template', ...payload })
+            }
+          />
+        )}
+        {activeTab === 'profiles' && (
+          <ProfilesPage
+            onJumpToPreview={(profileId) =>
+              setPreviewDrawer({ open: true, mode: 'profile', profileId })
+            }
+            onEditTemplate={(templateId) => {
+              setEditingTemplateId(templateId);
+              setActiveTab('templates');
+            }}
+          />
+        )}
+        {activeTab === 'settings' && <SettingsPage />}
+      </AppShell>
+
+      <PreviewDrawer
+        state={previewDrawer}
+        onClose={() => setPreviewDrawer({ open: false })}
+      />
+    </>
+  );
+}
+
+export function App() {
+  return (
+    <ThemeProvider>
+      <I18nProvider>
+        <ToastProvider>
+          <SubDeckConsole />
+        </ToastProvider>
+      </I18nProvider>
+    </ThemeProvider>
+  );
+}
+export default App;

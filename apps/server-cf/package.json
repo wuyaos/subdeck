@@ -1,0 +1,24 @@
+{
+  "name": "@subdeck/server-cf",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "build": "esbuild src/index.ts --bundle --platform=browser --target=es2022 --format=esm --outfile=dist/index.js --external:cloudflare:*",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "@subdeck/api": "workspace:*",
+    "@subdeck/db": "workspace:*",
+    "@subdeck/shared": "workspace:*",
+    "hono": "^4.7.10"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20250410.0",
+    "esbuild": "^0.25.2",
+    "typescript": "^5.8.3"
+  }
+}

@@ -1,0 +1,116 @@
+import { mkdirSync } from 'node:fs';
+import { dirname } from 'node:path';
+import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
+import { drizzle } from 'drizzle-orm/sqlite-proxy';
+import { INITIAL_SCHEMA_SQL } from './migrations';
+import { schema } from './schema';
+import type { AppBatchItem, AppDatabase, DbRuntime } from './types';
+
+export interface LocalDbOptions {
+  /** SQLite file path or `:memory:`. */
+  dbPath: string;
+  /** Run initial DDL automatically on open (default: true). */
+  autoMigrate?: boolean;
+}
+
+function toSqlParams(params: readonly unknown[]): SQLInputValue[] {
+  return params.map((value) => {
+    if (value === undefined || value === null) return null;
+    if (typeof value === 'boolean') return value ? 1 : 0;
+    if (
+      typeof value === 'string' ||
+      typeof value === 'number' ||
+      typeof value === 'bigint' ||
+      value instanceof Uint8Array
+    ) {
+      return value;
+    }
+    return String(value);
+  });
+}
+
+function normalizeRowValue(value: unknown): unknown {
+  if (value === null || value === undefined) return null;
+  if (
+    typeof value === 'string' ||
+    typeof value === 'number' ||
+    typeof value === 'bigint' ||
+    value instanceof Uint8Array
+  ) {
+    return value;
+  }
+  return value;
+}
+
+function normalizeRow(row: unknown[]): unknown[] {
+  return row.map(normalizeRowValue);
+}
+
+/**
+ * Creates a local SQLite runtime backed by Node's built-in `node:sqlite` (`DatabaseSync`)
+ * and `drizzle-orm/sqlite-proxy`. Zero native C++ addons required.
+ */
+export function createLocalDbRuntime(options: LocalDbOptions): DbRuntime {
+  if (options.dbPath !== ':memory:') {
+    mkdirSync(dirname(options.dbPath), { recursive: true });
+  }
+
+  const sqlite = new DatabaseSync(options.dbPath);
+
+  if (options.dbPath !== ':memory:') {
+    sqlite.exec('PRAGMA journal_mode = WAL;');
+    sqlite.exec('PRAGMA synchronous = NORMAL;');
+  }
+  sqlite.exec('PRAGMA foreign_keys = ON;');
+  sqlite.exec('PRAGMA busy_timeout = 5000;');
+
+  if (options.autoMigrate !== false) {
+    sqlite.exec(INITIAL_SCHEMA_SQL);
+  }
+
+  const db = drizzle(
+    async (sql, params, method) => {
+      const bound = toSqlParams(params);
+      const stmt = sqlite.prepare(sql);
+
+      if (method === 'run') {
+        stmt.run(...bound);
+        return { rows: [] };
+      }
+
+      stmt.setReturnArrays(true);
+
+      if (method === 'get') {
+        const row = stmt.get(...bound) as unknown as unknown[] | undefined;
+        return { rows: row ? normalizeRow(row) : (undefined as unknown as unknown[]) };
+      }
+
+      const rows = stmt.all(...bound) as unknown as unknown[][];
+      return { rows: rows.map(normalizeRow) };
+    },
+    { schema },
+  );
+
+  return {
+    kind: 'local',
+    db: db as unknown as AppDatabase,
+    async runBatch(statements: readonly AppBatchItem[]): Promise<void> {
+      if (statements.length === 0) return;
+      sqlite.exec('BEGIN IMMEDIATE');
+      try {
+        for (const item of statements) {
+          const query = (item as unknown as { toSQL(): { sql: string; params: unknown[] } }).toSQL();
+          const stmt = sqlite.prepare(query.sql);
+          stmt.run(...toSqlParams(query.params));
+        }
+        sqlite.exec('COMMIT');
+      } catch (err) {
+        sqlite.exec('ROLLBACK');
+        throw err;
+      }
+    },
+    close() {
+      sqlite.close();
+    },
+  };
+}
