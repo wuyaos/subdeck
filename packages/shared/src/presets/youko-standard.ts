@@ -171,7 +171,7 @@ const YOUKO_GROUPS: ProxyGroupSpec[] = [
   },
   {
     id: 'my-auto-speedtest',
-    name: '♻️ 自动测速',
+    name: '自动测速',
     plainName: '自动测速',
     type: 'url-test',
     icon: 'https://raw.githubusercontent.com/Koolson/Qure/master/IconSet/Color/Speedtest.png',

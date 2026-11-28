@@ -12,7 +12,7 @@ export const BLANK_TEMPLATE_IR: TemplateIRv1 = createDefaultTemplateIR({
   groups: [
     {
       id: 'proxy',
-      name: '🚀 节点选择',
+      name: '节点选择',
       plainName: '节点选择',
       type: 'select',
       icon: 'https://cdn.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/Proxy.png',

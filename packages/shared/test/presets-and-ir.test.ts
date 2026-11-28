@@ -86,7 +86,7 @@ describe('TemplateIRv1 Built-in Presets & Group ID Integrity', () => {
     }
 
     const devGroup = OPENCLASH_GENERAL_TEMPLATE_IR.groups.find((g) => g.id === 'developer');
-    expect(devGroup?.name).toBe('👨‍💻 开发');
+    expect(devGroup?.name).toBe('开发');
 
     const foldable = OPENCLASH_GENERAL_TEMPLATE_IR.groups.filter((g) => g.isFoldableRegionGroup);
     expect(foldable.map((g) => g.id)).toEqual([

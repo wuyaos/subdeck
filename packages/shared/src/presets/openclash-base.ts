@@ -41,7 +41,7 @@ export function buildOpenClashGroups(options: { includeAdBlock: boolean }): Prox
   const groups: ProxyGroupSpec[] = [
     {
       id: 'proxy',
-      name: '🚀 节点选择',
+      name: '节点选择',
       plainName: '节点选择',
       type: 'select',
       icon: qureIconUrl('Proxy.png'),
@@ -54,7 +54,7 @@ export function buildOpenClashGroups(options: { includeAdBlock: boolean }): Prox
     },
     {
       id: 'manual-1',
-      name: '🥇 手动选择1',
+      name: '手动选择1',
       plainName: '手动选择1',
       type: 'select',
       icon: qureIconUrl('Available.png'),
@@ -67,7 +67,7 @@ export function buildOpenClashGroups(options: { includeAdBlock: boolean }): Prox
     },
     {
       id: 'manual-2',
-      name: '🥈 手动选择2',
+      name: '手动选择2',
       plainName: '手动选择2',
       type: 'select',
       icon: qureIconUrl('Available.png'),
@@ -80,7 +80,7 @@ export function buildOpenClashGroups(options: { includeAdBlock: boolean }): Prox
     },
     {
       id: 'onedrive',
-      name: 'Ⓜ️ 微软云盘',
+      name: '微软云盘',
       plainName: '微软云盘',
       type: 'select',
       icon: qureIconUrl('OneDrive.png'),
@@ -93,7 +93,7 @@ export function buildOpenClashGroups(options: { includeAdBlock: boolean }): Prox
     },
     {
       id: 'microsoft',
-      name: 'Ⓜ️ 微软服务',
+      name: '微软服务',
       plainName: '微软服务',
       type: 'select',
       icon: qureIconUrl('Microsoft.png'),
@@ -106,7 +106,7 @@ export function buildOpenClashGroups(options: { includeAdBlock: boolean }): Prox
     },
     {
       id: 'pt-proxy',
-      name: '🧲 PT代理',
+      name: 'PT代理',
       plainName: 'PT代理',
       type: 'select',
       icon: qureIconUrl('Download.png'),
@@ -129,7 +129,7 @@ export function buildOpenClashGroups(options: { includeAdBlock: boolean }): Prox
     },
     {
       id: 'scraper',
-      name: '🕸 刮削',
+      name: '刮削',
       plainName: '刮削',
       type: 'select',
       icon: qureIconUrl('Media.png'),
@@ -151,7 +151,7 @@ export function buildOpenClashGroups(options: { includeAdBlock: boolean }): Prox
     },
     {
       id: 'scraper-jp',
-      name: '🕸 刮削🇯🇵',
+      name: '刮削日本',
       plainName: '刮削日本',
       type: 'select',
       icon: qureIconUrl('Japan.png'),
@@ -174,7 +174,7 @@ export function buildOpenClashGroups(options: { includeAdBlock: boolean }): Prox
     },
     {
       id: 'telegram',
-      name: '📲 电报消息',
+      name: '电报消息',
       plainName: '电报消息',
       type: 'select',
       icon: qureIconUrl('Telegram.png'),
@@ -187,7 +187,7 @@ export function buildOpenClashGroups(options: { includeAdBlock: boolean }): Prox
     },
     {
       id: 'google-fcm',
-      name: '📢 谷歌FCM',
+      name: '谷歌FCM',
       plainName: '谷歌FCM',
       type: 'select',
       icon: qureIconUrl('Google_Search.png'),
@@ -200,7 +200,7 @@ export function buildOpenClashGroups(options: { includeAdBlock: boolean }): Prox
     },
     {
       id: 'ai',
-      name: '🤖 AI',
+      name: 'AI',
       plainName: 'AI',
       type: 'select',
       icon: qureIconUrl('AI.png'),
@@ -225,7 +225,7 @@ export function buildOpenClashGroups(options: { includeAdBlock: boolean }): Prox
     },
     {
       id: 'developer',
-      name: '👨‍💻 开发',
+      name: '开发',
       plainName: '开发',
       type: 'select',
       icon: qureIconUrl('GitHub.png'),
@@ -238,7 +238,7 @@ export function buildOpenClashGroups(options: { includeAdBlock: boolean }): Prox
     },
     {
       id: 'foreign-media',
-      name: '🌍 国外媒体',
+      name: '国外媒体',
       plainName: '国外媒体',
       type: 'select',
       icon: qureIconUrl('ForeignMedia.png'),
@@ -251,7 +251,7 @@ export function buildOpenClashGroups(options: { includeAdBlock: boolean }): Prox
     },
     {
       id: 'bilibili-hmt',
-      name: '📺 哔哩哔哩港澳台',
+      name: '哔哩哔哩港澳台',
       plainName: '哔哩哔哩港澳台',
       type: 'select',
       icon: qureIconUrl('bilibili.png'),
@@ -280,7 +280,7 @@ export function buildOpenClashGroups(options: { includeAdBlock: boolean }): Prox
   if (options.includeAdBlock) {
     groups.push({
       id: 'ad-block',
-      name: '🛑 广告拦截',
+      name: '广告拦截',
       plainName: '广告拦截',
       type: 'select',
       icon: qureIconUrl('AdBlack.png'),
@@ -299,7 +299,7 @@ export function buildOpenClashGroups(options: { includeAdBlock: boolean }): Prox
   groups.push(
     {
       id: 'direct',
-      name: '🎯 全球直连',
+      name: '全球直连',
       plainName: '全球直连',
       type: 'select',
       icon: qureIconUrl('Direct.png'),
@@ -312,7 +312,7 @@ export function buildOpenClashGroups(options: { includeAdBlock: boolean }): Prox
     },
     {
       id: 'final',
-      name: '🐟 Final兜底',
+      name: 'Final兜底',
       plainName: 'Final兜底',
       type: 'select',
       icon: qureIconUrl('Final.png'),
@@ -325,7 +325,7 @@ export function buildOpenClashGroups(options: { includeAdBlock: boolean }): Prox
     },
     {
       id: 'auto',
-      name: '♻️ 自动选择',
+      name: '自动选择',
       plainName: '自动选择',
       type: 'url-test',
       icon: qureIconUrl('Auto.png'),
@@ -343,7 +343,7 @@ export function buildOpenClashGroups(options: { includeAdBlock: boolean }): Prox
     },
     {
       id: 'fallback',
-      name: '🔯 故障转移',
+      name: '故障转移',
       plainName: '故障转移',
       type: 'fallback',
       icon: qureIconUrl('Available.png'),
@@ -361,7 +361,7 @@ export function buildOpenClashGroups(options: { includeAdBlock: boolean }): Prox
     },
     {
       id: 'load-balance',
-      name: '🔮 负载均衡',
+      name: '负载均衡',
       plainName: '负载均衡',
       type: 'load-balance',
       strategy: 'consistent-hashing',
@@ -380,7 +380,7 @@ export function buildOpenClashGroups(options: { includeAdBlock: boolean }): Prox
     },
     {
       id: 'lb-no-jp',
-      name: '🔮 负载均衡 no🇯🇵',
+      name: '负载均衡 非日本',
       plainName: '负载均衡 非日本',
       type: 'load-balance',
       strategy: 'consistent-hashing',
@@ -403,7 +403,7 @@ export function buildOpenClashGroups(options: { includeAdBlock: boolean }): Prox
     },
     {
       id: 'auto-hk',
-      name: '🇭🇰 香港自动',
+      name: '香港自动',
       plainName: '香港自动',
       type: 'url-test',
       icon: qureIconUrl('Hong_Kong.png'),
@@ -425,7 +425,7 @@ export function buildOpenClashGroups(options: { includeAdBlock: boolean }): Prox
     },
     {
       id: 'auto-tw',
-      name: '🇹🇼 台湾自动',
+      name: '台湾自动',
       plainName: '台湾自动',
       type: 'url-test',
       icon: qureIconUrl('Taiwan.png'),
@@ -447,7 +447,7 @@ export function buildOpenClashGroups(options: { includeAdBlock: boolean }): Prox
     },
     {
       id: 'auto-cn',
-      name: '🇨🇳 中国自动',
+      name: '中国自动',
       plainName: '中国自动',
       type: 'url-test',
       icon: qureIconUrl('China.png'),
@@ -469,7 +469,7 @@ export function buildOpenClashGroups(options: { includeAdBlock: boolean }): Prox
     },
     {
       id: 'auto-sg',
-      name: '🇸🇬 狮城自动',
+      name: '狮城自动',
       plainName: '狮城自动',
       type: 'url-test',
       icon: qureIconUrl('Singapore.png'),
@@ -491,7 +491,7 @@ export function buildOpenClashGroups(options: { includeAdBlock: boolean }): Prox
     },
     {
       id: 'auto-jp',
-      name: '🇯🇵 日本自动',
+      name: '日本自动',
       plainName: '日本自动',
       type: 'url-test',
       icon: qureIconUrl('Japan.png'),
@@ -513,7 +513,7 @@ export function buildOpenClashGroups(options: { includeAdBlock: boolean }): Prox
     },
     {
       id: 'auto-us',
-      name: '🇺🇸 美国自动',
+      name: '美国自动',
       plainName: '美国自动',
       type: 'url-test',
       icon: qureIconUrl('United_States.png'),
@@ -535,7 +535,7 @@ export function buildOpenClashGroups(options: { includeAdBlock: boolean }): Prox
     },
     {
       id: 'auto-other',
-      name: '🎏 其他',
+      name: '其他',
       plainName: '其他',
       type: 'url-test',
       icon: qureIconUrl('Global.png'),

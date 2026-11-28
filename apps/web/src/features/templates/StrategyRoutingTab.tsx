@@ -262,7 +262,7 @@ export function StrategyRoutingTab({
     const defaultEntryGroup = ir.groups.find((g) => g.type === 'url-test') ?? ir.groups[0];
     const newRelay: RelayGroupSpec = {
       id,
-      name: `🔗 中转落地 ${relayGroups.length + 1}`,
+      name: `中转落地 ${relayGroups.length + 1}`,
       type: 'select',
       enabled: true,
       relayMembers: defaultEntryGroup
