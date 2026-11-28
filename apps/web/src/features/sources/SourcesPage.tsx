@@ -325,23 +325,23 @@ export function SourcesPage() {
   return (
     <div className="space-y-6">
       {/* Page Header */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-xl font-bold text-slate-900 dark:text-slate-100">订阅与节点池</h1>
-          <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
+          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">订阅与节点池</h1>
+          <p className="mt-1 text-xs sm:text-sm text-slate-500 dark:text-slate-400">
             管理机场订阅源快照缓存（失败自动降级）与自建落地节点
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1 text-xs dark:border-slate-800 dark:bg-slate-900">
+          <div className="inline-flex rounded-xl border border-slate-200/80 bg-slate-100/70 p-1 text-xs dark:border-slate-800 dark:bg-slate-900">
             <button
               type="button"
               onClick={() => setSubTab('sources')}
-              className={`cursor-pointer rounded-lg px-3 py-1.5 font-medium transition-colors ${
+              className={`cursor-pointer rounded-lg px-3 py-1.5 font-medium transition-all ${
                 subTab === 'sources'
-                  ? 'bg-indigo-600 text-white'
-                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-slate-100'
+                  ? 'bg-white text-slate-900 shadow-xs font-semibold dark:bg-slate-800 dark:text-slate-100'
+                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
               }`}
             >
               订阅源 ({sources.length})
@@ -349,10 +349,10 @@ export function SourcesPage() {
             <button
               type="button"
               onClick={() => setSubTab('manual')}
-              className={`cursor-pointer rounded-lg px-3 py-1.5 font-medium transition-colors ${
+              className={`cursor-pointer rounded-lg px-3 py-1.5 font-medium transition-all ${
                 subTab === 'manual'
-                  ? 'bg-indigo-600 text-white'
-                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-slate-100'
+                  ? 'bg-white text-slate-900 shadow-xs font-semibold dark:bg-slate-800 dark:text-slate-100'
+                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
               }`}
             >
               自建节点 ({manualNodes.length})
@@ -449,7 +449,7 @@ export function SourcesPage() {
                       </div>
 
                       {/* Traffic Progress */}
-                      <div className="space-y-1.5 rounded-xl bg-slate-50 p-3 dark:bg-slate-800/60">
+                      <div className="space-y-1.5 rounded-xl border border-slate-100/80 bg-slate-50/80 p-3.5 dark:border-slate-800/60 dark:bg-slate-950/40">
                         <div className="flex items-center justify-between text-xs">
                           <span className="text-slate-500 dark:text-slate-400">已用流量</span>
                           <span className="font-mono font-medium text-slate-800 tabular-nums dark:text-slate-200">
@@ -460,7 +460,7 @@ export function SourcesPage() {
                                 : '暂无流量信息'}
                           </span>
                         </div>
-                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700">
+                        <div className="h-2 w-full overflow-hidden rounded-full bg-slate-200/80 dark:bg-slate-800">
                           <div
                             className={`h-full rounded-full transition-all ${
                               pct > 90 ? 'bg-rose-500' : pct > 75 ? 'bg-amber-500' : 'bg-indigo-600'

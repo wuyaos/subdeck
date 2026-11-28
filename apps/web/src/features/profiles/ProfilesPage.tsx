@@ -248,10 +248,10 @@ export function ProfilesPage({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-xl font-bold text-slate-900 dark:text-slate-100">分发中心</h1>
-          <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
+          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">分发中心</h1>
+          <p className="mt-1 text-xs sm:text-sm text-slate-500 dark:text-slate-400">
             为不同设备（路由器、桌面、手机）绑定模板与节点源，生成独立安全 Token 分发链接
           </p>
         </div>
@@ -311,7 +311,7 @@ export function ProfilesPage({
                     </div>
                   </div>
 
-                  <div className="space-y-1.5 rounded-xl bg-slate-50 p-3 text-xs text-slate-600 dark:bg-slate-800/60 dark:text-slate-300">
+                  <div className="space-y-1.5 rounded-xl border border-slate-100/80 bg-slate-50/80 p-3.5 text-xs text-slate-600 dark:border-slate-800/60 dark:bg-slate-950/40 dark:text-slate-300">
                     <div className="flex items-center justify-between gap-2">
                       <span className="shrink-0 text-slate-400 dark:text-slate-400">绑定模板</span>
                       <div className="flex min-w-0 items-center gap-1.5">
@@ -365,7 +365,7 @@ export function ProfilesPage({
                     <Button
                       size="xs"
                       variant="primary"
-                      className="whitespace-nowrap px-2"
+                      className="whitespace-nowrap"
                       onClick={() => openLinksModal(p.id)}
                     >
                       <Link className="h-3 w-3 shrink-0" /> 链接与二维码
@@ -373,7 +373,7 @@ export function ProfilesPage({
                     <Button
                       size="xs"
                       variant="outline"
-                      className="gap-1 whitespace-nowrap px-2 text-indigo-600 hover:bg-indigo-50 dark:text-indigo-400 dark:hover:bg-indigo-950/50"
+                      className="gap-1 whitespace-nowrap text-indigo-600 hover:bg-indigo-50 dark:text-indigo-400 dark:hover:bg-indigo-950/50"
                       onClick={() => openLaunchProfile(p.id)}
                       title="一键调起本地 Clash、小火箭、Sing-box 等客户端"
                     >
@@ -382,7 +382,7 @@ export function ProfilesPage({
                     <Button
                       size="xs"
                       variant="outline"
-                      className="whitespace-nowrap px-2"
+                      className="whitespace-nowrap"
                       onClick={() => onJumpToPreview?.(p.id)}
                     >
                       <Eye className="h-3 w-3 shrink-0" /> 预览输出
@@ -392,7 +392,7 @@ export function ProfilesPage({
                     <Button
                       size="xs"
                       variant="ghost"
-                      className="whitespace-nowrap px-2"
+                      className="whitespace-nowrap"
                       onClick={() => openClone(p)}
                       title="克隆为新分发配置"
                     >
@@ -401,7 +401,6 @@ export function ProfilesPage({
                     <Button
                       size="xs"
                       variant="ghost"
-                      className="px-1.5"
                       onClick={() => openEdit(p)}
                       title="编辑配置"
                       aria-label="编辑配置"
@@ -411,7 +410,6 @@ export function ProfilesPage({
                     <Button
                       size="xs"
                       variant="ghost"
-                      className="px-1.5"
                       title="删除配置"
                       aria-label="删除配置"
                       onClick={() => {

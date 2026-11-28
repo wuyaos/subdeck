@@ -229,10 +229,10 @@ export function TemplatesPage({
   return (
     <div className="space-y-6">
       {/* Page Header & Quick-Start Preset Cards */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-xl font-bold text-slate-900 dark:text-slate-100">策略模板工坊</h1>
-          <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
+          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">策略模板工坊</h1>
+          <p className="mt-1 text-xs sm:text-sm text-slate-500 dark:text-slate-400">
             零正则可视化编排节点清洗、策略组、链式代理、分流规则与防泄漏 DNS
           </p>
         </div>

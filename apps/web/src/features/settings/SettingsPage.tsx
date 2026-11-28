@@ -171,11 +171,13 @@ export function SettingsPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-xl font-bold text-slate-900 dark:text-slate-100">系统设置与加密备份</h1>
-        <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
-          配置全局拉取代理、修改管理员密码，或导出/恢复独立加密的全库迁移备份
-        </p>
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">系统设置与加密备份</h1>
+          <p className="mt-1 text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+            配置全局拉取代理、修改管理员密码，或导出/恢复独立加密的全库迁移备份
+          </p>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">

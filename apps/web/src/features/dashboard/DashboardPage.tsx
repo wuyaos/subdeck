@@ -139,10 +139,10 @@ export function DashboardPage({
   return (
     <div className="space-y-6">
       {/* Header & Quick Actions */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-xl font-bold text-slate-900 dark:text-slate-100">总览面板</h1>
-          <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
+          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">总览面板</h1>
+          <p className="mt-1 text-xs sm:text-sm text-slate-500 dark:text-slate-400">
             集中掌握订阅源健康状态、节点资产规模、分发链接调用与系统审计动态
           </p>
         </div>
@@ -173,7 +173,7 @@ export function DashboardPage({
 
       {/* 4 KPI Cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Card className="p-4">
+        <Card className="p-5">
           <div className="flex items-start justify-between">
             <div>
               <p className="text-xs font-medium text-slate-500 dark:text-slate-400">订阅源健康度</p>
@@ -184,17 +184,17 @@ export function DashboardPage({
                 </span>
               </p>
             </div>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400">
-              <CheckCircle2 className="h-4.5 w-4.5" />
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400">
+              <CheckCircle2 className="h-5 w-5" />
             </div>
           </div>
-          <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+          <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">
             已启用 {summary.enabledSourcesCount} 个
             {summary.issueSources > 0 ? ` | 异常或回退 ${summary.issueSources} 个` : ' | 全部运行正常'}
           </p>
         </Card>
 
-        <Card className="p-4">
+        <Card className="p-5">
           <div className="flex items-start justify-between">
             <div>
               <p className="text-xs font-medium text-slate-500 dark:text-slate-400">节点资产总数</p>
@@ -202,16 +202,16 @@ export function DashboardPage({
                 {summary.totalNodes}
               </p>
             </div>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-400">
-              <Server className="h-4.5 w-4.5" />
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-400">
+              <Server className="h-5 w-5" />
             </div>
           </div>
-          <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+          <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">
             订阅节点 {summary.subNodeCount} / 自建节点 {manualNodes.length} (启用 {summary.enabledManualCount})
           </p>
         </Card>
 
-        <Card className="p-4">
+        <Card className="p-5">
           <div className="flex items-start justify-between">
             <div>
               <p className="text-xs font-medium text-slate-500 dark:text-slate-400">总流量与最近到期</p>
@@ -219,16 +219,16 @@ export function DashboardPage({
                 {summary.totalQuota > 0 ? `${usagePct}%` : '-'}
               </p>
             </div>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-50 text-amber-600 dark:bg-amber-950/60 dark:text-amber-400">
-              <Gauge className="h-4.5 w-4.5" />
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-50 text-amber-600 dark:bg-amber-950/60 dark:text-amber-400">
+              <Gauge className="h-5 w-5" />
             </div>
           </div>
-          <div className="mt-2 space-y-1">
+          <div className="mt-3 space-y-1.5">
             {summary.totalQuota > 0 ? (
               <>
-                <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
                   <div
-                    className={`h-full rounded-full ${
+                    className={`h-full rounded-full transition-all ${
                       usagePct >= 90
                         ? 'bg-rose-500'
                         : usagePct >= 70
@@ -251,7 +251,7 @@ export function DashboardPage({
           </div>
         </Card>
 
-        <Card className="p-4">
+        <Card className="p-5">
           <div className="flex items-start justify-between">
             <div>
               <p className="text-xs font-medium text-slate-500 dark:text-slate-400">分发 Profile 与拉取</p>
@@ -262,11 +262,11 @@ export function DashboardPage({
                 </span>
               </p>
             </div>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-violet-50 text-violet-600 dark:bg-violet-950/60 dark:text-violet-400">
-              <Share2 className="h-4.5 w-4.5" />
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-violet-50 text-violet-600 dark:bg-violet-950/60 dark:text-violet-400">
+              <Share2 className="h-5 w-5" />
             </div>
           </div>
-          <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+          <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">
             累计客户端订阅拉取 {summary.totalAccess} 次 | 模板 {templates.length} 个
           </p>
         </Card>
