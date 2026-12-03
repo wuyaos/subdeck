@@ -14,9 +14,9 @@ SubDeck 将上游机场订阅与自建节点统一解析为标准化内部模型
   - 完整支持 `vless`、`vmess`、`trojan`、`ss`、`hysteria2`、`tuic`、`wireguard`、`socks5`、`http` 共 9 种协议。
   - `server_port_type_creds` 策略在服务器、端口、协议与凭据之外，额外结合传输层（WS、gRPC、HTTP、HTTPUpgrade、XHTTP 的路径与 Host）、TLS SNI、Reality（`publicKey` / `shortId`）、Obfs 与插件参数生成去重键，避免 Cloudflare CDN 优选或多传输路径复用节点被误合并。
 - **5 套开箱即用的内置预设模板**：
-  - `openclash-general`（OpenClash 通用完整版）：28 策略组 / 42 规则集，含广告拦截与防泄露 DNS。
-  - `openclash-router`（OpenClash 路由器版）：27 策略组 / 36 规则集，移除本地广告规则以便旁路由或 AdGuardHome 统一接管。
-  - `openclash-app-proxy`（OpenClash 应用分流版）：27 策略组 / 34 规则集，面向系统级分应用代理场景。
+  - `openclash-general`（OpenClash 通用完整版）：28 策略组 / 45 规则集，含广告拦截与防泄露 DNS。
+  - `openclash-router`（OpenClash 路由器版）：27 策略组 / 39 规则集，移除本地广告规则以便旁路由或 AdGuardHome 统一接管。
+  - `openclash-app-proxy`（OpenClash 应用分流版）：27 策略组 / 37 规则集，面向系统级分应用代理场景。
   - `youko-standard`（Youko 清爽分流版）：10 策略组，聚焦 Emby、AI、Telegram 等高频场景，精简高效。
   - `blank`（空白模板）：仅包含基础选择组，适合从零自由编排规则拓扑。
 - **364 条紧凑地域 Emoji 标记与弱区域折叠**：

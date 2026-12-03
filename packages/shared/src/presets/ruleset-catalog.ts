@@ -3,6 +3,7 @@ import type { RuleSetBinding, RuleSetCategory, TargetRef } from '../ir/schema';
 export type CatalogOrigin =
   | 'openclash-rules'
   | 'acl4ssr'
+  | 'vpsdance'
   | 'blackmatrix7'
   | 'awavenue'
   | 'mnixry'
@@ -277,16 +278,15 @@ export const OPENCLASH_RULESET_CATALOG: readonly CatalogRuleSetEntry[] = [
   {
     id: 'oc-ai',
     name: 'OpenClash AI 补充',
-    description: 'OpenClash-Rules AI 服务补充规则（OpenAI / Claude / Cursor 等）',
+    description: 'OpenClash-Rules AI 客户端进程与服务域名补充规则（OpenAI / Claude / Codex / Cursor 等）',
     origin: 'openclash-rules',
     collection: 'openclash',
     category: 'ai',
     defaultTargetGroupId: 'ai',
     noResolve: true,
-    useLiveConverter: false,
+    useLiveConverter: true,
     sources: {
       mihomo: { url: `${OC_RAW}/rules/ai.list`, behavior: 'classical', format: 'text', intervalSec: 86400 },
-      singbox: { url: `${OC_RAW}/sing-box/rule-set/ai.json`, format: 'source', updateInterval: '24h' },
     },
   },
   {
@@ -312,6 +312,48 @@ export const OPENCLASH_RULESET_CATALOG: readonly CatalogRuleSetEntry[] = [
         format: 'text',
         intervalSec: 86400,
       },
+    },
+  },
+  {
+    id: 'vpsdance-google-ai',
+    name: 'VPSDance Google AI',
+    description: 'Google AI / Gemini / AI 编程助手分流规则',
+    origin: 'vpsdance',
+    collection: 'openclash',
+    category: 'ai',
+    defaultTargetGroupId: 'ai',
+    noResolve: true,
+    useLiveConverter: true,
+    sources: {
+      mihomo: { url: 'https://raw.githubusercontent.com/VPSDance/ai-proxy-rules/main/rules/clash/google-ai.yaml', behavior: 'classical', format: 'yaml', intervalSec: 86400 },
+    },
+  },
+  {
+    id: 'vpsdance-cursor',
+    name: 'VPSDance Cursor',
+    description: 'Cursor 编辑器与云端 Agent 分流规则',
+    origin: 'vpsdance',
+    collection: 'openclash',
+    category: 'ai',
+    defaultTargetGroupId: 'ai',
+    noResolve: true,
+    useLiveConverter: true,
+    sources: {
+      mihomo: { url: 'https://raw.githubusercontent.com/VPSDance/ai-proxy-rules/main/rules/clash/cursor.yaml', behavior: 'classical', format: 'yaml', intervalSec: 86400 },
+    },
+  },
+  {
+    id: 'vpsdance-windsurf',
+    name: 'VPSDance Windsurf',
+    description: 'Windsurf 编辑器与 AI 服务分流规则',
+    origin: 'vpsdance',
+    collection: 'openclash',
+    category: 'ai',
+    defaultTargetGroupId: 'ai',
+    noResolve: true,
+    useLiveConverter: true,
+    sources: {
+      mihomo: { url: 'https://raw.githubusercontent.com/VPSDance/ai-proxy-rules/main/rules/clash/windsurf.yaml', behavior: 'classical', format: 'yaml', intervalSec: 86400 },
     },
   },
   {

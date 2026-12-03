@@ -33,17 +33,35 @@ describe('TemplateIRv1 Built-in Presets & Group ID Integrity', () => {
 
   it('matches exact OpenClash-Rules and Youko group & ruleset counts', () => {
     expect(OPENCLASH_GENERAL_TEMPLATE_IR.groups).toHaveLength(28);
-    expect(OPENCLASH_GENERAL_TEMPLATE_IR.ruleSets).toHaveLength(42);
+    expect(OPENCLASH_GENERAL_TEMPLATE_IR.ruleSets).toHaveLength(45);
 
     expect(OPENCLASH_ROUTER_TEMPLATE_IR.groups).toHaveLength(27);
-    expect(OPENCLASH_ROUTER_TEMPLATE_IR.ruleSets).toHaveLength(36);
+    expect(OPENCLASH_ROUTER_TEMPLATE_IR.ruleSets).toHaveLength(39);
 
     expect(OPENCLASH_APP_PROXY_TEMPLATE_IR.groups).toHaveLength(27);
-    expect(OPENCLASH_APP_PROXY_TEMPLATE_IR.ruleSets).toHaveLength(34);
+    expect(OPENCLASH_APP_PROXY_TEMPLATE_IR.ruleSets).toHaveLength(37);
 
     expect(YOUKO_STANDARD_TEMPLATE_IR.groups).toHaveLength(10);
     expect(YOUKO_STANDARD_TEMPLATE_IR.ruleSets).toHaveLength(YOUKO_RULESET_CATALOG.length);
     expect(YOUKO_STANDARD_TEMPLATE_IR.customRules).toHaveLength(25);
+  });
+
+  it('routes upstream AI agent rule sources before developer rules in every OpenClash preset', () => {
+    const ai = OPENCLASH_RULESET_CATALOG.find((entry) => entry.id === 'oc-ai')!;
+    expect(ai.useLiveConverter).toBe(true);
+    expect(ai.sources.singbox).toBeUndefined();
+    const ids = ['oc-ai', 'acl-ai', 'vpsdance-google-ai', 'vpsdance-cursor', 'vpsdance-windsurf'];
+    for (const preset of [OPENCLASH_GENERAL_TEMPLATE_IR, OPENCLASH_ROUTER_TEMPLATE_IR, OPENCLASH_APP_PROXY_TEMPLATE_IR]) {
+      const start = preset.ruleSets.findIndex((entry) => entry.id === 'oc-ai');
+      expect(preset.ruleSets.slice(start, start + ids.length).map((entry) => entry.id)).toEqual(ids);
+      expect(preset.ruleSets[start + ids.length]?.id).toBe('oc-developer');
+      for (const id of ids.slice(2)) {
+        const entry = preset.ruleSets.find((ruleSet) => ruleSet.id === id)!;
+        expect(entry.target).toEqual({ kind: 'group', groupId: 'ai' });
+        expect(entry.useLiveConverter).toBe(true);
+        expect(entry.sources.mihomo).toMatchObject({ behavior: 'classical', format: 'yaml' });
+      }
+    }
   });
 
   it('maintains immutable groupId integrity and strips stray post-space ZWJ', () => {
@@ -166,7 +184,7 @@ describe('Emoji Rules, Exclude Remarks, Flag-Fronting, Icon Map & Catalog', () =
       expect(ids.has(entry.id)).toBe(false);
       ids.add(entry.id);
     }
-    expect(OPENCLASH_RULESET_CATALOG).toHaveLength(42);
+    expect(OPENCLASH_RULESET_CATALOG).toHaveLength(45);
     const loyal = OPENCLASH_RULESET_CATALOG.find((e) => e.id === 'loyal-applications');
     expect(loyal?.sources.mihomo?.format).toBe('yaml');
     expect(loyal?.useLiveConverter).toBe(true);

@@ -155,21 +155,24 @@ export function convertClashRulesetToSingbox(
     warnings.push(`Dropped ${count} unsupported ${type} rule(s) during Sing-box conversion.`);
   }
 
-  const ruleObj: Record<string, unknown> = {};
-  if (domain.length > 0) ruleObj.domain = domain;
-  if (domainSuffix.length > 0) ruleObj.domain_suffix = domainSuffix;
-  if (domainKeyword.length > 0) ruleObj.domain_keyword = domainKeyword;
-  if (domainRegex.length > 0) ruleObj.domain_regex = domainRegex;
-  if (ipCidr.length > 0) ruleObj.ip_cidr = ipCidr;
-  if (processName.length > 0) ruleObj.process_name = processName;
-  if (packageName.length > 0) ruleObj.package_name = packageName;
-  if (port.length > 0) ruleObj.port = port;
-  if (portRange.length > 0) ruleObj.port_range = portRange;
+  // Clash provider entries are alternatives. Sing-box combines independent
+  // condition families within a headless rule with AND, so keep each matcher
+  // in a separate top-level rule (OR), rather than narrowing mixed providers.
+  const rules: Record<string, unknown>[] = [];
+  if (domain.length > 0) rules.push({ domain });
+  if (domainSuffix.length > 0) rules.push({ domain_suffix: domainSuffix });
+  if (domainKeyword.length > 0) rules.push({ domain_keyword: domainKeyword });
+  if (domainRegex.length > 0) rules.push({ domain_regex: domainRegex });
+  if (ipCidr.length > 0) rules.push({ ip_cidr: ipCidr });
+  if (processName.length > 0) rules.push({ process_name: processName });
+  if (packageName.length > 0) rules.push({ package_name: packageName });
+  if (port.length > 0) rules.push({ port });
+  if (portRange.length > 0) rules.push({ port_range: portRange });
 
   return {
     json: {
       version: 3,
-      rules: Object.keys(ruleObj).length > 0 ? [ruleObj] : [],
+      rules,
     },
     totalRules,
     droppedByType,
