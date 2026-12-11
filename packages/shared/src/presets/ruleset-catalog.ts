@@ -4,6 +4,7 @@ export type CatalogOrigin =
   | 'openclash-rules'
   | 'acl4ssr'
   | 'vpsdance'
+  | '10ium'
   | 'blackmatrix7'
   | 'awavenue'
   | 'mnixry'
@@ -354,6 +355,20 @@ export const OPENCLASH_RULESET_CATALOG: readonly CatalogRuleSetEntry[] = [
     useLiveConverter: true,
     sources: {
       mihomo: { url: 'https://raw.githubusercontent.com/VPSDance/ai-proxy-rules/main/rules/clash/windsurf.yaml', behavior: 'classical', format: 'yaml', intervalSec: 86400 },
+    },
+  },
+  {
+    id: '10ium-ai',
+    name: '10ium AI',
+    description: '10ium 维护的 AI 服务与模型平台分流规则',
+    origin: '10ium',
+    collection: 'openclash',
+    category: 'ai',
+    defaultTargetGroupId: 'ai',
+    noResolve: true,
+    useLiveConverter: true,
+    sources: {
+      mihomo: { url: 'https://raw.githubusercontent.com/10ium/clash_rules/main/Ai.yaml', behavior: 'classical', format: 'yaml', intervalSec: 86400 },
     },
   },
   {
