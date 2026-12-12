@@ -64,6 +64,7 @@ export const TARGET_FORMAT_META: Record<
   { label: string; shortLabel: string; ext: string; capability: string }
 > = {
   mihomo: { label: 'Mihomo / Clash Meta', shortLabel: 'Mihomo', ext: 'yaml', capability: '全量策略 + 链式代理 + Anti-Leak DNS' },
+  'mihomo-js': { label: 'Mihomo JS 覆写脚本', shortLabel: 'Mihomo JS', ext: 'js', capability: 'main(config) 规则/多端口覆写（复用客户端节点）' },
   singbox: { label: 'Sing-box 1.12+', shortLabel: 'Sing-box', ext: 'json', capability: '全量策略 + Detour 链式 + Typed DNS' },
   surge: { label: 'Surge', shortLabel: 'Surge', ext: 'conf', capability: '节点与基础策略组' },
   loon: { label: 'Loon', shortLabel: 'Loon', ext: 'conf', capability: '节点与基础策略组' },

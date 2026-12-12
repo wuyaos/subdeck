@@ -35,6 +35,7 @@ export type PreviewDrawerState =
 
 const TARGETS: TargetFormat[] = [
   'mihomo',
+  'mihomo-js',
   'singbox',
   'base64',
   'surge',

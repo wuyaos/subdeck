@@ -11,6 +11,7 @@ import { TopologyGraphView } from '@/components/TopologyGraph';
 
 const TARGETS: TargetFormat[] = [
   'mihomo',
+  'mihomo-js',
   'singbox',
   'base64',
   'surge',

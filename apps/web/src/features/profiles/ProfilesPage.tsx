@@ -41,6 +41,7 @@ import { QrModal } from '@/components/QrModal';
 
 const TARGET_FORMATS: TargetFormat[] = [
   'mihomo',
+  'mihomo-js',
   'singbox',
   'surge',
   'loon',
@@ -51,6 +52,7 @@ const TARGET_FORMATS: TargetFormat[] = [
 
 const TARGET_TO_CLIENT: Record<TargetFormat, SupportedClient> = {
   mihomo: 'clash',
+  'mihomo-js': 'clash',
   singbox: 'singbox',
   surge: 'surge',
   loon: 'loon',

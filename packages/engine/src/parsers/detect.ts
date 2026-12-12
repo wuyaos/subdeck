@@ -2,6 +2,10 @@ import type { TargetFormat } from '@subdeck/shared';
 
 const TARGET_ALIASES: ReadonlyMap<string, TargetFormat> = new Map([
   ['mihomo', 'mihomo'],
+  ['mihomo-js', 'mihomo-js'],
+  ['mihomojs', 'mihomo-js'],
+  ['clash-js', 'mihomo-js'],
+  ['override-js', 'mihomo-js'],
   ['clash', 'mihomo'],
   ['clashmeta', 'mihomo'],
   ['clash-meta', 'mihomo'],

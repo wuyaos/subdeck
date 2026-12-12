@@ -241,6 +241,7 @@ export type ImportTemplateRequest = z.infer<typeof ImportTemplateRequestSchema>;
 
 export const TargetFormatSchema = z.enum([
   'mihomo',
+  'mihomo-js',
   'singbox',
   'surge',
   'loon',

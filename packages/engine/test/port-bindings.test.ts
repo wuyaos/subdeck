@@ -153,4 +153,59 @@ describe('Multi-Port Routing (portBindings) compilation', () => {
     const res = compileTemplate({ target: 'surge', mode: 'preview', ir, nodes: SAMPLE_NODES });
     expect(res.diagnostics.some((d) => d.code === 'PORT_BINDINGS_UNSUPPORTED' && d.severity === 'info')).toBe(true);
   });
+
+  it('compiles a valid Mihomo JS override script (mihomo-js) with main(config), listeners, and sub-rules', () => {
+    const ir = {
+      ...OPENCLASH_GENERAL_TEMPLATE_IR,
+      portBindings: [
+        {
+          id: 'ai',
+          name: '17890 AI 分流',
+          enabled: true,
+          protocol: 'mixed' as const,
+          port: 17890,
+          routingMode: 'sub-rules' as const,
+          target: { kind: 'group' as const, groupId: 'proxy' },
+          bypassLanAndCn: true,
+          ruleMappings: [
+            { ruleSetIds: ['oc-ai'], target: { kind: 'group' as const, groupId: 'ai' } },
+          ],
+        },
+        {
+          id: 'direct-node',
+          name: '27890 直通',
+          enabled: true,
+          protocol: 'mixed' as const,
+          port: 27890,
+          routingMode: 'direct-proxy' as const,
+          target: { kind: 'group' as const, groupId: 'ai' },
+          bypassLanAndCn: false,
+          ruleMappings: [],
+        },
+      ],
+    };
+
+    const result = compileTemplate({ target: 'mihomo-js', mode: 'preview', ir, nodes: SAMPLE_NODES });
+    expect(result.content).toContain('function main(config)');
+    expect(result.content).toContain('sub-port-ai');
+    expect(result.content).toContain('27890');
+
+    // Execute generated JS override script against a mock client config
+    const runner = new Function(`${result.content}\nreturn main;`);
+    const mainFn = runner() as (cfg: Record<string, unknown>) => Record<string, unknown>;
+    const mockClientConfig = {
+      'mixed-port': 7890,
+      proxies: [{ name: '🇯🇵 Client Node 01', type: 'vless', server: '1.1.1.1', port: 443 }],
+    };
+    const out = mainFn(mockClientConfig);
+
+    // Preserves client proxies without injecting SubDeck nodes
+    expect((out.proxies as Array<{ name: string }>)).toHaveLength(1);
+    expect((out.proxies as Array<{ name: string }>)[0]?.name).toBe('🇯🇵 Client Node 01');
+    expect(Array.isArray(out['proxy-groups'])).toBe(true);
+    expect(Array.isArray(out.rules)).toBe(true);
+    expect(Array.isArray(out.listeners)).toBe(true);
+    expect((out.listeners as Array<{ port: number }>).map((l) => l.port)).toEqual([17890, 27890]);
+    expect((out['sub-rules'] as Record<string, string[]>)['sub-port-ai']).toContain('RULE-SET,oc-ai,AI,no-resolve');
+  });
 });
