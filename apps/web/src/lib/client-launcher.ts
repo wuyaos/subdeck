@@ -1,5 +1,6 @@
 export type SupportedClient =
   | 'clash'
+  | 'mihomo-party'
   | 'shadowrocket'
   | 'singbox'
   | 'surge'
@@ -16,15 +17,43 @@ export interface ClientMeta {
   buildSchemeUrl: (url: string, name: string) => string;
 }
 
+function isJsOverrideUrl(url: string): boolean {
+  return /[?&]target=mihomo-js(?:&|$)/i.test(url) || /\.js(?:\?|$)/i.test(url);
+}
+
+function toBase64Utf8(str: string): string {
+  try {
+    const bytes = new TextEncoder().encode(str);
+    let bin = '';
+    for (const b of bytes) bin += String.fromCharCode(b);
+    return btoa(bin);
+  } catch {
+    return btoa(str);
+  }
+}
+
 export const CLIENT_REGISTRY: ClientMeta[] = [
   {
     id: 'clash',
     name: 'Clash / Mihomo',
     badge: '推荐',
     platform: '全平台 (Windows / macOS / Linux / Android)',
-    description: '支持 Clash Verge Rev、Mihomo Party、FlClash、Clash for Windows 等客户端',
-    buildSchemeUrl: (url, name) =>
-      `clash://install-config?url=${encodeURIComponent(url)}&name=${encodeURIComponent(name || 'SubDeck')}`,
+    description: '支持 Clash Verge Rev、Mihomo Party、FlClash、Clash for Windows（自动识别 JS 覆写）',
+    buildSchemeUrl: (url, name) => {
+      const action = isJsOverrideUrl(url) ? 'install-override' : 'install-config';
+      return `clash://${action}?url=${encodeURIComponent(url)}&name=${encodeURIComponent(name || 'SubDeck')}`;
+    },
+  },
+  {
+    id: 'mihomo-party',
+    name: 'Mihomo Party / Clash Party',
+    badge: '桌面端',
+    platform: 'Windows / macOS / Linux',
+    description: '使用 mihomo:// 专属协议直唤 Mihomo Party（支持订阅与 JS 覆写导入）',
+    buildSchemeUrl: (url, name) => {
+      const action = isJsOverrideUrl(url) ? 'install-override' : 'install-config';
+      return `mihomo://${action}?url=${encodeURIComponent(url)}&name=${encodeURIComponent(name || 'SubDeck')}`;
+    },
   },
   {
     id: 'shadowrocket',
@@ -33,7 +62,7 @@ export const CLIENT_REGISTRY: ClientMeta[] = [
     platform: 'iOS / iPadOS',
     description: '一键调起小火箭并自动添加订阅',
     buildSchemeUrl: (url, name) =>
-      `shadowrocket://add/sub://${encodeURIComponent(url)}?title=${encodeURIComponent(name || 'SubDeck')}`,
+      `shadowrocket://add/sub://${toBase64Utf8(url)}?remarks=${encodeURIComponent(name || 'SubDeck')}`,
   },
   {
     id: 'singbox',
@@ -86,8 +115,18 @@ export function getClientSchemeUrl(client: SupportedClient, url: string, name: s
 
 export function launchClient(schemeUrl: string): void {
   try {
-    window.location.href = schemeUrl;
+    const a = document.createElement('a');
+    a.href = schemeUrl;
+    a.rel = 'noopener noreferrer';
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
   } catch {
-    window.open(schemeUrl, '_blank');
+    try {
+      window.location.href = schemeUrl;
+    } catch {
+      window.open(schemeUrl, '_blank');
+    }
   }
 }
