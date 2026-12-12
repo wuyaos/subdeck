@@ -232,7 +232,7 @@ describe('Multi-Port Routing (portBindings) compilation', () => {
     expect(listeners[0]?.rule).toBe('sub-port-ai');
     expect(String(listeners[1]?.proxy)).toContain('27890纯代理');
     const subRules = (doc['sub-rules'] as Record<string, string[]>)['sub-port-ai'] ?? [];
-    expect(subRules.some((r) => r.includes('17890-AI'))).toBe(true);
+    expect(subRules.some((r) => r.includes('bm7-google') && r.includes('17890-AI'))).toBe(true);
     expect(subRules[subRules.length - 1]).toContain('17890-代理');
   });
 });
