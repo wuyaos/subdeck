@@ -568,7 +568,7 @@ export function buildOpenClashRuleSets(excludedIds: ReadonlySet<string>): RuleSe
 }
 
 export function buildOpenClashPreset(params: {
-  presetOrigin: 'openclash-general' | 'openclash-router' | 'openclash-app-proxy' | 'openclash-multiport';
+  presetOrigin: 'openclash-general' | 'openclash-router' | 'openclash-app-proxy' | 'openclash-multiport' | 'openclash-router-multiport';
   name: string;
   description: string;
   tags: string[];

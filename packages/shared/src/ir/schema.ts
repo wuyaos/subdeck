@@ -227,6 +227,7 @@ export const PresetOriginSchema = z.enum([
   'openclash-router',
   'openclash-app-proxy',
   'openclash-multiport',
+  'openclash-router-multiport',
   'youko-standard',
   'custom',
 ]);

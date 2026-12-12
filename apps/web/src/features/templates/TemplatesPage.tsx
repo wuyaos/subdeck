@@ -32,7 +32,8 @@ const PRESET_BADGE_MAP: Record<string, { label: string; desc: string }> = {
   'openclash-general': { label: 'OpenClash 通用版', desc: '28 策略组 / 42 规则集 / 全场景' },
   'openclash-router': { label: 'OpenClash 路由器版', desc: '27 策略组 / 适合旁路由/软路由' },
   'openclash-app-proxy': { label: 'OpenClash 应用代理版', desc: '27 策略组 / 侧重应用级精准分流' },
-  'openclash-multiport': { label: 'OpenClash 三端口版', desc: '7890 主规则 / 17890 独立分流 / 27890 纯直通' },
+  'openclash-multiport': { label: 'OpenClash 通用三端口版', desc: '7890 通用主规则 / 17890 独立分流 / 27890 纯代理' },
+  'openclash-router-multiport': { label: 'OpenClash 路由器三端口版', desc: '7890 路由器去广告 / 17890 独立分流 / 27890 纯代理' },
   'youko-standard': { label: 'Youko 清爽分流版', desc: '10 策略组 / Emby/AI/TG 精简高效' },
   blank: { label: '空白起步', desc: '1 个主策略组 / 从零自由编排' },
 };

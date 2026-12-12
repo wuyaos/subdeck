@@ -2,71 +2,14 @@ import { ProxyGroupSpecSchema, type ProxyGroupSpec, type TemplateIRv1 } from '..
 import { buildOpenClashPreset } from './openclash-base';
 import { qureIconUrl } from './icon-map';
 
-const baseMultiport = buildOpenClashPreset({
-  presetOrigin: 'openclash-multiport',
-  name: 'OpenClash 三端口版',
-  description:
-    '33 策略组 / 46 规则集 / 3 端口独立策略组（7890 主规则 + 17890 AI/代理/刮削独立组 + 27890 纯代理直通，不含链式代理）',
-  tags: ['openclash', 'multiport', '17890', '27890', 'ai'],
-  includeAdBlock: true,
-  excludedRuleSetIds: new Set(),
-  portBindings: [
-    {
-      id: 'ai',
-      name: '17890 AI/开发独立分流',
-      enabled: true,
-      protocol: 'mixed',
-      port: 17890,
-      routingMode: 'sub-rules',
-      target: { kind: 'group', groupId: 'port-17890-proxy' },
-      bypassLanAndCn: true,
-      ruleMappings: [
-        {
-          ruleSetIds: [
-            'oc-ai',
-            'acl-ai',
-            'vpsdance-google-ai',
-            'vpsdance-cursor',
-            'vpsdance-windsurf',
-            '10ium-ai',
-            'bm7-google',
-          ],
-          target: { kind: 'group', groupId: 'port-17890-ai' },
-        },
-        {
-          ruleSetIds: ['oc-scraper-jp'],
-          target: { kind: 'group', groupId: 'port-17890-scraper-jp' },
-        },
-        {
-          ruleSetIds: ['oc-scraper-nojp'],
-          target: { kind: 'group', groupId: 'port-17890-scraper-nojp' },
-        },
-        {
-          ruleSetIds: [
-            'oc-developer',
-            'acl-developer',
-            'acl-docker',
-            'acl-jetbrains',
-            'acl-proxy-gfwlist',
-            'acl-proxy-lite',
-          ],
-          target: { kind: 'group', groupId: 'port-17890-proxy' },
-        },
-      ],
-    },
-    {
-      id: 'direct-node',
-      name: '27890 纯代理直通',
-      enabled: true,
-      protocol: 'mixed',
-      port: 27890,
-      routingMode: 'direct-proxy',
-      target: { kind: 'group', groupId: 'direct-27890' },
-      bypassLanAndCn: false,
-      ruleMappings: [],
-    },
-  ],
-});
+const ROUTER_EXCLUDED_IDS = new Set([
+  'oc-android-block',
+  'acl-ban-ad',
+  'acl-ban-program-ad',
+  'acl-ban-easylist-cn',
+  'acl-ban-easyprivacy',
+  'awavenue-ads',
+]);
 
 const PORT_17890_AI_GROUP: ProxyGroupSpec = ProxyGroupSpecSchema.parse({
   id: 'port-17890-ai',
@@ -172,18 +115,107 @@ const DIRECT_27890_GROUP: ProxyGroupSpec = ProxyGroupSpecSchema.parse({
   ],
 });
 
-export const OPENCLASH_MULTIPORT_TEMPLATE_IR: TemplateIRv1 = {
-  ...baseMultiport,
-  groups: [
-    baseMultiport.groups[0]!,
-    PORT_17890_AI_GROUP,
-    PORT_17890_PROXY_GROUP,
-    PORT_17890_SCRAPER_JP_GROUP,
-    PORT_17890_SCRAPER_NOJP_GROUP,
-    DIRECT_27890_GROUP,
-    ...baseMultiport.groups.slice(1),
-  ],
-  ruleSets: baseMultiport.ruleSets.map((rs) =>
-    rs.id === 'bm7-google' ? { ...rs, target: { kind: 'group', groupId: 'ai' } } : rs,
-  ),
-};
+function buildMultiportVariant(params: {
+  presetOrigin: 'openclash-multiport' | 'openclash-router-multiport';
+  name: string;
+  description: string;
+  tags: string[];
+  includeAdBlock: boolean;
+  excludedRuleSetIds: ReadonlySet<string>;
+}): TemplateIRv1 {
+  const base = buildOpenClashPreset({
+    ...params,
+    portBindings: [
+      {
+        id: 'ai',
+        name: '17890 AI/开发独立分流',
+        enabled: true,
+        protocol: 'mixed',
+        port: 17890,
+        routingMode: 'sub-rules',
+        target: { kind: 'group', groupId: 'port-17890-proxy' },
+        bypassLanAndCn: true,
+        ruleMappings: [
+          {
+            ruleSetIds: [
+              'oc-ai',
+              'acl-ai',
+              'vpsdance-google-ai',
+              'vpsdance-cursor',
+              'vpsdance-windsurf',
+              '10ium-ai',
+              'bm7-google',
+            ],
+            target: { kind: 'group', groupId: 'port-17890-ai' },
+          },
+          {
+            ruleSetIds: ['oc-scraper-jp'],
+            target: { kind: 'group', groupId: 'port-17890-scraper-jp' },
+          },
+          {
+            ruleSetIds: ['oc-scraper-nojp'],
+            target: { kind: 'group', groupId: 'port-17890-scraper-nojp' },
+          },
+          {
+            ruleSetIds: [
+              'oc-developer',
+              'acl-developer',
+              'acl-docker',
+              'acl-jetbrains',
+              'acl-proxy-gfwlist',
+              'acl-proxy-lite',
+            ],
+            target: { kind: 'group', groupId: 'port-17890-proxy' },
+          },
+        ],
+      },
+      {
+        id: 'direct-node',
+        name: '27890 纯代理直通',
+        enabled: true,
+        protocol: 'mixed',
+        port: 27890,
+        routingMode: 'direct-proxy',
+        target: { kind: 'group', groupId: 'direct-27890' },
+        bypassLanAndCn: false,
+        ruleMappings: [],
+      },
+    ],
+  });
+
+  return {
+    ...base,
+    groups: [
+      base.groups[0]!,
+      PORT_17890_AI_GROUP,
+      PORT_17890_PROXY_GROUP,
+      PORT_17890_SCRAPER_JP_GROUP,
+      PORT_17890_SCRAPER_NOJP_GROUP,
+      DIRECT_27890_GROUP,
+      ...base.groups.slice(1),
+    ],
+    ruleSets: base.ruleSets.map((rs) =>
+      rs.id === 'bm7-google' ? { ...rs, target: { kind: 'group', groupId: 'ai' } } : rs,
+    ),
+  };
+}
+
+export const OPENCLASH_MULTIPORT_TEMPLATE_IR: TemplateIRv1 = buildMultiportVariant({
+  presetOrigin: 'openclash-multiport',
+  name: 'OpenClash 通用三端口版',
+  description:
+    '33 策略组 / 46 规则集 / 3 端口独立策略组（7890 通用主规则 + 17890 AI/代理/刮削独立组 + 27890 纯代理直通，不含链式代理）',
+  tags: ['openclash', 'general', 'multiport', '17890', '27890'],
+  includeAdBlock: true,
+  excludedRuleSetIds: new Set(),
+});
+
+export const OPENCLASH_ROUTER_MULTIPORT_TEMPLATE_IR: TemplateIRv1 = buildMultiportVariant({
+  presetOrigin: 'openclash-router-multiport',
+  name: 'OpenClash 路由器三端口版',
+  description:
+    '32 策略组 / 40 规则集 / 3 端口独立策略组（7890 路由器去广告 + 17890 AI/代理/刮削独立组 + 27890 纯代理直通，不含链式代理）',
+  tags: ['openclash', 'router', 'multiport', '17890', '27890'],
+  includeAdBlock: false,
+  excludedRuleSetIds: ROUTER_EXCLUDED_IDS,
+});
