@@ -51,6 +51,7 @@ export function createDefaultTemplateIR(
     groupDefaults: overrides.groupDefaults ?? DEFAULT_GROUP_DEFAULTS,
     groups: overrides.groups ?? [],
     relayGroups: overrides.relayGroups ?? [],
+    portBindings: overrides.portBindings ?? [],
     ruleSets: overrides.ruleSets ?? [],
     customRules: overrides.customRules ?? [],
     finalTarget: overrides.finalTarget ?? { kind: 'builtin', target: 'DIRECT' },

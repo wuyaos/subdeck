@@ -545,29 +545,60 @@ export const singboxCompiler: CompilerPlugin = {
       };
     }
 
-    // 2. Inbounds
-    if (ir.clientBase.fullConfig) {
+    // 2. Inbounds (including multi-port bindings)
+    const activePortBindings = (ir.portBindings ?? []).filter((b) => b.enabled);
+    const validPortBindings: typeof activePortBindings = [];
+    {
       const inbounds: Record<string, unknown>[] = [];
-      if (ir.clientBase.singboxTun) {
+      const usedPorts = new Set<number>();
+
+      if (ir.clientBase.fullConfig) {
+        if (ir.clientBase.singboxTun) {
+          inbounds.push({
+            type: 'tun',
+            tag: 'tun-in',
+            address: [
+              '172.19.0.1/30',
+              ...(ir.dns.ipv6 ? ['fdfe:dcba:9876::1/126'] : []),
+            ],
+            auto_route: true,
+            strict_route: true,
+            stack: 'mixed',
+          });
+        }
         inbounds.push({
-          type: 'tun',
-          tag: 'tun-in',
-          address: [
-            '172.19.0.1/30',
-            ...(ir.dns.ipv6 ? ['fdfe:dcba:9876::1/126'] : []),
-          ],
-          auto_route: true,
-          strict_route: true,
-          stack: 'mixed',
+          type: 'mixed',
+          tag: 'mixed-in',
+          listen: ir.clientBase.allowLan ? '::' : '127.0.0.1',
+          listen_port: ir.clientBase.mixedPort,
+        });
+        usedPorts.add(ir.clientBase.mixedPort);
+      }
+
+      for (const binding of activePortBindings) {
+        if (usedPorts.has(binding.port)) {
+          diagnostics.push({
+            code: 'PORT_BINDING_CONFLICT',
+            severity: 'warn',
+            stage: 'compile',
+            entityId: binding.id,
+            message: `Port binding "${binding.name}" (${binding.port}) conflicts with an existing port and was skipped.`,
+          });
+          continue;
+        }
+        usedPorts.add(binding.port);
+        validPortBindings.push(binding);
+        inbounds.push({
+          type: binding.protocol,
+          tag: `in-port-${binding.id}`,
+          listen: binding.listen?.trim() || (ir.clientBase.allowLan ? '::' : '127.0.0.1'),
+          listen_port: binding.port,
         });
       }
-      inbounds.push({
-        type: 'mixed',
-        tag: 'mixed-in',
-        listen: ir.clientBase.allowLan ? '::' : '127.0.0.1',
-        listen_port: ir.clientBase.mixedPort,
-      });
-      config.inbounds = inbounds;
+
+      if (inbounds.length > 0) {
+        config.inbounds = inbounds;
+      }
     }
 
     // 3. Outbounds (groups + leaf proxies + direct; ZERO block/dns outbounds)
@@ -645,8 +676,60 @@ export const singboxCompiler: CompilerPlugin = {
     const routeRules: Record<string, unknown>[] = [
       { action: 'sniff' },
       { protocol: 'dns', action: 'hijack-dns' },
-      { ip_is_private: true, action: 'route', outbound: 'direct' },
     ];
+
+    // 4.0 Direct-proxy port bindings (bypass all rules including ip_is_private)
+    for (const binding of validPortBindings) {
+      if (binding.routingMode === 'direct-proxy') {
+        routeRules.push({
+          inbound: [`in-port-${binding.id}`],
+          ...buildActionForTarget(binding.target, groupById),
+        });
+      }
+    }
+
+    routeRules.push({ ip_is_private: true, action: 'route', outbound: 'direct' });
+
+    // 4.0b Sub-rules port bindings
+    for (const binding of validPortBindings) {
+      if (binding.routingMode !== 'sub-rules') continue;
+      const tag = `in-port-${binding.id}`;
+
+      for (const mapping of binding.ruleMappings ?? []) {
+        const actionFields = buildActionForTarget(mapping.target, groupById);
+        const mappedTags: string[] = [];
+        for (const rsId of mapping.ruleSetIds) {
+          const rs = ruleSets.find((item) => item.id === rsId || item.catalogId === rsId);
+          if (!rs?.sources.singbox) continue;
+          const sb = rs.sources.singbox;
+          ensureRemoteRuleSet(rs.id, sb.url, sb.format === 'binary' ? 'binary' : 'source');
+          mappedTags.push(rs.id);
+        }
+        if (mappedTags.length > 0) {
+          routeRules.push({
+            inbound: [tag],
+            rule_set: mappedTags,
+            ...actionFields,
+          });
+        }
+      }
+
+      if (binding.bypassLanAndCn) {
+        ensureRemoteRuleSet('geosite-cn', `${MCX_SING_BASE}/geosite/cn.srs`, 'binary');
+        ensureRemoteRuleSet('geoip-cn', `${MCX_SING_BASE}/geoip/cn.srs`, 'binary');
+        routeRules.push({
+          inbound: [tag],
+          rule_set: ['geosite-cn', 'geoip-cn'],
+          action: 'route',
+          outbound: 'direct',
+        });
+      }
+
+      routeRules.push({
+        inbound: [tag],
+        ...buildActionForTarget(binding.target, groupById),
+      });
+    }
 
     // Custom rules (top)
     for (const rule of customRules) {

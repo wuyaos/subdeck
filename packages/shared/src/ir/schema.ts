@@ -244,6 +244,32 @@ export const RelayGroupSpecSchema = z.object({
 });
 export type RelayGroupSpec = z.infer<typeof RelayGroupSpecSchema>;
 
+export const PortBindingProtocolSchema = z.enum(['mixed', 'http', 'socks']);
+export type PortBindingProtocol = z.infer<typeof PortBindingProtocolSchema>;
+
+export const PortBindingRoutingModeSchema = z.enum(['direct-proxy', 'sub-rules']);
+export type PortBindingRoutingMode = z.infer<typeof PortBindingRoutingModeSchema>;
+
+export const PortBindingRuleMappingSchema = z.object({
+  ruleSetIds: z.array(z.string().min(1)).min(1),
+  target: TargetRefSchema,
+});
+export type PortBindingRuleMapping = z.infer<typeof PortBindingRuleMappingSchema>;
+
+export const PortBindingSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  enabled: z.boolean().default(true),
+  protocol: PortBindingProtocolSchema.default('mixed'),
+  port: z.number().int().min(1).max(65535),
+  listen: z.string().min(1).optional(),
+  routingMode: PortBindingRoutingModeSchema.default('direct-proxy'),
+  target: TargetRefSchema,
+  bypassLanAndCn: z.boolean().default(true),
+  ruleMappings: z.array(PortBindingRuleMappingSchema).default([]),
+});
+export type PortBinding = z.infer<typeof PortBindingSchema>;
+
 export const TemplateIRv1Schema = z.object({
   schemaVersion: z.literal(1),
   meta: z.object({
@@ -257,6 +283,7 @@ export const TemplateIRv1Schema = z.object({
   groupDefaults: GroupDefaultsSchema,
   groups: z.array(ProxyGroupSpecSchema),
   relayGroups: z.array(RelayGroupSpecSchema).default([]),
+  portBindings: z.array(PortBindingSchema).default([]),
   ruleSets: z.array(RuleSetBindingSchema),
   customRules: z.array(CustomRuleSchema),
   finalTarget: TargetRefSchema,

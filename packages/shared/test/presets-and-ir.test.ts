@@ -231,3 +231,38 @@ describe('ProxyNode, IP-ASN CustomRule, and Diagnostic Schemas', () => {
     expect(diag.code).toBe('SINGBOX_RULESET_MISSING');
   });
 });
+
+describe('TemplateIRv1 portBindings schema', () => {
+  it('defaults portBindings to empty array and parses direct-proxy / sub-rules bindings', () => {
+    expect(OPENCLASH_GENERAL_TEMPLATE_IR.portBindings).toEqual([]);
+
+    const parsed = TemplateIRv1Schema.parse({
+      ...OPENCLASH_GENERAL_TEMPLATE_IR,
+      portBindings: [
+        {
+          id: 'port-ai',
+          name: 'AI 专用端口',
+          port: 17890,
+          routingMode: 'sub-rules',
+          target: { kind: 'group', groupId: 'proxy' },
+          ruleMappings: [
+            { ruleSetIds: ['oc-ai', '10ium-ai'], target: { kind: 'group', groupId: 'ai' } },
+          ],
+        },
+        {
+          id: 'port-direct',
+          name: '27890 直通',
+          port: 27890,
+          target: { kind: 'group', groupId: 'ai' },
+        },
+      ],
+    });
+
+    expect(parsed.portBindings).toHaveLength(2);
+    expect(parsed.portBindings[0]?.routingMode).toBe('sub-rules');
+    expect(parsed.portBindings[0]?.bypassLanAndCn).toBe(true);
+    expect(parsed.portBindings[0]?.protocol).toBe('mixed');
+    expect(parsed.portBindings[1]?.routingMode).toBe('direct-proxy');
+    expect(parsed.portBindings[1]?.enabled).toBe(true);
+  });
+});

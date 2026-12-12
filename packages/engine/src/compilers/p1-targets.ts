@@ -46,6 +46,18 @@ const QUANX_PROTOCOLS: ReadonlySet<ProxyProtocol> = new Set([
   'http',
 ]);
 
+function maybePortBindingDiagnostics(plan: ResolvedCompilePlan, clientName: string) {
+  if (!(plan.ir.portBindings ?? []).some((b) => b.enabled)) return [];
+  return [
+    {
+      code: 'PORT_BINDINGS_UNSUPPORTED' as const,
+      severity: 'info' as const,
+      stage: 'compile' as const,
+      message: `${clientName} does not support multi-port inbound routing; configured portBindings were omitted.`,
+    },
+  ];
+}
+
 function formatSurgeProxyLine(node: ResolvedProxyNode): string {
   const tlsPart = node.tls?.enabled
     ? `, tls=true${node.tls.serverName ? `, sni=${node.tls.serverName}` : ''}${node.tls.skipCertVerify ? ', skip-cert-verify=true' : ''}`
@@ -133,6 +145,7 @@ export const surgeCompiler: CompilerPlugin = {
           stage: 'compile',
           message: 'Surge target emits basic [Proxy], [Proxy Group], and fallback [Rule] sections; Mihomo/Sing-box anti-leak DNS, remote rule-sets, and chain clones are omitted.',
         },
+        ...maybePortBindingDiagnostics(plan, 'Surge'),
       ],
     };
   },
@@ -192,6 +205,7 @@ export const loonCompiler: CompilerPlugin = {
           stage: 'compile',
           message: 'Loon target emits basic [Proxy] and [Proxy Group] sections; full rule-sets, anti-leak DNS, and chain clones are omitted.',
         },
+        ...maybePortBindingDiagnostics(plan, 'Loon'),
       ],
     };
   },
@@ -220,6 +234,7 @@ export const shadowrocketCompiler: CompilerPlugin = {
           stage: 'compile',
           message: 'Shadowrocket target emits clean node URIs; groups, rules, DNS, and chain-proxy clones are omitted.',
         },
+        ...maybePortBindingDiagnostics(plan, 'Shadowrocket'),
       ],
     };
   },
@@ -288,6 +303,7 @@ export const quanxCompiler: CompilerPlugin = {
           stage: 'compile',
           message: 'Quantumult X target emits basic [server_local] and [policy]; VLESS/Hysteria2/TUIC/WireGuard, anti-leak DNS, and chain clones are omitted.',
         },
+        ...maybePortBindingDiagnostics(plan, 'Quantumult X'),
       ],
     };
   },

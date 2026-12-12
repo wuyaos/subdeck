@@ -75,6 +75,14 @@ const CODE_COPY: Record<DiagnosticCode, { title: string; explanation: string }> 
     title: '高级覆写解析失败',
     explanation: '高级 YAML/JSON 覆写片段语法存在错误，未能应用覆写内容，请检查格式。',
   },
+  PORT_BINDING_CONFLICT: {
+    title: '多端口绑定冲突',
+    explanation: '新增监听端口与主端口或其他已启用端口重复，已自动跳过冲突条目。',
+  },
+  PORT_BINDINGS_UNSUPPORTED: {
+    title: '客户端不支持多端口分流',
+    explanation: '当前目标客户端不支持多入站端口绑定，已忽略 portBindings 配置。',
+  },
 };
 
 export function DiagnosticPanel({

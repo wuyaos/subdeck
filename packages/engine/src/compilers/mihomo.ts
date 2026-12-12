@@ -447,6 +447,108 @@ export const mihomoCompiler: CompilerPlugin = {
     rules.push(`MATCH,${finalTargetName}`);
     doc.rules = rules;
 
+    // 6.7 Multi-port listeners & sub-rules (Port Bindings)
+    const activePortBindings = (ir.portBindings ?? []).filter((b) => b.enabled);
+    if (activePortBindings.length > 0) {
+      const usedPorts = new Set<number>();
+      if (ir.clientBase.fullConfig) {
+        usedPorts.add(ir.clientBase.mixedPort);
+      }
+
+      const listeners: Record<string, unknown>[] = [];
+      const subRulesMap: Record<string, string[]> = {};
+      const providerIds = new Set(Object.keys((doc['rule-providers'] as Record<string, unknown> | undefined) ?? {}));
+
+      const findRuleSetById = (id: string) =>
+        ruleSets.find((rs) => rs.id === id || rs.catalogId === id);
+
+      for (const binding of activePortBindings) {
+        if (usedPorts.has(binding.port)) {
+          diagnostics.push({
+            code: 'PORT_BINDING_CONFLICT',
+            severity: 'warn',
+            stage: 'compile',
+            entityId: binding.id,
+            message: `Port binding "${binding.name}" (${binding.port}) conflicts with an existing port and was skipped.`,
+          });
+          continue;
+        }
+        usedPorts.add(binding.port);
+
+        const listenerName = `port-${binding.id}`;
+        const listen = binding.listen?.trim() || (ir.clientBase.allowLan ? '0.0.0.0' : '127.0.0.1');
+        const resolvedTarget = resolveTargetName(binding.target, groupById);
+
+        if (binding.routingMode === 'direct-proxy') {
+          listeners.push({
+            name: listenerName,
+            type: binding.protocol,
+            port: binding.port,
+            listen,
+            proxy: resolvedTarget,
+          });
+          continue;
+        }
+
+        const subRuleName = `sub-port-${binding.id}`;
+        const subRules: string[] = [];
+
+        if (binding.bypassLanAndCn) {
+          const lanRs = findRuleSetById('acl-lan');
+          if (lanRs && providerIds.has(lanRs.id)) {
+            subRules.push(`RULE-SET,${lanRs.id},DIRECT,no-resolve`);
+          }
+          subRules.push('GEOIP,LAN,DIRECT,no-resolve');
+        }
+
+        for (const mapping of binding.ruleMappings ?? []) {
+          const mapTarget = resolveTargetName(mapping.target, groupById);
+          for (const rsId of mapping.ruleSetIds) {
+            const rs = findRuleSetById(rsId);
+            if (!rs) continue;
+            if (rs.sources.mihomo && providerIds.has(rs.id)) {
+              subRules.push(`RULE-SET,${rs.id},${mapTarget}${rs.noResolve ? ',no-resolve' : ''}`);
+            } else if (rs.sources.inlineRules) {
+              for (const inline of rs.sources.inlineRules) {
+                subRules.push(`${inline},${mapTarget}`);
+              }
+            }
+          }
+        }
+
+        if (binding.bypassLanAndCn) {
+          const cnDomainRs = findRuleSetById('acl-china-domain');
+          const cnIpRs = findRuleSetById('acl-china-ip');
+          if (cnDomainRs && providerIds.has(cnDomainRs.id)) {
+            subRules.push(`RULE-SET,${cnDomainRs.id},DIRECT,no-resolve`);
+          } else {
+            subRules.push('GEOSITE,CN,DIRECT');
+          }
+          if (cnIpRs && providerIds.has(cnIpRs.id)) {
+            subRules.push(`RULE-SET,${cnIpRs.id},DIRECT,no-resolve`);
+          }
+          subRules.push('GEOIP,CN,DIRECT,no-resolve');
+        }
+
+        subRules.push(`MATCH,${resolvedTarget}`);
+        subRulesMap[subRuleName] = subRules;
+        listeners.push({
+          name: listenerName,
+          type: binding.protocol,
+          port: binding.port,
+          listen,
+          rule: subRuleName,
+        });
+      }
+
+      if (listeners.length > 0) {
+        doc.listeners = listeners;
+      }
+      if (Object.keys(subRulesMap).length > 0) {
+        doc['sub-rules'] = subRulesMap;
+      }
+    }
+
     // 7. Advanced YAML Override
     const overrideYaml = ir.advancedOverrides.mihomoYaml?.trim();
     if (overrideYaml) {
