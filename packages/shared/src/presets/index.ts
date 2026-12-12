@@ -2,6 +2,7 @@ import type { TemplateIRv1 } from '../ir/schema';
 import { BLANK_TEMPLATE_IR } from './blank';
 import { OPENCLASH_APP_PROXY_TEMPLATE_IR } from './openclash-app-proxy';
 import { OPENCLASH_GENERAL_TEMPLATE_IR } from './openclash-general';
+import { OPENCLASH_MULTIPORT_TEMPLATE_IR } from './openclash-multiport';
 import { OPENCLASH_ROUTER_TEMPLATE_IR } from './openclash-router';
 import { YOUKO_STANDARD_TEMPLATE_IR } from './youko-standard';
 
@@ -12,6 +13,7 @@ export * from './blank';
 export * from './openclash-general';
 export * from './openclash-router';
 export * from './openclash-app-proxy';
+export * from './openclash-multiport';
 export * from './youko-standard';
 
 export type BuiltinTemplateKey =
@@ -19,6 +21,7 @@ export type BuiltinTemplateKey =
   | 'openclash-general'
   | 'openclash-router'
   | 'openclash-app-proxy'
+  | 'openclash-multiport'
   | 'youko-standard';
 
 export interface BuiltinTemplateEntry {
@@ -31,6 +34,7 @@ export const BUILTIN_TEMPLATES: readonly BuiltinTemplateEntry[] = [
   { id: 'builtin-openclash-general', presetKey: 'openclash-general', ir: OPENCLASH_GENERAL_TEMPLATE_IR },
   { id: 'builtin-openclash-router', presetKey: 'openclash-router', ir: OPENCLASH_ROUTER_TEMPLATE_IR },
   { id: 'builtin-openclash-app-proxy', presetKey: 'openclash-app-proxy', ir: OPENCLASH_APP_PROXY_TEMPLATE_IR },
+  { id: 'builtin-openclash-multiport', presetKey: 'openclash-multiport', ir: OPENCLASH_MULTIPORT_TEMPLATE_IR },
   { id: 'builtin-youko-standard', presetKey: 'youko-standard', ir: YOUKO_STANDARD_TEMPLATE_IR },
   { id: 'builtin-blank', presetKey: 'blank', ir: BLANK_TEMPLATE_IR },
 ];

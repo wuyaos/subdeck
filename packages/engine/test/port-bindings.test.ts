@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import yaml from 'yaml';
-import { OPENCLASH_GENERAL_TEMPLATE_IR, type ProxyNode } from '@subdeck/shared';
+import {
+  OPENCLASH_GENERAL_TEMPLATE_IR,
+  OPENCLASH_MULTIPORT_TEMPLATE_IR,
+  type ProxyNode,
+} from '@subdeck/shared';
 import { compileTemplate } from '../src';
 
 const SAMPLE_NODES: ProxyNode[] = [
@@ -195,7 +199,10 @@ describe('Multi-Port Routing (portBindings) compilation', () => {
     const mainFn = runner() as (cfg: Record<string, unknown>) => Record<string, unknown>;
     const mockClientConfig = {
       'mixed-port': 7890,
-      proxies: [{ name: '🇯🇵 Client Node 01', type: 'vless', server: '1.1.1.1', port: 443 }],
+      proxies: [
+        { name: '🇯🇵 Client Node 01', type: 'vless', server: '1.1.1.1', port: 443 },
+        { name: '剩余流量：100GB', type: 'ss', server: '2.2.2.2', port: 443 },
+      ],
     };
     const out = mainFn(mockClientConfig);
 
@@ -207,5 +214,22 @@ describe('Multi-Port Routing (portBindings) compilation', () => {
     expect(Array.isArray(out.listeners)).toBe(true);
     expect((out.listeners as Array<{ port: number }>).map((l) => l.port)).toEqual([17890, 27890]);
     expect((out['sub-rules'] as Record<string, string[]>)['sub-port-ai']).toContain('RULE-SET,oc-ai,AI,no-resolve');
+  });
+
+  it('compiles built-in OPENCLASH_MULTIPORT_TEMPLATE_IR (7890/17890/27890, no relayGroups) for Mihomo & mihomo-js', () => {
+    expect(OPENCLASH_MULTIPORT_TEMPLATE_IR.relayGroups).toEqual([]);
+    expect(OPENCLASH_MULTIPORT_TEMPLATE_IR.portBindings).toHaveLength(2);
+
+    const yamlRes = compileTemplate({
+      target: 'mihomo',
+      mode: 'preview',
+      ir: OPENCLASH_MULTIPORT_TEMPLATE_IR,
+      nodes: SAMPLE_NODES,
+    });
+    const doc = yaml.parse(yamlRes.content) as Record<string, unknown>;
+    const listeners = doc.listeners as Array<Record<string, unknown>>;
+    expect(listeners.map((l) => l.port)).toEqual([17890, 27890]);
+    expect(listeners[0]?.rule).toBe('sub-port-ai');
+    expect(String(listeners[1]?.proxy)).toContain('27890纯代理');
   });
 });

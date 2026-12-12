@@ -32,6 +32,7 @@ const PRESET_BADGE_MAP: Record<string, { label: string; desc: string }> = {
   'openclash-general': { label: 'OpenClash 通用版', desc: '28 策略组 / 42 规则集 / 全场景' },
   'openclash-router': { label: 'OpenClash 路由器版', desc: '27 策略组 / 适合旁路由/软路由' },
   'openclash-app-proxy': { label: 'OpenClash 应用代理版', desc: '27 策略组 / 侧重应用级精准分流' },
+  'openclash-multiport': { label: 'OpenClash 三端口版', desc: '7890 主规则 / 17890 独立分流 / 27890 纯直通' },
   'youko-standard': { label: 'Youko 清爽分流版', desc: '10 策略组 / Emby/AI/TG 精简高效' },
   blank: { label: '空白起步', desc: '1 个主策略组 / 从零自由编排' },
 };
@@ -114,6 +115,30 @@ export function TemplatesPage({
       toast.success('已克隆为可编辑模板', created.name);
     },
     onError: (err) => toast.error('克隆失败', err instanceof Error ? err.message : undefined),
+  });
+
+  const exportJsMutation = useMutation({
+    mutationFn: async () => {
+      if (!selectedId || !draftIr) throw new Error('No template selected');
+      return api.previewTemplate(selectedId, {
+        target: 'mihomo-js',
+        sourceIds: [],
+        includeAllManualNodes: false,
+        manualNodeIds: [],
+        queryOverrides: {},
+        ir: draftIr,
+      });
+    },
+    onSuccess: (res) => {
+      const safeName = (draftName || currentMeta?.name || 'subdeck-override')
+        .replace(/[\\/:*?"<>|\s]+/g, '-')
+        .replace(/-+/g, '-');
+      downloadTextFile(`${safeName}-override.js`, res.content, 'application/javascript;charset=utf-8');
+      toast.success('已导出 Mihomo JS 覆写脚本');
+    },
+    onError: (err) => {
+      toast.error('导出 JS 覆写失败', err instanceof ApiError ? err.message : String(err));
+    },
   });
 
   const validateMutation = useMutation({
@@ -366,6 +391,16 @@ export function TemplatesPage({
                     <Eye className="h-3.5 w-3.5" /> 实时预览与诊断
                   </Button>
                 )}
+                {selectedId && draftIr && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    loading={exportJsMutation.isPending}
+                    onClick={() => exportJsMutation.mutate()}
+                  >
+                    <Download className="h-3.5 w-3.5" /> 导出 JS 覆写
+                  </Button>
+                )}
                 <Button
                   size="sm"
                   loading={cloneMutation.isPending}
@@ -409,6 +444,16 @@ export function TemplatesPage({
                     }
                   >
                     <Eye className="h-3.5 w-3.5" /> 实时预览与诊断
+                  </Button>
+                )}
+                {selectedId && draftIr && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    loading={exportJsMutation.isPending}
+                    onClick={() => exportJsMutation.mutate()}
+                  >
+                    <Download className="h-3.5 w-3.5" /> 导出 JS 覆写
                   </Button>
                 )}
                 <Button

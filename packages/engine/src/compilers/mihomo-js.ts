@@ -117,6 +117,7 @@ export const mihomoJsCompiler: CompilerPlugin = {
     const templateName = plan.ir.meta.name.replace(/\*\//g, '* /');
     const payload = {
       baseFields,
+      nodePipeline: plan.ir.nodePipeline,
       dns,
       sniffer,
       proxyGroups,
@@ -135,8 +136,103 @@ export const mihomoJsCompiler: CompilerPlugin = {
 
 const SUBDECK_OVERRIDE = ${JSON.stringify(payload, null, 2)};
 
+const INFO_NODE_REGEX = /剩余|流量|到期|过期|重置|官网|网址|订阅|套餐|Expire|Traffic|Reset|Data Left|Remain:/i;
+
+function cleanClientProxies(config, pipeline) {
+  if (!pipeline || !Array.isArray(config.proxies)) return;
+  const filters = pipeline.filters || {};
+  const rename = pipeline.rename || {};
+  const dedup = pipeline.dedup || {};
+
+  let list = config.proxies.filter((p) => p && typeof p.name === 'string');
+
+  if (filters.excludeInfoNodes) {
+    list = list.filter((p) => !INFO_NODE_REGEX.test(p.name));
+  }
+  if (Array.isArray(filters.excludeKeywords) && filters.excludeKeywords.length > 0) {
+    const kws = filters.excludeKeywords.map((k) => String(k).toLowerCase()).filter(Boolean);
+    list = list.filter((p) => !kws.some((k) => p.name.toLowerCase().includes(k)));
+  }
+  if (Array.isArray(filters.includeKeywords) && filters.includeKeywords.length > 0) {
+    const kws = filters.includeKeywords.map((k) => String(k).toLowerCase()).filter(Boolean);
+    list = list.filter((p) => kws.some((k) => p.name.toLowerCase().includes(k)));
+  }
+  if (Array.isArray(filters.protocolAllowlist) && filters.protocolAllowlist.length > 0) {
+    const allow = new Set(filters.protocolAllowlist.map((t) => String(t).toLowerCase()));
+    list = list.filter((p) => allow.has(String(p.type || '').toLowerCase()));
+  }
+  if (filters.advancedExcludeRegex) {
+    try {
+      const re = new RegExp(filters.advancedExcludeRegex, 'i');
+      list = list.filter((p) => !re.test(p.name));
+    } catch {}
+  }
+  if (filters.advancedIncludeRegex) {
+    try {
+      const re = new RegExp(filters.advancedIncludeRegex, 'i');
+      list = list.filter((p) => re.test(p.name));
+    } catch {}
+  }
+
+  // Rename replacements & whitespace normalization
+  const replacements = Array.isArray(rename.replacements) ? rename.replacements : [];
+  if (replacements.length > 0 || rename.normalizeWhitespace) {
+    list = list.map((p) => {
+      let nextName = p.name;
+      for (const rep of replacements) {
+        if (!rep || !rep.find) continue;
+        if (rep.isRegex) {
+          try {
+            nextName = nextName.replace(new RegExp(rep.find, rep.caseInsensitive ? 'gi' : 'g'), rep.replace || '');
+          } catch {}
+        } else {
+          nextName = nextName.split(rep.find).join(rep.replace || '');
+        }
+      }
+      if (rename.normalizeWhitespace) {
+        nextName = nextName.replace(/\s+/g, ' ').trim();
+      }
+      return nextName === p.name ? p : Object.assign({}, p, { name: nextName });
+    });
+  }
+
+  // Node dedup
+  if (dedup.enabled) {
+    const seen = new Set();
+    const out = [];
+    const items = dedup.keep === 'last' ? [...list].reverse() : list;
+    for (const p of items) {
+      const key =
+        dedup.strategy === 'name'
+          ? p.name
+          : dedup.strategy === 'server_port_type'
+            ? p.server + ':' + p.port + ':' + p.type
+            : p.server + ':' + p.port + ':' + p.type + ':' + (p.uuid || p.password || '');
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(p);
+    }
+    list = dedup.keep === 'last' ? out.reverse() : out;
+  }
+
+  // Deduplicate duplicate display names
+  if (rename.dedupNodeNames) {
+    const counts = new Map();
+    list = list.map((p) => {
+      const c = (counts.get(p.name) || 0) + 1;
+      counts.set(p.name, c);
+      return c === 1 ? p : Object.assign({}, p, { name: p.name + ' #' + c });
+    });
+  }
+
+  config.proxies = list;
+}
+
 function main(config) {
   if (!config || typeof config !== 'object') return config;
+
+  // 0. Clean client subscription proxies using template nodePipeline
+  cleanClientProxies(config, SUBDECK_OVERRIDE.nodePipeline);
 
   // 1. Base & DNS / Sniffer overrides (when enabled in template)
   for (const [k, v] of Object.entries(SUBDECK_OVERRIDE.baseFields || {})) {

@@ -23,8 +23,8 @@ import {
 } from '../src/index';
 
 describe('TemplateIRv1 Built-in Presets & Group ID Integrity', () => {
-  it('validates all 5 built-in presets against TemplateIRv1Schema', () => {
-    expect(BUILTIN_TEMPLATES).toHaveLength(5);
+  it('validates all 6 built-in presets against TemplateIRv1Schema', () => {
+    expect(BUILTIN_TEMPLATES).toHaveLength(6);
     for (const preset of BUILTIN_TEMPLATES) {
       const parsed = TemplateIRv1Schema.parse(preset.ir);
       expect(parsed.schemaVersion).toBe(1);

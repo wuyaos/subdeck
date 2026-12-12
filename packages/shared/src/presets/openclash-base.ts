@@ -1,5 +1,5 @@
 import { createDefaultTemplateIR } from '../ir/defaults';
-import type { GroupMemberRef, NodeMatcher, ProxyGroupSpec, RuleSetBinding, TemplateIRv1 } from '../ir/schema';
+import type { GroupMemberRef, NodeMatcher, PortBinding, ProxyGroupSpec, RuleSetBinding, TemplateIRv1 } from '../ir/schema';
 import { qureIconUrl } from './icon-map';
 import { OPENCLASH_RULESET_CATALOG, toRuleSetBinding } from './ruleset-catalog';
 
@@ -568,12 +568,13 @@ export function buildOpenClashRuleSets(excludedIds: ReadonlySet<string>): RuleSe
 }
 
 export function buildOpenClashPreset(params: {
-  presetOrigin: 'openclash-general' | 'openclash-router' | 'openclash-app-proxy';
+  presetOrigin: 'openclash-general' | 'openclash-router' | 'openclash-app-proxy' | 'openclash-multiport';
   name: string;
   description: string;
   tags: string[];
   includeAdBlock: boolean;
   excludedRuleSetIds: ReadonlySet<string>;
+  portBindings?: PortBinding[];
 }): TemplateIRv1 {
   return createDefaultTemplateIR({
     meta: {
@@ -584,6 +585,7 @@ export function buildOpenClashPreset(params: {
       presetOrigin: params.presetOrigin,
     },
     groups: buildOpenClashGroups({ includeAdBlock: params.includeAdBlock }),
+    portBindings: params.portBindings ?? [],
     ruleSets: buildOpenClashRuleSets(params.excludedRuleSetIds),
     customRules: [],
     finalTarget: { kind: 'group', groupId: 'final' },
