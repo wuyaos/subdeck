@@ -137,6 +137,10 @@ function buildMultiportVariant(params: {
         bypassLanAndCn: true,
         ruleMappings: [
           {
+            ruleSetIds: ['oc-custom-direct'],
+            target: { kind: 'builtin', target: 'DIRECT' },
+          },
+          {
             ruleSetIds: [
               'oc-ai',
               'acl-ai',
