@@ -4,6 +4,7 @@ import type {
   CompileStats,
   CustomRule,
   Diagnostic,
+  NodeHealthDto,
   PlatformFilter,
   ProxyGroupSpec,
   ProxyNode,
@@ -40,6 +41,7 @@ export interface ResolvedCompilePlan {
   publicBaseUrl?: string;
   ruleMirror?: RuleMirror;
   ruleMirrorProxyPrefix?: string | null;
+  nodeHealthMap?: ReadonlyMap<string, NodeHealthDto>;
   nodes: ResolvedProxyNode[];
   nodeById: Map<string, ResolvedProxyNode>;
   groups: ResolvedGroup[];

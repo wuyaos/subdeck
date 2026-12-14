@@ -831,6 +831,9 @@ export function StrategyRoutingTab({
                               onChangeMembers={(nextMembers) =>
                                 updateGroup(group.id, (g) => ({ ...g, members: nextMembers }))
                               }
+                              onChangeQualitySort={(qualitySort) =>
+                                updateGroup(group.id, (g) => ({ ...g, qualitySort }))
+                              }
                             />
 
                             {/* Bound rules summary + quick bind */}

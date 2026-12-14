@@ -1,5 +1,5 @@
-import type { Diagnostic, NodePipeline, ProxyNode } from '@subdeck/shared';
-import { deduplicateNodes } from './dedup';
+import type { Diagnostic, NodeHealthDto, NodePipeline, ProxyNode } from '@subdeck/shared';
+import { computeNodeHealthKey, deduplicateNodes } from './dedup';
 import { detectNodeRegion, evaluateEmojiTag } from './emoji';
 import { detectMultiplier, filterNodes, type FilteredNodeEntry } from './filter';
 import {
@@ -52,6 +52,7 @@ const DEFAULT_CLEAN_BADGES_CONFIG: NonNullable<NodePipeline['rename']['cleanBadg
 export function runNodePipeline(
   inputNodes: readonly ProxyNode[],
   pipeline: NodePipeline,
+  nodeHealthMap?: ReadonlyMap<string, NodeHealthDto>,
 ): PipelineRunResult {
   const diagnostics: Diagnostic[] = [];
   const inputNodeCount = inputNodes.length;
@@ -112,15 +113,31 @@ export function runNodePipeline(
         : undefined;
       const multiplier = node.meta?.detectedMultiplier ?? detectMultiplier(node.name);
       const lineTags = extractLineTags(node.name);
+      const health = nodeHealthMap?.get(computeNodeHealthKey(node));
+      const unlockBadges: string[] = [];
+      if (health) {
+        if (health.ispType === 'residential' && !lineTags.includes('家宽')) unlockBadges.push('家宽');
+        if (health.isNativeIp && !lineTags.includes('原生')) unlockBadges.push('原生');
+        if (health.cfStatus === 'ok_drift' && health.exitRegion && health.cfRegion) {
+          unlockBadges.push(`${health.exitRegion}→${health.cfRegion}`);
+        }
+        for (const id of ['openai', 'claude', 'gemini', 'netflix', 'disney', 'youtube', 'tiktok', 'bilibili_hmt']) {
+          const chk = health.checks[id];
+          if (chk?.ok && chk.badge && !unlockBadges.includes(chk.badge)) {
+            unlockBadges.push(chk.badge);
+          }
+        }
+      }
 
       name = buildCleanBadgeName({
         rawName: node.name,
-        regionCode: detectedRegion,
+        regionCode: health?.exitRegion ?? detectedRegion,
         flagEmoji: matchedEmoji ?? undefined,
         sourceLabel,
         slotIndex,
         multiplier,
         lineTags,
+        unlockBadges,
         isManual: Boolean(node.meta?.isManual),
         config: cleanCfg,
         isSingleSource,

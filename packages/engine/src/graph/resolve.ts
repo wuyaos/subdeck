@@ -1,6 +1,7 @@
 import type {
   ClientViewPrunedGroup,
   Diagnostic,
+  NodeHealthDto,
   ProxyGroupSpec,
   ProxyNode,
   QueryOverrides,
@@ -13,7 +14,7 @@ import { applyChainProxyCloning } from './chain-clone';
 import { analyzeGroupDag, validateGroupReferences } from './dag';
 import { rewriteTargetRef, runEmptyGroupGuard } from './empty-guard';
 import { resolveGroupDisplayNames } from './group-names';
-import { matchNodes } from './matcher';
+import { matchNodesWithHealth, sortNodesByQuality } from './matcher';
 import { expandRelayGroups, type GroupEditorMeta } from './relay';
 import { applyThresholdFolding } from './threshold';
 import { buildTopologyGraph } from './topology';
@@ -45,6 +46,8 @@ function resolveInitialGroupMembers(
   brokenMemberEdges: ReadonlySet<string>,
   isolatedLandingNodeIds: ReadonlySet<string>,
   metaByGroupId: ReadonlyMap<string, GroupEditorMeta>,
+  nodeHealthMap: ReadonlyMap<string, NodeHealthDto> | undefined,
+  diagnostics: Diagnostic[],
 ): Map<string, ResolvedGroupMember[]> {
   const groupIds = new Set(groups.map((g) => g.id));
   const nodeById = new Map(nodes.map((n) => [n.id, n]));
@@ -79,7 +82,18 @@ function resolveInitialGroupMembers(
           members.push({ kind: 'node', nodeId: m.nodeId });
         }
       } else if (m.kind === 'dynamic') {
-        const matched = matchNodes(nodes, m.matcher);
+        const { nodes: matchedRaw, degradedStep } = matchNodesWithHealth(nodes, m.matcher, nodeHealthMap);
+        if (degradedStep > 0) {
+          diagnostics.push({
+            code: 'QUALITY_FILTER_DEGRADED',
+            severity: 'info',
+            stage: 'graph',
+            entityType: 'group',
+            entityId: group.id,
+            message: `Group "${group.name}" relaxed quality filters to step ${degradedStep} to keep at least ${m.matcher.minSurvivingNodes ?? 2} surviving nodes.`,
+          });
+        }
+        const matched = sortNodesByQuality(matchedRaw, nodeHealthMap, group.qualitySort);
         for (const mn of matched) {
           if (excludeIsolated && isolatedLandingNodeIds.has(mn.id)) continue;
           if (!seenNodeIds.has(mn.id)) {
@@ -139,12 +153,13 @@ export function resolveTemplateGraph(params: {
   publicBaseUrl?: string;
   ruleMirror?: RuleMirror;
   ruleMirrorProxyPrefix?: string | null;
+  nodeHealthMap?: ReadonlyMap<string, NodeHealthDto>;
 }): ResolvedCompilePlan {
   const ir = applyQueryOverrides(params.ir, params.queryOverrides);
   const diagnostics: Diagnostic[] = [];
 
   // Stage 2: Node Pipeline
-  const pipelineResult = runNodePipeline(params.nodes, ir.nodePipeline);
+  const pipelineResult = runNodePipeline(params.nodes, ir.nodePipeline, params.nodeHealthMap);
   diagnostics.push(...pipelineResult.diagnostics);
 
   const survivingNodes: ResolvedProxyNode[] = pipelineResult.nodes;
@@ -172,6 +187,8 @@ export function resolveTemplateGraph(params: {
     dag.brokenMemberEdges,
     expanded.isolatedLandingNodeIds,
     expanded.metaByGroupId,
+    params.nodeHealthMap,
+    diagnostics,
   );
 
   // Stage 3.4: weakRegionThreshold folding
@@ -334,6 +351,7 @@ export function resolveTemplateGraph(params: {
     ...(params.ruleMirrorProxyPrefix !== undefined
       ? { ruleMirrorProxyPrefix: params.ruleMirrorProxyPrefix }
       : {}),
+    ...(params.nodeHealthMap ? { nodeHealthMap: params.nodeHealthMap } : {}),
     nodes: emittedNodes,
     nodeById,
     groups: resolvedGroups,

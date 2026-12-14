@@ -75,6 +75,7 @@ export function GroupMemberBuilder({
   allowSubGroups = true,
   allowedBuiltins = ['DIRECT', 'REJECT'],
   onChangeMembers,
+  onChangeQualitySort,
 }: {
   group: ProxyGroupSpec;
   allGroups: readonly ProxyGroupSpec[];
@@ -86,6 +87,7 @@ export function GroupMemberBuilder({
   allowSubGroups?: boolean;
   allowedBuiltins?: BuiltinTarget[];
   onChangeMembers: (nextMembers: GroupMemberRef[]) => void;
+  onChangeQualitySort?: (qualitySort: ProxyGroupSpec['qualitySort']) => void;
 }) {
   const [pickGroupId, setPickGroupId] = useState('');
   const [pickNodeId, setPickNodeId] = useState('');
@@ -258,6 +260,24 @@ export function GroupMemberBuilder({
             {subtitle ?? '按优先级顺序组合子策略组、DIRECT/REJECT 与零正则动态节点筛选器，支持拖拽调序'}
           </p>
         </div>
+        {onChangeQualitySort && (
+          <label className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-amber-200/80 bg-amber-50/70 px-2 py-1 text-[11px] font-medium text-amber-800 dark:border-amber-800/60 dark:bg-amber-950/30 dark:text-amber-300">
+            <input
+              type="checkbox"
+              disabled={readOnly}
+              checked={Boolean(group.qualitySort?.enabled)}
+              onChange={(e) =>
+                onChangeQualitySort({
+                  enabled: e.target.checked,
+                  prioritizeResidential: group.qualitySort?.prioritizeResidential ?? true,
+                  preferredChecks: group.qualitySort?.preferredChecks ?? [],
+                })
+              }
+              className="h-3.5 w-3.5 accent-amber-600"
+            />
+            黄金节点自动置顶
+          </label>
+        )}
       </div>
 
       {/* Compact single-row quick-add strip */}
@@ -730,6 +750,106 @@ function DynamicMemberCard({
                   );
                 })}
               </div>
+            </div>
+          </div>
+
+          {/* Quality-driven filter pills (with automatic graceful degradation) */}
+          <div className="space-y-1.5 border-t border-slate-200/70 pt-2.5 dark:border-slate-700/70">
+            <div className="text-[11px] font-medium text-slate-600 dark:text-slate-300">
+              体检质量过滤（自动防空组软降级）
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {(
+                [
+                  {
+                    label: '仅存活',
+                    active: Boolean(member.matcher.onlyAlive),
+                    toggle: () =>
+                      onChange({ kind: 'dynamic', matcher: { ...member.matcher, onlyAlive: !member.matcher.onlyAlive } }),
+                  },
+                  {
+                    label: '防送中',
+                    active: Boolean(member.matcher.excludeCnRedirect),
+                    toggle: () =>
+                      onChange({
+                        kind: 'dynamic',
+                        matcher: { ...member.matcher, excludeCnRedirect: !member.matcher.excludeCnRedirect },
+                      }),
+                  },
+                  {
+                    label: '排除CF拉黑',
+                    active: Boolean(member.matcher.excludeCfBlocked),
+                    toggle: () =>
+                      onChange({
+                        kind: 'dynamic',
+                        matcher: { ...member.matcher, excludeCfBlocked: !member.matcher.excludeCfBlocked },
+                      }),
+                  },
+                  {
+                    label: '仅家宽',
+                    active: Boolean(member.matcher.ispTypes?.includes('residential')),
+                    toggle: () =>
+                      onChange({
+                        kind: 'dynamic',
+                        matcher: {
+                          ...member.matcher,
+                          ispTypes: member.matcher.ispTypes?.includes('residential') ? undefined : ['residential'],
+                        },
+                      }),
+                  },
+                  {
+                    label: '解锁 AI',
+                    active: Boolean(member.matcher.requireAnyCheck?.includes('openai')),
+                    toggle: () =>
+                      onChange({
+                        kind: 'dynamic',
+                        matcher: {
+                          ...member.matcher,
+                          requireAnyCheck: member.matcher.requireAnyCheck?.includes('openai')
+                            ? undefined
+                            : ['openai', 'claude', 'gemini'],
+                        },
+                      }),
+                  },
+                  {
+                    label: '解锁流媒体',
+                    active: Boolean(member.matcher.requireAnyCheck?.includes('netflix')),
+                    toggle: () =>
+                      onChange({
+                        kind: 'dynamic',
+                        matcher: {
+                          ...member.matcher,
+                          requireAnyCheck: member.matcher.requireAnyCheck?.includes('netflix')
+                            ? undefined
+                            : ['netflix', 'disney', 'youtube'],
+                        },
+                      }),
+                  },
+                  {
+                    label: '按真实落地国',
+                    active: Boolean(member.matcher.preferActualRegion),
+                    toggle: () =>
+                      onChange({
+                        kind: 'dynamic',
+                        matcher: { ...member.matcher, preferActualRegion: !member.matcher.preferActualRegion },
+                      }),
+                  },
+                ] as const
+              ).map((pill) => (
+                <button
+                  key={pill.label}
+                  type="button"
+                  disabled={readOnly}
+                  onClick={pill.toggle}
+                  className={`cursor-pointer rounded-md border px-2 py-0.5 text-[11px] transition-colors ${
+                    pill.active
+                      ? 'border-emerald-500 bg-emerald-600 text-white'
+                      : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'
+                  }`}
+                >
+                  {pill.label}
+                </button>
+              ))}
             </div>
           </div>
 

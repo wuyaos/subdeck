@@ -19,6 +19,7 @@ export const DiagnosticCodeSchema = z.enum([
   'OVERRIDE_PARSE_ERROR',
   'PORT_BINDING_CONFLICT',
   'PORT_BINDINGS_UNSUPPORTED',
+  'QUALITY_FILTER_DEGRADED',
 ]);
 export type DiagnosticCode = z.infer<typeof DiagnosticCodeSchema>;
 

@@ -22,6 +22,7 @@ import {
   gatherNodesForCompile,
 } from '../services/compile';
 import { syncSourcesWithConcurrency } from '../services/fetcher';
+import { loadNodeHealthMap } from '../services/probes/store';
 import { loadSystemSettings } from '../services/settings';
 import type { AppDeps, AppHonoEnv } from '../types';
 import {
@@ -166,17 +167,22 @@ export function createSubRoutes(deps: AppDeps): Hono<AppHonoEnv> {
       }
     }
 
-    const [gathered, systemSettings] = await Promise.all([
+    const [gathered, systemSettings, nodeHealthMap] = await Promise.all([
       gatherNodesForCompile(deps, {
         sourceIds,
         includeAllManualNodes: profile.includeAllManualNodes === 1,
         manualNodeIds,
       }),
       loadSystemSettings(deps.dbRuntime, deps.appSecret),
+      loadNodeHealthMap(deps.dbRuntime),
     ]);
 
     const effectiveRuleMirror = mergedOverrides.ruleMirror ?? systemSettings.dto.ruleMirror;
     const ruleMirrorProxyPrefix = systemSettings.dto.ruleMirrorProxyPrefix;
+    let healthMaxCheckedAt = 0;
+    for (const h of nodeHealthMap.values()) {
+      if (h.checkedAt > healthMaxCheckedAt) healthMaxCheckedAt = h.checkedAt;
+    }
 
     const publicBaseUrl = getPublicBaseUrl(c, deps);
     const etagSource = JSON.stringify({
@@ -185,6 +191,8 @@ export function createSubRoutes(deps: AppDeps): Hono<AppHonoEnv> {
       tplUpdated: template.updatedAt,
       snaps: gathered.snapshotHashes,
       manualMax: gathered.manualMaxUpdatedAt,
+      healthMax: healthMaxCheckedAt,
+      healthSize: nodeHealthMap.size,
       target,
       overrides: mergedOverrides,
       publicBaseUrl,
@@ -224,6 +232,7 @@ export function createSubRoutes(deps: AppDeps): Hono<AppHonoEnv> {
       publicBaseUrl,
       ruleMirror: effectiveRuleMirror,
       ruleMirrorProxyPrefix,
+      nodeHealthMap,
     });
 
     const allDiagnostics = [...gathered.diagnostics, ...compiled.diagnostics];

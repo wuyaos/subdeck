@@ -1,5 +1,7 @@
 import yaml from 'yaml';
 import type { ResolvedCompilePlan } from '../graph/types';
+import { scoreNodeQuality } from '../graph/matcher';
+import { computeNodeHealthKey } from '../pipeline/dedup';
 import { mihomoCompiler } from './mihomo';
 import type { CompilerPlugin, CompileOutput } from './types';
 
@@ -114,6 +116,29 @@ export const mihomoJsCompiler: CompilerPlugin = {
       }
     }
 
+    // Build compact inline quality dictionary keyed by server:port:protocol (pure sync JS, zero crypto)
+    let healthIndex: Record<string, [number, number, string[]]> | undefined;
+    if (plan.nodeHealthMap && plan.nodeHealthMap.size > 0) {
+      const idx: Record<string, [number, number, string[]]> = {};
+      for (const node of plan.nodes) {
+        const h = plan.nodeHealthMap.get(computeNodeHealthKey(node));
+        if (!h) continue;
+        const key = `${node.server.trim().toLowerCase()}:${node.port}:${node.protocol}`;
+        const score = scoreNodeQuality(h, { enabled: true, prioritizeResidential: true, preferredChecks: [] });
+        const badges: string[] = [];
+        if (h.ispType === 'residential') badges.push('家宽');
+        if (h.isNativeIp) badges.push('原生');
+        for (const id of ['openai', 'claude', 'gemini', 'netflix', 'disney', 'youtube']) {
+          const c = h.checks[id];
+          if (c?.ok && c.badge && !badges.includes(c.badge)) badges.push(c.badge);
+        }
+        idx[key] = [h.alive ? 1 : 0, score, badges.slice(0, 4)];
+      }
+      if (Object.keys(idx).length > 0) {
+        healthIndex = idx;
+      }
+    }
+
     const templateName = plan.ir.meta.name.replace(/\*\//g, '* /');
     const payload = {
       baseFields,
@@ -125,6 +150,7 @@ export const mihomoJsCompiler: CompilerPlugin = {
       rules,
       listeners,
       subRules,
+      ...(healthIndex ? { healthIndex } : {}),
     };
 
     const script = `/**
@@ -228,11 +254,36 @@ function cleanClientProxies(config, pipeline) {
   config.proxies = list;
 }
 
+function applyInlineHealth(config, healthIndex, pipeline) {
+  if (!healthIndex || !Array.isArray(config.proxies) || config.proxies.length === 0) return;
+  const keyOf = (p) => String(p.server || '').trim().toLowerCase() + ':' + p.port + ':' + String(p.type || '').toLowerCase();
+  const scored = config.proxies.map((p, idx) => {
+    const entry = healthIndex[keyOf(p)];
+    return { p, idx, alive: entry ? entry[0] : 1, score: entry ? entry[1] : 10, badges: entry ? entry[2] : [] };
+  });
+
+  // Sort golden nodes to the top (stable tie-break by original index)
+  scored.sort((a, b) => (b.score !== a.score ? b.score - a.score : a.idx - b.idx));
+
+  // Only drop confirmed-dead nodes if >= 2 alive nodes remain (empty-guard)
+  const aliveList = scored.filter((s) => s.alive === 1);
+  const kept = aliveList.length >= 2 ? aliveList : scored;
+  const appendBadges = pipeline && pipeline.rename && (pipeline.rename.preset === 'clean_badges' || pipeline.rename.preset === 'custom');
+
+  config.proxies = kept.map((s) => {
+    if (!appendBadges || !s.badges || s.badges.length === 0) return s.p;
+    const missing = s.badges.filter((b) => !String(s.p.name || '').includes(b));
+    if (missing.length === 0) return s.p;
+    return Object.assign({}, s.p, { name: String(s.p.name) + ' · ' + missing.join(' ') });
+  });
+}
+
 function main(config) {
   if (!config || typeof config !== 'object') return config;
 
-  // 0. Clean client subscription proxies using template nodePipeline
+  // 0. Clean client subscription proxies using template nodePipeline + inline quality dict
   cleanClientProxies(config, SUBDECK_OVERRIDE.nodePipeline);
+  applyInlineHealth(config, SUBDECK_OVERRIDE.healthIndex, SUBDECK_OVERRIDE.nodePipeline);
 
   // 1. Base & DNS / Sniffer overrides (when enabled in template)
   for (const [k, v] of Object.entries(SUBDECK_OVERRIDE.baseFields || {})) {

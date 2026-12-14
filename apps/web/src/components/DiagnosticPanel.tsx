@@ -83,6 +83,10 @@ const CODE_COPY: Record<DiagnosticCode, { title: string; explanation: string }> 
     title: '客户端不支持多端口分流',
     explanation: '当前目标客户端不支持多入站端口绑定，已忽略 portBindings 配置。',
   },
+  QUALITY_FILTER_DEGRADED: {
+    title: '质量过滤已自动软降级防空组',
+    explanation: '严格质量条件（如家宽/风险分/解锁）命中节点数低于保底阈值，编译器已逐级放宽条件以确保策略组不断网。',
+  },
 };
 
 export function DiagnosticPanel({

@@ -25,6 +25,7 @@ import YAML from 'yaml';
 import { ApiError, parseJsonBody } from '../middleware/error';
 import { writeAuditLog } from '../services/audit';
 import { gatherNodesForCompile } from '../services/compile';
+import { loadNodeHealthMap } from '../services/probes/store';
 import { loadSystemSettings } from '../services/settings';
 import type { AppDeps, AppHonoEnv } from '../types';
 import { getPublicBaseUrl } from '../utils/http';
@@ -550,13 +551,14 @@ export function createTemplatesRoutes(deps: AppDeps): Hono<AppHonoEnv> {
       ir = parseTemplateIr(row.irJson);
     }
 
-    const [gathered, systemSettings] = await Promise.all([
+    const [gathered, systemSettings, nodeHealthMap] = await Promise.all([
       gatherNodesForCompile(deps, {
         sourceIds: body.sourceIds,
         includeAllManualNodes: body.includeAllManualNodes,
         manualNodeIds: body.manualNodeIds,
       }),
       loadSystemSettings(deps.dbRuntime, deps.appSecret),
+      loadNodeHealthMap(deps.dbRuntime),
     ]);
 
     const compiled = compileTemplate({
@@ -568,6 +570,7 @@ export function createTemplatesRoutes(deps: AppDeps): Hono<AppHonoEnv> {
       publicBaseUrl: getPublicBaseUrl(c, deps),
       ruleMirror: body.queryOverrides.ruleMirror ?? systemSettings.dto.ruleMirror,
       ruleMirrorProxyPrefix: systemSettings.dto.ruleMirrorProxyPrefix,
+      nodeHealthMap,
     });
 
     const response: PreviewTemplateResponse = {

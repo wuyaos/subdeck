@@ -21,6 +21,16 @@ export const NodeMatcherSchema = z.object({
   maxMultiplier: z.number().positive().optional(),
   rawRegex: z.string().optional(),
   rawExcludeRegex: z.string().optional(),
+  // Quality-driven filters (Iteration 3)
+  onlyAlive: z.boolean().optional(),
+  excludeCfBlocked: z.boolean().optional(),
+  excludeCnRedirect: z.boolean().optional(),
+  maxFraudScore: z.number().int().min(0).max(100).optional(),
+  ispTypes: z.array(z.enum(['residential', 'hosting', 'business', 'mobile'])).optional(),
+  requireChecks: z.array(z.string().min(1)).optional(),
+  requireAnyCheck: z.array(z.string().min(1)).optional(),
+  preferActualRegion: z.boolean().optional(),
+  minSurvivingNodes: z.number().int().min(1).max(50).optional(),
 });
 export type NodeMatcher = z.infer<typeof NodeMatcherSchema>;
 
@@ -129,6 +139,11 @@ export const ProxyGroupSpecSchema = z.object({
   foldWhenWeak: z.boolean().default(false),
   isFoldableRegionGroup: z.boolean().default(false),
   isFallbackOtherGroup: z.boolean().default(false),
+  qualitySort: z.object({
+    enabled: z.boolean().default(false),
+    prioritizeResidential: z.boolean().default(true),
+    preferredChecks: z.array(z.string().min(1)).default([]),
+  }).optional(),
   healthCheck: z.object({
     url: z.string().url().optional(),
     intervalSec: z.number().int().min(30).max(86400).optional(),

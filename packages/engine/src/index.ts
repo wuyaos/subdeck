@@ -1,6 +1,7 @@
 import {
   TemplateIRv1Schema,
   type Diagnostic,
+  type NodeHealthDto,
   type ProxyNode,
   type QueryOverrides,
   type RuleMirror,
@@ -78,7 +79,15 @@ export { simulateRoute, type RouteSimulationInput } from './rules/route-simulato
 export { resolveTemplateGraph } from './graph/resolve';
 export { buildClientViewSnapshot } from './graph/client-view';
 export { expandRelayGroups, getRelayExitGroupId } from './graph/relay';
-export { matchNode, matchNodes } from './graph/matcher';
+export {
+  hasQualityCriteria,
+  matchNode,
+  matchNodes,
+  matchNodesWithHealth,
+  scoreNodeQuality,
+  sortNodesByQuality,
+  type QualityMatchResult,
+} from './graph/matcher';
 export { normalizeGroupNameNoEmoji, resolveGroupDisplayNames } from './graph/group-names';
 
 export {
@@ -99,6 +108,7 @@ export interface CompileInput {
   publicBaseUrl?: string;
   ruleMirror?: RuleMirror;
   ruleMirrorProxyPrefix?: string | null;
+  nodeHealthMap?: ReadonlyMap<string, NodeHealthDto>;
 }
 
 /**
@@ -207,6 +217,7 @@ export function compileTemplate(input: CompileInput): CompileResult {
     publicBaseUrl: input.publicBaseUrl,
     ruleMirror: input.ruleMirror,
     ruleMirrorProxyPrefix: input.ruleMirrorProxyPrefix,
+    nodeHealthMap: input.nodeHealthMap,
   });
 
   const filteredPlan = filterPlanByProtocolMatrix(resolvedPlan, compiler);
