@@ -151,6 +151,44 @@ export const auditLogs = sqliteTable(
   (table) => [index('idx_audit_created').on(table.createdAt)],
 );
 
+export const nodeHealth = sqliteTable(
+  'node_health',
+  {
+    dedupKey: text('dedup_key').primaryKey(),
+    alive: integer('alive').notNull().default(0),
+    latencyMs: integer('latency_ms'),
+    uptimeScore: integer('uptime_score').notNull().default(100),
+    exitIp: text('exit_ip'),
+    exitRegion: text('exit_region'),
+    cfStatus: text('cf_status'),
+    cfRegion: text('cf_region'),
+    cnRedirect: integer('cn_redirect').notNull().default(0),
+    ispType: text('isp_type'),
+    isNativeIp: integer('is_native_ip'),
+    fraudScore: integer('fraud_score'),
+    speedKbps: integer('speed_kbps'),
+    checksJson: text('checks_json').notNull().default('{}'),
+    checkedAt: integer('checked_at').notNull(),
+  },
+  (table) => [index('idx_node_health_checked_at').on(table.checkedAt)],
+);
+
+export const ipCache = sqliteTable(
+  'ip_cache',
+  {
+    ip: text('ip').primaryKey(),
+    country: text('country'),
+    asn: text('asn'),
+    org: text('org'),
+    ispType: text('isp_type'),
+    isNative: integer('is_native'),
+    fraudScore: integer('fraud_score'),
+    provider: text('provider'),
+    expiresAt: integer('expires_at').notNull(),
+  },
+  (table) => [index('idx_ip_cache_expires').on(table.expiresAt)],
+);
+
 export const schema = {
   users,
   systemSettings,
@@ -160,6 +198,8 @@ export const schema = {
   templates,
   profiles,
   auditLogs,
+  nodeHealth,
+  ipCache,
 };
 
 export type SubDeckSchema = typeof schema;

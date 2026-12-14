@@ -8,6 +8,7 @@ import { seedBuiltinTemplates } from '@subdeck/db';
 import { createLocalDbRuntime } from '@subdeck/db/local';
 import { generateRandomToken } from '@subdeck/shared/crypto';
 import { ProxyAgent, fetch as undiciFetch } from 'undici';
+import { createManagedCoreProbeAdapter } from './probes/managed-core';
 
 function resolveAppSecret(dbPath: string): string {
   const envSecret = process.env.APP_SECRET?.trim();
@@ -101,6 +102,7 @@ async function main(): Promise<void> {
     runtime: typeof (globalThis as { Bun?: unknown }).Bun !== 'undefined' ? 'bun' : 'node',
     version: process.env.npm_package_version ?? '0.1.0',
     createProxyFetch: createProxyFetchFactory(),
+    probeAdapter: createManagedCoreProbeAdapter(),
     publicBaseUrl: process.env.PUBLIC_BASE_URL?.trim() || undefined,
     waitUntil(promise) {
       promise.catch((err) => {

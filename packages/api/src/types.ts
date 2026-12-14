@@ -1,5 +1,32 @@
 import type { DbRuntime } from '@subdeck/db';
-import type { RuntimeKind } from '@subdeck/shared/models';
+import type { NodeHealthDto, ProxyNode, RuntimeKind } from '@subdeck/shared/models';
+
+export interface ProbeProgressEvent {
+  type: 'start' | 'liveness' | 'progress' | 'done' | 'error';
+  stage?: 'liveness' | 'plugins' | 'saving';
+  completed?: number;
+  total?: number;
+  aliveCount?: number;
+  nodeName?: string;
+  result?: NodeHealthDto;
+  message?: string;
+}
+
+export interface ProbeRunExecutionInput {
+  nodes: Array<{ node: ProxyNode; dedupKey: string }>;
+  pluginIds: string[];
+  concurrency: number;
+  timeoutMs: number;
+  speedTest?: boolean;
+  speedTestDownloadMb?: number;
+  dbRuntime: DbRuntime;
+  onProgress?: (event: ProbeProgressEvent) => void;
+}
+
+export interface ProbeAdapter {
+  getStatus(): { available: boolean; corePath: string | null };
+  runProbe(input: ProbeRunExecutionInput): Promise<NodeHealthDto[]>;
+}
 
 export interface RulesetCacheEntry {
   body: string;
@@ -21,6 +48,7 @@ export interface AppDeps {
   version?: string;
   fetchFn?: typeof fetch;
   createProxyFetch?: (proxyUrl: string) => typeof fetch;
+  probeAdapter?: ProbeAdapter;
   rulesetCache?: RulesetCache;
   publicBaseUrl?: string;
   waitUntil?: (promise: Promise<unknown>) => void;

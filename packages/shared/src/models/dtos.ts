@@ -300,6 +300,112 @@ export const SimulateRouteResponseSchema = z.object({
 });
 export type SimulateRouteResponse = z.infer<typeof SimulateRouteResponseSchema>;
 
+export const ProbeCheckResultSchema = z.object({
+  ok: z.boolean(),
+  badge: z.string(),
+  detail: z.string().optional(),
+  region: z.string().optional(),
+});
+export type ProbeCheckResult = z.infer<typeof ProbeCheckResultSchema>;
+
+export const CfStatusSchema = z.enum(['ok_same', 'ok_drift', 'blocked', 'non_cf']);
+export type CfStatus = z.infer<typeof CfStatusSchema>;
+
+export const IspTypeSchema = z.enum(['residential', 'hosting', 'business', 'mobile']);
+export type IspType = z.infer<typeof IspTypeSchema>;
+
+export const NodeHealthDtoSchema = z.object({
+  dedupKey: z.string(),
+  alive: z.boolean(),
+  latencyMs: z.number().int().nullable(),
+  uptimeScore: z.number().int().min(0).max(100),
+  exitIp: z.string().nullable(),
+  exitRegion: z.string().nullable(),
+  cfStatus: CfStatusSchema.nullable(),
+  cfRegion: z.string().nullable(),
+  cnRedirect: z.boolean(),
+  ispType: IspTypeSchema.nullable(),
+  isNativeIp: z.boolean().nullable(),
+  fraudScore: z.number().int().min(0).max(100).nullable(),
+  speedKbps: z.number().int().nullable(),
+  checks: z.record(ProbeCheckResultSchema).default({}),
+  checkedAt: z.number().int(),
+});
+export type NodeHealthDto = z.infer<typeof NodeHealthDtoSchema>;
+
+export const ProbeCategorySchema = z.enum([
+  'ai',
+  'cf_geo',
+  'ip_purity',
+  'streaming',
+  'regional',
+  'scrape',
+]);
+export type ProbeCategory = z.infer<typeof ProbeCategorySchema>;
+
+export const ProbePluginInfoSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  category: ProbeCategorySchema,
+  badge: z.string(),
+  defaultEnabled: z.boolean(),
+  onlyRegions: z.array(z.string()).optional(),
+});
+export type ProbePluginInfo = z.infer<typeof ProbePluginInfoSchema>;
+
+export const ProbeRunRequestSchema = z.object({
+  sourceIds: z.array(z.string()).optional(),
+  nodeIds: z.array(z.string()).optional(),
+  pluginIds: z.array(z.string()).optional(),
+  includeManualNodes: z.boolean().default(true),
+  concurrency: z.number().int().min(1).max(48).default(24),
+  timeoutMs: z.number().int().min(1000).max(30000).default(8000),
+  speedTest: z.boolean().default(false),
+  speedTestDownloadMb: z.number().min(1).max(50).default(5),
+});
+export type ProbeRunRequest = z.infer<typeof ProbeRunRequestSchema>;
+
+export const ProbeIngestRequestSchema = z.object({
+  items: z.array(NodeHealthDtoSchema).min(1).max(2000),
+});
+export type ProbeIngestRequest = z.infer<typeof ProbeIngestRequestSchema>;
+
+export const SourceHealthScorecardSchema = z.object({
+  sourceId: z.string(),
+  sourceName: z.string(),
+  totalNodes: z.number().int().nonnegative(),
+  checkedNodes: z.number().int().nonnegative(),
+  aliveNodes: z.number().int().nonnegative(),
+  aiUnlockedNodes: z.number().int().nonnegative(),
+  streamingUnlockedNodes: z.number().int().nonnegative(),
+  residentialNodes: z.number().int().nonnegative(),
+  avgLatencyMs: z.number().int().nullable(),
+  lastCheckedAt: z.number().int().nullable(),
+});
+export type SourceHealthScorecard = z.infer<typeof SourceHealthScorecardSchema>;
+
+export const NodeHealthListResponseSchema = z.object({
+  available: z.boolean(),
+  corePath: z.string().nullable(),
+  scorecards: z.array(SourceHealthScorecardSchema),
+  nodes: z.array(
+    z.object({
+      id: z.string(),
+      dedupKey: z.string(),
+      name: z.string(),
+      protocol: ProxyProtocolSchema,
+      server: z.string(),
+      port: z.number().int(),
+      sourceId: z.string(),
+      sourceName: z.string(),
+      isManual: z.boolean(),
+      region: z.string().nullable(),
+      health: NodeHealthDtoSchema.nullable(),
+    }),
+  ),
+});
+export type NodeHealthListResponse = z.infer<typeof NodeHealthListResponseSchema>;
+
 export const ProfileSummaryDtoSchema = z.object({
   id: z.string(),
   name: z.string(),

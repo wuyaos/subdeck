@@ -212,15 +212,27 @@ importers:
       '@subdeck/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@subdeck/engine':
+        specifier: workspace:*
+        version: link:../../packages/engine
       '@subdeck/shared':
         specifier: workspace:*
         version: link:../../packages/shared
+      croner:
+        specifier: ^11.1.0
+        version: 11.1.0
       hono:
         specifier: ^4.7.10
         version: 4.13.22
+      ipaddr.js:
+        specifier: ^2.5.0
+        version: 2.5.0
       undici:
         specifier: ^7.5.0
         version: 7.30.2
+      yaml:
+        specifier: 2.7.1
+        version: 2.7.1
     devDependencies:
       '@types/node':
         specifier: ^22.15.0
@@ -1601,6 +1613,10 @@ packages:
 
   crelt@1.0.7:
     resolution: {integrity: sha512-aK6BbWfhf4U/wCcLHKPJl/xa6VkVstRaPywWtMKGwuOLc/wZTyQYuoxgvZnNsBvv7Kg3YTBQYYBCggcviQczuA==}
+
+  croner@11.1.0:
+    resolution: {integrity: sha512-M22AqGQpnUb35pzV2lu0VNH4M0DzUrcqzkI71K8u6OtbVmkIWH4Jkb+2jwqi1kAooaNezm5AbErJizspj6k4qw==}
+    engines: {node: '>=18.0'}
 
   csstype@3.2.4:
     resolution: {integrity: sha512-PoKaoPzQapnEoqUSnHx1u6W6ku8CVEgKsnpmmzU3m1nwkidpPBQ8V/Zq2+bWNrsOKoKLwTGdbx6xF7BXP1zLVQ==}
@@ -3213,6 +3229,8 @@ snapshots:
   convert-source-map@2.0.0: {}
 
   crelt@1.0.7: {}
+
+  croner@11.1.0: {}
 
   csstype@3.2.4: {}
 

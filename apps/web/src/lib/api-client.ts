@@ -14,8 +14,10 @@ import type {
   ImportTemplateRequest,
   LoginRequest,
   ManualNodeDto,
+  NodeHealthListResponse,
   PreviewTemplateRequest,
   PreviewTemplateResponse,
+  ProbePluginInfo,
   ProbeSourceRequest,
   ProbeSourceResponse,
   ProfileDetailDto,
@@ -176,6 +178,13 @@ export const api = {
       await request<unknown>(`/api/sources/${encodeURIComponent(id)}/nodes`),
       'nodes',
     ),
+
+  // Probes & Node Quality
+  getProbePlugins: () =>
+    request<{ available: boolean; corePath: string | null; plugins: ProbePluginInfo[] }>(
+      '/api/probes/plugins',
+    ),
+  getProbeHealth: () => request<NodeHealthListResponse>('/api/probes/health'),
 
   // Manual Nodes
   listManualNodes: async () =>

@@ -1,6 +1,14 @@
-# Stage 1: Build frontend + bundle server-node
+# Stage 1: Build frontend + bundle server-node + fetch static Mihomo probe core
 FROM node:24-alpine AS builder
+ARG TARGETARCH
+ARG MIHOMO_VERSION=v1.19.10
 WORKDIR /app
+
+RUN apk add --no-cache curl gzip && \
+    MIHOMO_ARCH=$([ "$TARGETARCH" = "arm64" ] && echo "arm64" || echo "amd64") && \
+    curl -fsSL "https://github.com/MetaCubeX/mihomo/releases/download/${MIHOMO_VERSION}/mihomo-linux-${MIHOMO_ARCH}-${MIHOMO_VERSION}.gz" \
+      | gunzip > /usr/local/bin/mihomo && \
+    chmod +x /usr/local/bin/mihomo
 
 RUN corepack enable
 
@@ -31,6 +39,7 @@ ENV NODE_ENV=production \
     DB_PATH=/data/subdeck.db \
     WEB_DIST_DIR=/app/web/dist
 
+COPY --from=builder /usr/local/bin/mihomo /usr/local/bin/mihomo
 COPY --from=builder /app/apps/server-node/dist/index.mjs ./server.mjs
 COPY --from=builder /app/apps/web/dist ./web/dist
 

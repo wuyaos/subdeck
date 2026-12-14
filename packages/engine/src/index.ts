@@ -32,6 +32,12 @@ export {
 } from './parsers/index';
 
 export { runNodePipeline, type PipelineRunResult, type PipelineRenameEntry } from './pipeline/run-pipeline';
+export {
+  computeNodeHealthKey,
+  extractUpstreamQualityTags,
+  fnv1aHex,
+  type UpstreamExtractedQuality,
+} from './pipeline/dedup';
 export { matchBuiltinEmoji, detectNodeRegion, flagEmojiToIso2 } from './pipeline/emoji';
 export { detectMultiplier, filterNodes, toJsFlagRegex, type FilteredNodeEntry } from './pipeline/filter';
 export {

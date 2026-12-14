@@ -34,6 +34,7 @@ import {
 } from '@/components/ui/Primitives';
 import { useToast } from '@/components/ui/Toast';
 import { ManualNodeModal } from './ManualNodeModal';
+import { NodeQualityExplorer } from './NodeQualityExplorer';
 
 const UA_PRESETS = [
   { label: 'Clash Verge (默认)', value: 'clash-verge/v2.2.3' },
@@ -45,7 +46,7 @@ const UA_PRESETS = [
 export function SourcesPage() {
   const qc = useQueryClient();
   const toast = useToast();
-  const [subTab, setSubTab] = useState<'sources' | 'manual'>('sources');
+  const [subTab, setSubTab] = useState<'sources' | 'manual' | 'quality'>('sources');
 
   // Source Modal state
   const [sourceModalOpen, setSourceModalOpen] = useState(false);
@@ -357,11 +358,24 @@ export function SourcesPage() {
             >
               自建节点 ({manualNodes.length})
             </button>
+            <button
+              type="button"
+              onClick={() => setSubTab('quality')}
+              className={`cursor-pointer rounded-lg px-3 py-1.5 font-medium transition-all ${
+                subTab === 'quality'
+                  ? 'bg-white text-slate-900 shadow-xs font-semibold dark:bg-slate-800 dark:text-slate-100'
+                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
+              }`}
+            >
+              质量体检
+            </button>
           </div>
         </div>
       </div>
 
-      {subTab === 'sources' ? (
+      {subTab === 'quality' ? (
+        <NodeQualityExplorer />
+      ) : subTab === 'sources' ? (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">

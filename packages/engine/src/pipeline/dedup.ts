@@ -46,6 +46,64 @@ function buildDedupKey(
   return [base, transportId, cred, sni, reality, obfs, ports, plugin].join('\0');
 }
 
+export function fnv1aHex(input: string): string {
+  let h1 = 0x811c9dc5;
+  let h2 = 0x811c9dc5 ^ 0x9e3779b9;
+  for (let i = 0; i < input.length; i += 1) {
+    const c = input.charCodeAt(i);
+    h1 ^= c;
+    h1 = Math.imul(h1, 0x01000193);
+    h2 ^= c ^ (i & 0xff);
+    h2 = Math.imul(h2, 0x01000193);
+  }
+  return (h1 >>> 0).toString(16).padStart(8, '0') + (h2 >>> 0).toString(16).padStart(8, '0');
+}
+
+/**
+ * Deterministic 16-char hex fingerprint of a node's transport + credential identity.
+ * Pure synchronous JS (safe across Node, CF Workers, browser, and Mihomo JS sandbox).
+ */
+export function computeNodeHealthKey(node: ProxyNode): string {
+  return fnv1aHex(buildDedupKey(node, 'server_port_type_creds'));
+}
+
+export interface UpstreamExtractedQuality {
+  ispType?: 'residential' | 'hosting';
+  isNativeIp?: boolean;
+  fraudScore?: number;
+  checks: Record<string, { ok: boolean; badge: string }>;
+}
+
+/**
+ * Reverse-extract unlock & IP-purity tags already stamped on node names by upstream
+ * tools like `subs-check-pro` (e.g. `GPT⁺`, `Claude`, `GM`, `NF`, `D+`, `YT`, `TK`, `家宽`, `原生`, `风险 12%`).
+ */
+export function extractUpstreamQualityTags(rawName: string): UpstreamExtractedQuality {
+  const checks: Record<string, { ok: boolean; badge: string }> = {};
+  if (/GPT\+|GPT⁺|ChatGPT/i.test(rawName)) checks.openai = { ok: true, badge: 'GPT⁺' };
+  else if (/\bGPT\b/i.test(rawName)) checks.openai = { ok: true, badge: 'GPT' };
+  if (/\bClaude\b/i.test(rawName)) checks.claude = { ok: true, badge: 'Claude' };
+  if (/\b(GM|Gemini)\b/i.test(rawName)) checks.gemini = { ok: true, badge: 'GM' };
+  if (/\b(CP|Copilot)\b/i.test(rawName)) checks.copilot = { ok: true, badge: 'CP' };
+  if (/\bNF\b|Netflix/i.test(rawName)) checks.netflix = { ok: true, badge: 'NF' };
+  if (/D\+|Disney/i.test(rawName)) checks.disney = { ok: true, badge: 'D+' };
+  if (/\bYT\b|YouTube/i.test(rawName)) checks.youtube = { ok: true, badge: 'YT' };
+  if (/\bTK\b|TikTok/i.test(rawName)) checks.tiktok = { ok: true, badge: 'TK' };
+  if (/\bBili\b|哔哩/i.test(rawName)) checks.bilibili_hmt = { ok: true, badge: 'Bili' };
+
+  const ispType = /家宽|住宅|ISP|Resi/i.test(rawName) ? 'residential' : undefined;
+  const isNativeIp = /原生/.test(rawName) ? true : undefined;
+  const fraudMatch = rawName.match(/(?:风险|fraud|risk)\s*[:：]?\s*(\d{1,3})%/i);
+  const fraudScore = fraudMatch ? Math.min(100, Number(fraudMatch[1])) : undefined;
+
+  return {
+    ...(ispType ? { ispType } : {}),
+    ...(isNativeIp !== undefined ? { isNativeIp } : {}),
+    ...(fraudScore !== undefined ? { fraudScore } : {}),
+    checks,
+  };
+}
+
 export function deduplicateNodes(
   nodes: readonly ProxyNode[],
   options: {
