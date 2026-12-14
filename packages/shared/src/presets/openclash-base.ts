@@ -216,6 +216,13 @@ export function buildOpenClashGroups(options: { includeAdBlock: boolean }): Prox
         grp('auto-sg'),
         grp('auto-jp'),
         grp('auto-other'),
+        {
+          kind: 'dynamic',
+          matcher: matcher({
+            includeAll: true,
+            rawExcludeRegex: '香港|🇭🇰|HK|澳门|🇲🇴|MO|中国|🇨🇳|俄|🇷🇺|RU|0\\.1倍|0\\.01倍|下载',
+          }),
+        },
         { kind: 'builtin', target: 'DIRECT' },
       ],
       dialer: null,
