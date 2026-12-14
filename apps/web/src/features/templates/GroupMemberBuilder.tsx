@@ -500,6 +500,12 @@ function DynamicMemberCard({
 
   const visibleRegions = showMoreRegions ? COMMON_REGIONS : COMMON_REGIONS.slice(0, 14);
   const summary = formatDynamicSummary(member.matcher, sources);
+  const candidateSourceCount =
+    member.matcher.sourceIds.length > 0
+      ? sources
+          .filter((s) => member.matcher.sourceIds.includes(s.id))
+          .reduce((acc, s) => acc + (s.nodeCount ?? 0), 0)
+      : sources.reduce((acc, s) => acc + (s.enabled ? (s.nodeCount ?? 0) : 0), 0);
 
   return (
     <div
@@ -528,6 +534,7 @@ function DynamicMemberCard({
         </div>
 
         <div className="flex shrink-0 items-center gap-1">
+          <span className="rounded-full bg-indigo-50 px-1.5 py-0.5 text-[10px] font-medium text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">池内 {candidateSourceCount} 节点</span>
           <button
             type="button"
             onClick={onToggleExpand}

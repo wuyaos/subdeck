@@ -6,9 +6,11 @@ const MAX_HISTORY = 30;
 export function useUndoableTemplate({
   onSaveShortcut,
   readOnly,
+  onAttemptEditReadOnly,
 }: {
   onSaveShortcut?: () => void;
   readOnly: boolean;
+  onAttemptEditReadOnly?: () => void;
 }) {
   const [ir, setIr] = useState<TemplateIRv1 | null>(null);
   const [past, setPast] = useState<TemplateIRv1[]>([]);
@@ -25,6 +27,10 @@ export function useUndoableTemplate({
   }, []);
 
   const pushChange = useCallback((next: TemplateIRv1) => {
+    if (readOnly) {
+      onAttemptEditReadOnly?.();
+      return;
+    }
     setIr((prev) => {
       if (prev) {
         setPast((p) => [...p.slice(-(MAX_HISTORY - 1)), prev]);
@@ -33,7 +39,7 @@ export function useUndoableTemplate({
     });
     setFuture([]);
     setDirty(true);
-  }, []);
+  }, [readOnly, onAttemptEditReadOnly]);
 
   const undo = useCallback(() => {
     setPast((p) => {

@@ -228,11 +228,42 @@ export function createManagedCoreProbeAdapter(): ProbeAdapter {
         const secret = `probe-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
         // Give each node a safe deterministic unique name in the temp Mihomo instance
-        const taggedNodes: ProxyNode[] = batch.map((b, i) => ({
-          ...b.node,
-          name: `p_${i}`,
-        }));
+        const nameToTaggedName = new Map<string, string>();
+        const taggedNodes: ProxyNode[] = batch.map((b, i) => {
+          const tagged = `p_${i}`;
+          nameToTaggedName.set(b.node.name, tagged);
+          return { ...b.node, name: tagged };
+        });
+
+        // Support chain-proxy (dialer-proxy) for landing nodes by including referenced dialer nodes
+        const getDialerName = (node: ProxyNode): string | undefined => {
+          const raw =
+            (node.meta as Record<string, unknown> | undefined)?.['dialer-proxy'] ??
+            (node as Record<string, unknown>)['dialer-proxy'];
+          return typeof raw === 'string' && raw.trim() ? raw : undefined;
+        };
+        const allByName = new Map<string, ProxyNode>(input.nodes.map((n) => [n.node.name, n.node]));
+        let dialerIdx = 0;
+        for (const b of batch) {
+          const dialerName = getDialerName(b.node);
+          if (dialerName && !nameToTaggedName.has(dialerName)) {
+            const dialerNode = allByName.get(dialerName);
+            if (dialerNode) {
+              const tagged = `dialer_${dialerIdx++}`;
+              nameToTaggedName.set(dialerName, tagged);
+              taggedNodes.push({ ...dialerNode, name: tagged });
+            }
+          }
+        }
+
         const serializedProxies = buildTempMihomoProxies(taggedNodes);
+        for (let i = 0; i < batch.length; i++) {
+          const dialerName = getDialerName(batch[i]!.node);
+          const mappedDialer = dialerName ? nameToTaggedName.get(dialerName) : undefined;
+          if (mappedDialer && serializedProxies[i]) {
+            serializedProxies[i]!['dialer-proxy'] = mappedDialer;
+          }
+        }
         const validProxyNames = new Set(serializedProxies.map((p) => String(p.name)));
 
         const listeners = batch

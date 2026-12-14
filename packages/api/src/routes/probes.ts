@@ -221,3 +221,57 @@ export function createProbesRoutes(deps: AppDeps): Hono<AppHonoEnv> {
 
   return router;
 }
+
+export async function runScheduledHealthProbe(
+  deps: Pick<AppDeps, 'dbRuntime' | 'appSecret' | 'createProxyFetch' | 'probeAdapter'>,
+): Promise<{ total: number; alive: number; skippedDirtyWrite: boolean }> {
+  if (!deps.probeAdapter || !deps.probeAdapter.getStatus().available) {
+    return { total: 0, alive: 0, skippedDirtyWrite: false };
+  }
+
+  const enabledSources = await deps.dbRuntime.db
+    .select({ id: sources.id })
+    .from(sources)
+    .where(eq(sources.enabled, 1));
+  const targetSourceIds = enabledSources.map((s) => s.id);
+  if (targetSourceIds.length === 0) {
+    return { total: 0, alive: 0, skippedDirtyWrite: false };
+  }
+
+  const gathered = await gatherNodesForCompile(deps as AppDeps, {
+    sourceIds: targetSourceIds,
+    includeAllManualNodes: true,
+    manualNodeIds: [],
+  });
+
+  const dedupedTargets = new Map<string, { node: (typeof gathered.nodes)[number]; dedupKey: string }>();
+  for (const node of gathered.nodes) {
+    const dedupKey = computeNodeHealthKey(node);
+    if (!dedupedTargets.has(dedupKey)) {
+      dedupedTargets.set(dedupKey, { node, dedupKey });
+    }
+  }
+  const targetList = [...dedupedTargets.values()];
+  if (targetList.length === 0) {
+    return { total: 0, alive: 0, skippedDirtyWrite: false };
+  }
+
+  const pluginIds = PROBE_PLUGIN_INFOS.filter((p) => p.defaultEnabled).map((p) => p.id);
+  const results = await deps.probeAdapter.runProbe({
+    nodes: targetList,
+    pluginIds,
+    concurrency: 8,
+    timeoutMs: 8000,
+    speedTest: false,
+    speedTestDownloadMb: 5,
+    dbRuntime: deps.dbRuntime,
+  });
+
+  const aliveCount = results.filter((r) => r.alive).length;
+  const skippedDirtyWrite = results.length >= 10 && aliveCount / results.length < 0.1;
+  if (!skippedDirtyWrite && results.length > 0) {
+    await upsertNodeHealthBatch(deps.dbRuntime, results);
+  }
+
+  return { total: results.length, alive: aliveCount, skippedDirtyWrite };
+}

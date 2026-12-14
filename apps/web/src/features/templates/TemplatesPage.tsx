@@ -79,6 +79,7 @@ export function TemplatesPage({
 
   // Import modal
   const [importOpen, setImportOpen] = useState(false);
+  const [forkPromptOpen, setForkPromptOpen] = useState(false);
   const [importContent, setImportContent] = useState('');
   const [importFormat, setImportFormat] = useState<'auto' | 'json' | 'yaml'>('auto');
   const [importName, setImportName] = useState('');
@@ -122,6 +123,7 @@ export function TemplatesPage({
     redo,
   } = useUndoableTemplate({
     readOnly: isReadOnly,
+    onAttemptEditReadOnly: () => setForkPromptOpen(true),
     onSaveShortcut: () => {
       if (dirty && !saveMutation.isPending) saveMutation.mutate();
     },
@@ -690,6 +692,38 @@ export function TemplatesPage({
         </div>
       )}
 
+      {/* Fork-on-Edit Modal for Read-Only Builtin Presets */}
+      <Modal
+        open={forkPromptOpen}
+        onClose={() => setForkPromptOpen(false)}
+        title="只读预设提示 (Fork-on-Edit)"
+        maxWidth="max-w-md"
+      >
+        <div className="space-y-4">
+          <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+            当前正在查看只读内置预设 <span className="font-semibold">{currentMeta?.name}</span>，无法直接修改。
+            是否立即克隆一份可编辑副本并继续？
+          </p>
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" size="sm" onClick={() => setForkPromptOpen(false)}>
+              取消
+            </Button>
+            <Button
+              size="sm"
+              loading={cloneMutation.isPending}
+              onClick={() => {
+                if (!currentMeta) return;
+                cloneMutation.mutate(
+                  { id: currentMeta.id, name: `${currentMeta.name} (副本)` },
+                  { onSuccess: () => setForkPromptOpen(false) },
+                );
+              }}
+            >
+              克隆并编辑
+            </Button>
+          </div>
+        </div>
+      </Modal>
       {/* Import Template Modal */}
       <Modal
         open={importOpen}

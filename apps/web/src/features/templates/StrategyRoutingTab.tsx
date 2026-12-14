@@ -1,4 +1,53 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
+import {
+  DndContext,
+  PointerSensor,
+  closestCenter,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from '@dnd-kit/core';
+import {
+  SortableContext,
+  arrayMove,
+  useSortable,
+  verticalListSortingStrategy,
+} from '@dnd-kit/sortable';
+import { CSS } from '@dnd-kit/utilities';
+
+function SortableGroupItem({
+  id,
+  disabled,
+  className,
+  children,
+}: {
+  id: string;
+  disabled: boolean;
+  className: string;
+  children: ReactNode;
+}) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+    id,
+    disabled,
+  });
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    opacity: isDragging ? 0.65 : 1,
+  };
+  return (
+    <div
+      ref={setNodeRef}
+      id={`editor-group-${id}`}
+      style={style}
+      className={className}
+      {...attributes}
+      {...listeners}
+    >
+      {children}
+    </div>
+  );
+}
 import { useQuery } from '@tanstack/react-query';
 import {
   AlertTriangle,
@@ -261,6 +310,22 @@ export function StrategyRoutingTab({
     onSelectGroupId(copy.id);
   };
 
+  const dndSensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
+  );
+
+  const handleGroupDragEnd = (event: DragEndEvent) => {
+    if (readOnly) return;
+    const { active, over } = event;
+    if (!over || active.id === over.id) return;
+    const oldIndex = ir.groups.findIndex((g) => g.id === active.id);
+    const newIndex = ir.groups.findIndex((g) => g.id === over.id);
+    if (oldIndex < 0 || newIndex < 0) return;
+    onChange({
+      ...ir,
+      groups: arrayMove(ir.groups, oldIndex, newIndex),
+    });
+  };
   const moveGroup = (index: number, delta: -1 | 1) => {
     if (readOnly) return;
     const targetIdx = index + delta;
@@ -667,7 +732,9 @@ export function StrategyRoutingTab({
                     未找到匹配的策略组
                   </div>
                 ) : (
-                  filteredNormalGroups.map((group) => {
+                  <DndContext sensors={dndSensors} collisionDetection={closestCenter} onDragEnd={handleGroupDragEnd}>
+                    <SortableContext items={filteredNormalGroups.map((g) => g.id)} strategy={verticalListSortingStrategy}>
+                  {filteredNormalGroups.map((group) => {
                     const realIdx = ir.groups.findIndex((g) => g.id === group.id);
                     const isOpen = selectedItemKind === 'group' && selectedGroupId === group.id;
                     const typeMeta = GROUP_TYPE_META[group.type];
@@ -683,9 +750,10 @@ export function StrategyRoutingTab({
                     );
 
                     return (
-                      <div
+                      <SortableGroupItem
                         key={group.id}
-                        id={`editor-group-${group.id}`}
+                        id={group.id}
+                        disabled={readOnly}
                         className={`rounded-xl border transition-colors ${
                           inCycle
                             ? 'border-rose-300 bg-rose-50/40 dark:border-rose-900 dark:bg-rose-950/20'
@@ -703,6 +771,7 @@ export function StrategyRoutingTab({
                           className="flex cursor-pointer flex-wrap items-center justify-between gap-2 px-3 py-2"
                         >
                           <div className="flex min-w-0 items-center gap-2">
+                            {!readOnly && <GripVertical className="h-3.5 w-3.5 shrink-0 cursor-grab text-slate-300 hover:text-slate-500 dark:text-slate-600" />}
                             {isOpen ? (
                               <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
                             ) : (
@@ -1078,9 +1147,11 @@ export function StrategyRoutingTab({
                             </div>
                           </div>
                         )}
-                      </div>
+                      </SortableGroupItem>
                     );
-                  })
+                  })}
+                    </SortableContext>
+                  </DndContext>
                 )}
               </div>
             )}

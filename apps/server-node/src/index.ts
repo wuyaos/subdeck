@@ -3,7 +3,8 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { serve } from '@hono/node-server';
 import { serveStatic } from '@hono/node-server/serve-static';
-import { createApp } from '@subdeck/api';
+import { createApp, runScheduledHealthProbe } from '@subdeck/api';
+import { Cron } from 'croner';
 import { seedBuiltinTemplates } from '@subdeck/db';
 import { createLocalDbRuntime } from '@subdeck/db/local';
 import { generateRandomToken } from '@subdeck/shared/crypto';
@@ -96,13 +97,14 @@ async function main(): Promise<void> {
   const dbRuntime = createLocalDbRuntime({ dbPath, autoMigrate: true });
   await seedBuiltinTemplates(dbRuntime);
 
+  const probeAdapter = createManagedCoreProbeAdapter();
   const app = createApp({
     dbRuntime,
     appSecret,
     runtime: typeof (globalThis as { Bun?: unknown }).Bun !== 'undefined' ? 'bun' : 'node',
     version: process.env.npm_package_version ?? '0.1.0',
     createProxyFetch: createProxyFetchFactory(),
-    probeAdapter: createManagedCoreProbeAdapter(),
+    probeAdapter,
     publicBaseUrl: process.env.PUBLIC_BASE_URL?.trim() || undefined,
     waitUntil(promise) {
       promise.catch((err) => {
@@ -141,7 +143,33 @@ async function main(): Promise<void> {
     },
   );
 
+  const probeCronExpr = process.env.PROBE_CRON?.trim() || '0 */6 * * *';
+  let probeCronRunning = false;
+  const probeCronJob =
+    probeCronExpr !== 'off' && probeCronExpr !== 'false' && probeAdapter.getStatus().available
+      ? new Cron(probeCronExpr, { protect: true }, async () => {
+          if (probeCronRunning) return;
+          probeCronRunning = true;
+          try {
+            const summary = await runScheduledHealthProbe({
+              dbRuntime,
+              appSecret,
+              createProxyFetch: createProxyFetchFactory(),
+              probeAdapter,
+            });
+            console.log(
+              `[subdeck] scheduled probe finished: ${summary.alive}/${summary.total} alive` +
+                (summary.skippedDirtyWrite ? ' (skipped dirty write)' : ''),
+            );
+          } catch (err) {
+            console.error('[subdeck] scheduled probe error:', err);
+          } finally {
+            probeCronRunning = false;
+          }
+        })
+      : null;
   const shutdown = () => {
+    probeCronJob?.stop();
     server.close(() => {
       dbRuntime.close?.();
       process.exit(0);

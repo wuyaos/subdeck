@@ -13,3 +13,5 @@ export {
   upsertNodeHealthBatch,
   buildSourceScorecards,
 } from './services/probes/store';
+
+export { runScheduledHealthProbe } from './routes/probes';
