@@ -24,7 +24,8 @@ import type {
   TargetRef,
   TemplateIRv1,
 } from '@subdeck/shared';
-import { api } from '@/lib/api-client';
+import { api } from '@/api/client';
+import { queryKeys } from '@/api/query-keys';
 import { buildLocalTopologyGraph } from '@/lib/ir-utils';
 import { Badge, Select } from '@/components/ui/Primitives';
 import { TopologyGraphView } from '@/components/TopologyGraph';
@@ -153,7 +154,7 @@ export function ClientVisualGraph({
   }, [ir]);
 
   const sourcesQuery = useQuery({
-    queryKey: ['sources'],
+    queryKey: queryKeys.sources.all(),
     queryFn: api.listSources,
   });
   const enabledSources = useMemo(
@@ -162,7 +163,7 @@ export function ClientVisualGraph({
   );
 
   const previewQuery = useQuery({
-    queryKey: ['template-client-view', templateId, targetClient, sourceFilter, debouncedIr],
+    queryKey: queryKeys.templates.clientView(templateId, targetClient, sourceFilter, debouncedIr),
     queryFn: () =>
       api.previewTemplate(templateId!, {
         ir: debouncedIr,

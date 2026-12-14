@@ -1,17 +1,17 @@
 import { Hono } from 'hono';
 import { createAuthMiddleware } from './middleware/auth';
 import { handleError } from './middleware/error';
-import { createAuthRoutes } from './routes/auth';
-import { createBackupRoutes } from './routes/backup';
-import { createCatalogRoutes } from './routes/catalog';
-import { createManualNodesRoutes } from './routes/manual-nodes';
-import { createProbesRoutes } from './routes/probes';
-import { createProfilesRoutes } from './routes/profiles';
-import { createRulesetRoutes } from './routes/ruleset';
-import { createSourcesRoutes } from './routes/sources';
-import { createSubRoutes } from './routes/sub';
-import { createSystemRoutes } from './routes/system';
-import { createTemplatesRoutes } from './routes/templates';
+import { createAuthRoutes } from './routes/auth.routes';
+import { createBackupRoutes } from './routes/backup.routes';
+import { createCatalogRoutes } from './routes/catalog.routes';
+import { createManualNodesRoutes } from './routes/manual-nodes.routes';
+import { createProbesRoutes } from './routes/probes.routes';
+import { createProfilesRoutes } from './routes/profiles.routes';
+import { createRulesetRoutes } from './routes/ruleset.routes';
+import { createSourcesRoutes } from './routes/sources.routes';
+import { createSubRoutes } from './routes/sub.routes';
+import { createSystemRoutes } from './routes/system.routes';
+import { createTemplatesRoutes } from './routes/templates.routes';
 import type { AppDeps, AppHonoEnv } from './types';
 
 export function createApp(deps: AppDeps): Hono<AppHonoEnv> {

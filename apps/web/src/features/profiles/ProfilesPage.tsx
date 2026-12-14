@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Plus,
@@ -23,7 +23,8 @@ import type {
   ProfileTarget,
   TargetFormat,
 } from '@subdeck/shared';
-import { api } from '@/lib/api-client';
+import { api } from '@/api/client';
+import { queryKeys } from '@/api/query-keys';
 import { copyToClipboard, formatRelativeTime, TARGET_FORMAT_META } from '@/lib/format';
 import {
   Badge,
@@ -97,10 +98,10 @@ export function ProfilesPage({
   });
   const [launchState, setLaunchState] = useState<{ open: boolean; title: string; url: string } | null>(null);
 
-  const profilesQuery = useQuery({ queryKey: ['profiles'], queryFn: api.listProfiles });
-  const templatesQuery = useQuery({ queryKey: ['templates'], queryFn: api.listTemplates });
-  const sourcesQuery = useQuery({ queryKey: ['sources'], queryFn: api.listSources });
-  const manualNodesQuery = useQuery({ queryKey: ['manual-nodes'], queryFn: api.listManualNodes });
+  const profilesQuery = useQuery({ queryKey: queryKeys.profiles.all(), queryFn: api.listProfiles });
+  const templatesQuery = useQuery({ queryKey: queryKeys.templates.all(), queryFn: api.listTemplates });
+  const sourcesQuery = useQuery({ queryKey: queryKeys.sources.all(), queryFn: api.listSources });
+  const manualNodesQuery = useQuery({ queryKey: queryKeys.manualNodes.all(), queryFn: api.listManualNodes });
 
   const profiles = profilesQuery.data ?? [];
   const templates = templatesQuery.data ?? [];
@@ -132,7 +133,7 @@ export function ProfilesPage({
       return api.createProfile(payload);
     },
     onSuccess: (saved) => {
-      qc.invalidateQueries({ queryKey: ['profiles'] });
+      qc.invalidateQueries({ queryKey: queryKeys.profiles.all() });
       setEditModalOpen(false);
       toast.success(editingId ? '分发配置已更新' : '分发配置已创建', saved.name);
       if (!editingId) {
@@ -145,7 +146,7 @@ export function ProfilesPage({
   const rotateMutation = useMutation({
     mutationFn: api.rotateProfileToken,
     onSuccess: (updated) => {
-      qc.invalidateQueries({ queryKey: ['profiles'] });
+      qc.invalidateQueries({ queryKey: queryKeys.profiles.all() });
       setLinksModalProfile(updated);
       toast.success('订阅 Token 已轮换', '旧订阅链接已立即失效');
     },
@@ -155,7 +156,7 @@ export function ProfilesPage({
   const deleteMutation = useMutation({
     mutationFn: api.deleteProfile,
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['profiles'] });
+      qc.invalidateQueries({ queryKey: queryKeys.profiles.all() });
       toast.success('分发配置已删除');
     },
   });

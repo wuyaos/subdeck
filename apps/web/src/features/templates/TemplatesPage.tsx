@@ -21,7 +21,8 @@ import {
 } from 'lucide-react';
 import { TemplateIRv1Schema, type Diagnostic, type TemplateIRv1, type TemplateSummaryDto } from '@subdeck/shared';
 import yaml from 'yaml';
-import { api, ApiError } from '@/lib/api-client';
+import { api, ApiError } from '@/api/client';
+import { queryKeys } from '@/api/query-keys';
 import { downloadTextFile } from '@/lib/format';
 import { Badge, Button, Card, FieldLabel, Input, Modal, Select, Textarea } from '@/components/ui/Primitives';
 import { LazyYamlEditor } from '@/components/ui/LazyYamlEditor';
@@ -86,7 +87,7 @@ export function TemplatesPage({
   const [importName, setImportName] = useState('');
 
   const listQuery = useQuery({
-    queryKey: ['templates'],
+    queryKey: queryKeys.templates.all(),
     queryFn: api.listTemplates,
   });
 
@@ -101,7 +102,7 @@ export function TemplatesPage({
   }, [selectedId, templates]);
 
   const detailQuery = useQuery({
-    queryKey: ['template', selectedId],
+    queryKey: queryKeys.templates.detail(selectedId),
     queryFn: () => api.getTemplate(selectedId!),
     enabled: Boolean(selectedId),
   });
@@ -149,7 +150,7 @@ export function TemplatesPage({
   const cloneMutation = useMutation({
     mutationFn: ({ id, name }: { id: string; name?: string }) => api.cloneTemplate(id, name),
     onSuccess: (created) => {
-      qc.invalidateQueries({ queryKey: ['templates'] });
+      qc.invalidateQueries({ queryKey: queryKeys.templates.all() });
       setSelectedId(created.id);
       toast.success('已克隆为可编辑模板', created.name);
     },
@@ -167,7 +168,7 @@ export function TemplatesPage({
       ir: TemplateIRv1;
     }) => api.createTemplate({ name, description, ir }),
     onSuccess: (created) => {
-      qc.invalidateQueries({ queryKey: ['templates'] });
+      qc.invalidateQueries({ queryKey: queryKeys.templates.all() });
       qc.setQueryData(['template', created.id], created);
       setPendingForkIr(null);
       setForkPromptOpen(false);
@@ -234,7 +235,7 @@ export function TemplatesPage({
       });
     },
     onSuccess: (updated) => {
-      qc.invalidateQueries({ queryKey: ['templates'] });
+      qc.invalidateQueries({ queryKey: queryKeys.templates.all() });
       qc.setQueryData(['template', updated.id], updated);
       setRevision(updated.revision);
       setDirty(false);
@@ -252,7 +253,7 @@ export function TemplatesPage({
   const deleteMutation = useMutation({
     mutationFn: api.deleteTemplate,
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['templates'] });
+      qc.invalidateQueries({ queryKey: queryKeys.templates.all() });
       setSelectedId(null);
       toast.success('模板已删除');
     },
@@ -269,7 +270,7 @@ export function TemplatesPage({
         nameOverride: importName.trim() || undefined,
       }),
     onSuccess: (created) => {
-      qc.invalidateQueries({ queryKey: ['templates'] });
+      qc.invalidateQueries({ queryKey: queryKeys.templates.all() });
       setImportOpen(false);
       setImportContent('');
       setImportName('');

@@ -13,9 +13,13 @@
     "build": "pnpm -r build",
     "test": "pnpm -r test",
     "typecheck": "pnpm -r typecheck",
-    "db:generate": "pnpm --filter @subdeck/db db:generate"
+    "db:generate": "pnpm --filter @subdeck/db db:generate",
+    "lint": "biome lint .",
+    "format": "biome format --write .",
+    "format:check": "biome format ."
   },
   "devDependencies": {
+    "@biomejs/biome": "2.6.11",
     "@types/node": "^22.15.0",
     "typescript": "^5.8.3",
     "vitest": "^3.1.1"

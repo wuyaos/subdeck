@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { api, setUnauthorizedHandler } from '@/lib/api-client';
+import { api, setUnauthorizedHandler } from '@/api/client';
+import { queryKeys } from '@/api/query-keys';
 import { ToastProvider, useToast } from '@/components/ui/Toast';
 import { I18nProvider } from '@/lib/i18n';
 import { ThemeProvider } from '@/lib/theme';
@@ -41,19 +42,19 @@ function SubDeckConsole() {
   const [previewDrawer, setPreviewDrawer] = useState<PreviewDrawerState>({ open: false });
 
   const authQuery = useQuery({
-    queryKey: ['auth-status'],
+    queryKey: queryKeys.auth.status(),
     queryFn: api.authStatus,
     retry: false,
   });
 
   const healthQuery = useQuery({
-    queryKey: ['system-health'],
+    queryKey: queryKeys.system.health(),
     queryFn: api.health,
     retry: false,
   });
 
   const settingsQuery = useQuery({
-    queryKey: ['system-settings'],
+    queryKey: queryKeys.system.settings(),
     queryFn: api.getSettings,
     enabled: Boolean(authQuery.data?.authenticated),
     retry: false,
@@ -61,7 +62,7 @@ function SubDeckConsole() {
 
   useEffect(() => {
     setUnauthorizedHandler(() => {
-      qc.invalidateQueries({ queryKey: ['auth-status'] });
+      qc.invalidateQueries({ queryKey: queryKeys.auth.status() });
     });
     return () => setUnauthorizedHandler(null);
   }, [qc]);
@@ -70,7 +71,7 @@ function SubDeckConsole() {
     try {
       await api.logout();
       qc.clear();
-      await qc.invalidateQueries({ queryKey: ['auth-status'] });
+      await qc.invalidateQueries({ queryKey: queryKeys.auth.status() });
       toast.info('已安全退出登录');
     } catch {
       // ignore
@@ -112,7 +113,7 @@ function SubDeckConsole() {
       <AuthScreen
         initialized={auth.initialized}
         onSuccess={() => {
-          qc.invalidateQueries({ queryKey: ['auth-status'] });
+          qc.invalidateQueries({ queryKey: queryKeys.auth.status() });
         }}
       />
     );

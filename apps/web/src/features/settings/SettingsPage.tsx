@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Save,
@@ -12,7 +12,8 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import type { BackupInspectResponse, RuleMirror } from '@subdeck/shared';
-import { api, ApiError } from '@/lib/api-client';
+import { api, ApiError } from '@/api/client';
+import { queryKeys } from '@/api/query-keys';
 import { downloadTextFile, formatDateTime } from '@/lib/format';
 import {
   Badge,
@@ -53,12 +54,12 @@ export function SettingsPage() {
   const [restorePassphrase, setRestorePassphrase] = useState('');
   const [inspectResult, setInspectResult] = useState<BackupInspectResponse | null>(null);
 
-  const settingsQuery = useQuery({ queryKey: ['system-settings'], queryFn: api.getSettings });
-  const logsQuery = useQuery({ queryKey: ['audit-logs'], queryFn: () => api.listAuditLogs(40) });
+  const settingsQuery = useQuery({ queryKey: queryKeys.system.settings(), queryFn: api.getSettings });
+  const logsQuery = useQuery({ queryKey: queryKeys.system.auditLogs.all(), queryFn: () => api.listAuditLogs(40) });
 
   // Domestic mirror connectivity test query
   const mirrorTestQuery = useQuery({
-    queryKey: ['mirror-tests'],
+    queryKey: queryKeys.system.mirrorTests(),
     queryFn: api.testMirrors,
     staleTime: 60000,
   });
@@ -84,7 +85,7 @@ export function SettingsPage() {
         ...(upstreamProxyUrl.trim() ? { upstreamProxyUrl: upstreamProxyUrl.trim() } : {}),
       }),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['system-settings'] });
+      qc.invalidateQueries({ queryKey: queryKeys.system.settings() });
       setUpstreamProxyUrl('');
       toast.success('系统设置已保存');
     },
@@ -98,7 +99,7 @@ export function SettingsPage() {
         ruleMirrorProxyPrefix: ruleMirrorProxyPrefix.trim() || null,
       }),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['system-settings'] });
+      qc.invalidateQueries({ queryKey: queryKeys.system.settings() });
       toast.success('规则源镜像设置已保存');
     },
     onError: (err) => toast.error('保存失败', err instanceof Error ? err.message : undefined),

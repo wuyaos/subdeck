@@ -1,6 +1,6 @@
 import type { DrizzleD1Database } from 'drizzle-orm/d1';
 import { drizzle } from 'drizzle-orm/d1';
-import { schema, type SubDeckSchema } from './schema';
+import { type SubDeckSchema, schema } from './schema';
 import type { AppBatchItem, AppDatabase, DbRuntime } from './types';
 
 export type D1Binding = Parameters<typeof drizzle>[0];

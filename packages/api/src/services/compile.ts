@@ -41,7 +41,9 @@ export async function gatherNodesForCompile(
       const snaps = await deps.dbRuntime.db
         .select()
         .from(sourceSnapshots)
-        .where(and(inArray(sourceSnapshots.sourceId, enabledIds), eq(sourceSnapshots.isCurrent, 1)));
+        .where(
+          and(inArray(sourceSnapshots.sourceId, enabledIds), eq(sourceSnapshots.isCurrent, 1)),
+        );
 
       const snapBySource = new Map(snaps.map((sn) => [sn.sourceId, sn]));
 

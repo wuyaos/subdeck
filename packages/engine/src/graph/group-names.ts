@@ -29,7 +29,7 @@ export function cleanGroupDisplayName(name: string): string {
  */
 export function normalizeGroupNameNoEmoji(name: string): string {
   let text = name.replace(
-    /^(?:[\p{Extended_Pictographic}\p{Regional_Indicator}\uFE0F\u200D]|\s|ᯅ)+/gu,
+    /^(?:\p{Extended_Pictographic}|\p{Regional_Indicator}|\uFE0F|\u200D|\s|ᯅ)+/gu,
     '',
   );
 
@@ -38,7 +38,7 @@ export function normalizeGroupNameNoEmoji(name: string): string {
   }
 
   text = text.replace(/no\s*日本/gi, '非日本');
-  text = text.replace(/[\p{Extended_Pictographic}\p{Regional_Indicator}\uFE0F\u200D]/gu, '');
+  text = text.replace(/(?:\p{Extended_Pictographic}|\p{Regional_Indicator}|\uFE0F|\u200D)/gu, '');
   text = text.replace(/\s+/g, ' ').trim();
 
   return text || 'Group';

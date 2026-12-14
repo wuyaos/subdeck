@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Copy, ExternalLink, Zap, Check, Share2, Info } from 'lucide-react';
+import { Copy, ExternalLink, Zap, Check, Info } from 'lucide-react';
 import { Badge, Button, Modal } from './ui/Primitives';
 import { copyToClipboard } from '@/lib/format';
 import { useToast } from './ui/Toast';

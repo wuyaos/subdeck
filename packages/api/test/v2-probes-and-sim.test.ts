@@ -3,18 +3,17 @@ import { createLocalDbRuntime } from '@subdeck/db/local';
 import { computeNodeHealthKey } from '@subdeck/engine';
 import { deriveProbeIngestToken } from '@subdeck/shared/crypto';
 import { createDefaultTemplateIR } from '@subdeck/shared/ir';
-import { OPENCLASH_MULTIPORT_TEMPLATE_IR } from '@subdeck/shared/presets';
 import type { NodeHealthDto, ProxyNode, SimulateRouteResponse } from '@subdeck/shared/models';
+import { OPENCLASH_MULTIPORT_TEMPLATE_IR } from '@subdeck/shared/presets';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
-  PROBE_PLUGINS,
   attachRelayDialersForProbing,
   createApp,
+  createDbIpCachePort,
   loadNodeHealthMap,
-  lookupIpPurityWithCache,
+  type ProbeAdapter,
   runScheduledHealthProbe,
   upsertNodeHealthBatch,
-  type ProbeAdapter,
 } from '../src';
 
 function extractCookie(setCookieHeader: string | null): string {
@@ -22,7 +21,11 @@ function extractCookie(setCookieHeader: string | null): string {
   return setCookieHeader.split(';')[0] ?? '';
 }
 
-function makeHealth(dedupKey: string, alive: boolean, latencyMs: number | null = 50): NodeHealthDto {
+function makeHealth(
+  dedupKey: string,
+  alive: boolean,
+  latencyMs: number | null = 50,
+): NodeHealthDto {
   return {
     dedupKey,
     alive,
@@ -51,7 +54,7 @@ describe('V2 Probes, Ingest Auth, Relay Dialers, DB Health Guard & Simulate-Rout
     }
   });
 
-  it('supports idempotent upsertNodeHealthBatch, dirty-write threshold guard, and 4-source ip_cache failover', async () => {
+  it('supports idempotent upsertNodeHealthBatch, dirty-write threshold guard, and DbIpCachePort roundtrip', async () => {
     const dbRuntime = createLocalDbRuntime({ dbPath: ':memory:' });
     cleanups.push(() => dbRuntime.close?.());
 
@@ -75,36 +78,43 @@ describe('V2 Probes, Ingest Auth, Relay Dialers, DB Health Guard & Simulate-Rout
     expect(afterOutage.get('k-0')?.alive).toBe(true);
     expect(afterOutage.get('k-0')?.latencyMs).toBe(12);
 
-    // IP cache 4-source failover (first 3 fail -> 4th ipwho.is succeeds and caches in ip_cache)
-    const calledUrls: string[] = [];
-    const mockFetch: typeof fetch = async (input) => {
-      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
-      calledUrls.push(url);
-      if (url.includes('ipwho.is')) {
-        return new Response(
-          JSON.stringify({
-            success: true,
-            country_code: 'JP',
-            connection: { isp: 'NTT Communications', org: 'NTT Residential' },
-          }),
-          { status: 200 },
-        );
-      }
-      return new Response('rate limited', { status: 429 });
-    };
-
-    const purity1 = await lookupIpPurityWithCache('203.0.113.55', dbRuntime, mockFetch);
-    expect(purity1).toMatchObject({
+    // ip_cache port roundtrip through Drizzle (provider failover + TTL logic now lives in engine-adapters)
+    const ipCache = createDbIpCachePort(dbRuntime);
+    expect(await ipCache.get('203.0.113.55')).toBeNull();
+    const expiresAt = Date.now() + 7 * 24 * 3600 * 1000;
+    await ipCache.put('203.0.113.55', {
       country: 'JP',
       ispType: 'residential',
+      isNative: true,
+      fraudScore: 0,
       provider: 'ipwho.is',
+      expiresAt,
     });
-    expect(calledUrls.length).toBe(4);
-
-    // Second lookup hits ip_cache without calling fetchFn again
-    const purity2 = await lookupIpPurityWithCache('203.0.113.55', dbRuntime, mockFetch);
-    expect(purity2?.country).toBe('JP');
-    expect(calledUrls.length).toBe(4);
+    expect(await ipCache.get('203.0.113.55')).toEqual({
+      country: 'JP',
+      ispType: 'residential',
+      isNative: true,
+      fraudScore: 0,
+      provider: 'ipwho.is',
+      expiresAt,
+    });
+    // upsert overwrites in place and maps null / false faithfully
+    await ipCache.put('203.0.113.55', {
+      country: null,
+      ispType: null,
+      isNative: false,
+      fraudScore: 12,
+      provider: 'ipdata.co',
+      expiresAt: expiresAt + 1000,
+    });
+    expect(await ipCache.get('203.0.113.55')).toEqual({
+      country: null,
+      ispType: null,
+      isNative: false,
+      fraudScore: 12,
+      provider: 'ipdata.co',
+      expiresAt: expiresAt + 1000,
+    });
   });
 
   it('enforces derived token & admin cookie auth on POST /api/probes/ingest and exposes ingestToken on /plugins (P0-4)', async () => {
@@ -376,58 +386,14 @@ describe('V2 Probes, Ingest Auth, Relay Dialers, DB Health Guard & Simulate-Rout
       node,
       dedupKey: computeNodeHealthKey(node),
     }));
-    const enriched = await attachRelayDialersForProbing({ dbRuntime }, [hkSlow, hkFast, landing], targets);
+    const enriched = await attachRelayDialersForProbing(
+      { dbRuntime },
+      [hkSlow, hkFast, landing],
+      targets,
+    );
     const landingTarget = enriched.find((t) => t.node.id === 'us-landing')!;
     expect(landingTarget.dialerNode?.id).toBe('hk-2');
     expect(enriched.find((t) => t.node.id === 'hk-2')!.dialerNode).toBeUndefined();
-  });
-
-  it('prevents 502/500 false positives in openai/copilot/tiktok/bahamut plugins and detects Google /sorry/ & YT CN (P1-2)', async () => {
-    const byId = new Map(PROBE_PLUGINS.map((p) => [p.id, p]));
-
-    // 502 Bad Gateway must NOT mark openai/copilot/tiktok as unlocked
-    const badGwFetch = async () => new Response('Bad Gateway', { status: 502 });
-    const openai502 = await byId.get('openai')!.run({ proxyFetch: badGwFetch, timeoutMs: 2000 });
-    expect(openai502.check?.ok).toBe(false);
-
-    const copilot502 = await byId.get('copilot')!.run({ proxyFetch: badGwFetch, timeoutMs: 2000 });
-    expect(copilot502.check?.ok).toBe(false);
-
-    const tiktok502 = await byId.get('tiktok')!.run({ proxyFetch: badGwFetch, timeoutMs: 2000 });
-    expect(tiktok502.check?.ok).toBe(false);
-
-    // OpenAI 401 (expected without key) + chatgpt US trace -> GPT⁺
-    const openaiOk = await byId.get('openai')!.run({
-      proxyFetch: async (url) =>
-        url.includes('api.openai.com')
-          ? new Response('Unauthorized', { status: 401 })
-          : new Response('ip=1.2.3.4\nloc=US\n', { status: 200 }),
-      timeoutMs: 2000,
-    });
-    expect(openaiOk.check).toMatchObject({ ok: true, badge: 'GPT⁺' });
-
-    // Bahamut requires valid non-empty deviceid
-    const bahaEmpty = await byId.get('bahamut')!.run({
-      proxyFetch: async () => new Response(JSON.stringify({ deviceid: '' }), { status: 200 }),
-      timeoutMs: 2000,
-    });
-    expect(bahaEmpty.check?.ok).toBe(false);
-    const bahaValid = await byId.get('bahamut')!.run({
-      proxyFetch: async () => new Response(JSON.stringify({ deviceid: 'abc12345' }), { status: 200 }),
-      timeoutMs: 2000,
-    });
-    expect(bahaValid.check?.ok).toBe(true);
-
-    // cn_redirect detects YouTube CN countryCode
-    const cnYt = await byId.get('cn_redirect')!.run({
-      proxyFetch: async (url) =>
-        url.includes('youtube.com')
-          ? new Response('<html>{"countryCode":"CN"}</html>', { status: 200 })
-          : new Response('', { status: 200 }),
-      timeoutMs: 2000,
-    });
-    expect(cnYt.cnRedirect).toBe(true);
-    expect(cnYt.check?.badge).toBe('送中');
   });
 
   it('handles POST /api/templates/simulate-route for cross-platform process rules, 7890 vs 17890 auto-routing, rulesets, and SSRF guard (P2-1 & P2-2)', async () => {
@@ -437,7 +403,8 @@ describe('V2 Probes, Ingest Auth, Relay Dialers, DB Health Guard & Simulate-Rout
 
     const fetchedUrls: string[] = [];
     const mockFetch: typeof fetch = async (input) => {
-      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      const url =
+        typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
       fetchedUrls.push(url);
       if (url.includes('public-custom.list')) {
         return new Response('DOMAIN-SUFFIX,simhit.example.org\n', { status: 200 });
@@ -543,13 +510,25 @@ describe('V2 Probes, Ingest Auth, Relay Dialers, DB Health Guard & Simulate-Rout
     };
 
     // 1. Cross-platform process filtering (desktop vs router vs mobile)
-    const winDesktop = await sim({ input: 'Weixin.exe', processName: 'Weixin.exe', platform: 'desktop' });
+    const winDesktop = await sim({
+      input: 'Weixin.exe',
+      processName: 'Weixin.exe',
+      platform: 'desktop',
+    });
     expect(winDesktop).toMatchObject({ matchSource: 'custom-rule', targetName: 'DIRECT' });
 
-    const winRouter = await sim({ input: 'Weixin.exe', processName: 'Weixin.exe', platform: 'router' });
+    const winRouter = await sim({
+      input: 'Weixin.exe',
+      processName: 'Weixin.exe',
+      platform: 'router',
+    });
     expect(winRouter.matchSource).toBe('final');
 
-    const andMobile = await sim({ input: 'com.tencent.mm', processName: 'com.tencent.mm', platform: 'mobile' });
+    const andMobile = await sim({
+      input: 'com.tencent.mm',
+      processName: 'com.tencent.mm',
+      platform: 'mobile',
+    });
     expect(andMobile).toMatchObject({ matchSource: 'custom-rule', targetName: 'DIRECT' });
 
     // 2. 7890 (main) vs 17890 (sub-rules) convention auto-routing
@@ -561,10 +540,18 @@ describe('V2 Probes, Ingest Auth, Relay Dialers, DB Health Guard & Simulate-Rout
 
     // 3. Inline & cached remote ruleset hits + SSRF never fetched
     const inlineHit = await sim({ input: 'inline-blocked.test', portId: 'main' });
-    expect(inlineHit).toMatchObject({ matchSource: 'ruleset', ruleSetId: 'rs-inline-sim', targetName: 'REJECT' });
+    expect(inlineHit).toMatchObject({
+      matchSource: 'ruleset',
+      ruleSetId: 'rs-inline-sim',
+      targetName: 'REJECT',
+    });
 
     const remoteHit = await sim({ input: 'app.simhit.example.org', portId: 'main' });
-    expect(remoteHit).toMatchObject({ matchSource: 'ruleset', ruleSetId: 'rs-public-sim', targetId: 'ai' });
+    expect(remoteHit).toMatchObject({
+      matchSource: 'ruleset',
+      ruleSetId: 'rs-public-sim',
+      targetId: 'ai',
+    });
 
     // SSRF target must NEVER be passed to fetchFn
     expect(fetchedUrls.some((u) => u.includes('169.254.169.254'))).toBe(false);

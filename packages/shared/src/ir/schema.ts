@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { PlatformRoleSchema } from '../catalog/platforms';
 import { ProxyProtocolSchema } from '../models/proxy-node';
 
 export const BuiltinTargetSchema = z.enum(['DIRECT', 'REJECT', 'REJECT_DROP']);
@@ -196,7 +197,7 @@ export type RuleSetBinding = z.infer<typeof RuleSetBindingSchema>;
 export const DevicePlatformSchema = z.enum(['desktop', 'router', 'mobile']);
 export type DevicePlatform = z.infer<typeof DevicePlatformSchema>;
 
-export const PlatformFilterSchema = z.enum(['all', 'auto', 'desktop', 'router', 'mobile']);
+export const PlatformFilterSchema = PlatformRoleSchema;
 export type PlatformFilter = z.infer<typeof PlatformFilterSchema>;
 
 export const CustomRuleTypeSchema = z.enum([

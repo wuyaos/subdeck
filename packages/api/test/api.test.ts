@@ -1,10 +1,6 @@
 import { seedBuiltinTemplates } from '@subdeck/db';
 import { createLocalDbRuntime } from '@subdeck/db/local';
-import type {
-  ProfileDetailDto,
-  SourceDetailDto,
-  TemplateDetailDto,
-} from '@subdeck/shared/models';
+import type { ProfileDetailDto, SourceDetailDto, TemplateDetailDto } from '@subdeck/shared/models';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createApp } from '../src';
 
@@ -31,7 +27,8 @@ describe('@subdeck/api full integration flow', () => {
     const pendingTasks: Promise<unknown>[] = [];
 
     const mockFetch: typeof fetch = async (input) => {
-      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      const url =
+        typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
 
       if (url.includes('BanAD.list')) {
         return new Response(
@@ -47,7 +44,10 @@ describe('@subdeck/api full integration flow', () => {
       }
 
       if (failUpstream) {
-        return new Response('Upstream Unavailable', { status: 503, statusText: 'Service Unavailable' });
+        return new Response('Upstream Unavailable', {
+          status: 503,
+          statusText: 'Service Unavailable',
+        });
       }
 
       const subPayload = Buffer.from(
@@ -64,7 +64,8 @@ describe('@subdeck/api full integration flow', () => {
         headers: {
           'Content-Disposition': "attachment;filename*=UTF-8''%E8%B5%94%E9%92%B1%E6%9C%BA%E5%9C%BA",
           'Profile-Update-Interval': '24',
-          'Subscription-Userinfo': 'upload=1073741824; download=2147483648; total=107374182400; expire=1893456000',
+          'Subscription-Userinfo':
+            'upload=1073741824; download=2147483648; total=107374182400; expire=1893456000',
           ETag: '"v1-sub"',
         },
       });
@@ -189,7 +190,11 @@ describe('@subdeck/api full integration flow', () => {
       headers: authedHeaders,
     });
     expect(syncRes.status).toBe(200);
-    const syncJson = (await syncRes.json()) as { status: string; nodeCount: number; changed: boolean };
+    const syncJson = (await syncRes.json()) as {
+      status: string;
+      nodeCount: number;
+      changed: boolean;
+    };
     expect(syncJson).toMatchObject({ status: 'ok', nodeCount: 3, changed: false });
 
     // Mock upstream outage -> fallback keeps 3 cached nodes
@@ -206,7 +211,9 @@ describe('@subdeck/api full integration flow', () => {
       headers: { Cookie: cookie },
     });
     expect(srcNodesRes.status).toBe(200);
-    const srcNodesJson = (await srcNodesRes.json()) as { items: Array<{ hasCredentials: boolean; password?: string }> };
+    const srcNodesJson = (await srcNodesRes.json()) as {
+      items: Array<{ hasCredentials: boolean; password?: string }>;
+    };
     expect(srcNodesJson.items).toHaveLength(3);
     expect(srcNodesJson.items[0]?.password).toBeUndefined();
     expect(srcNodesJson.items[0]?.hasCredentials).toBe(true);
@@ -216,7 +223,8 @@ describe('@subdeck/api full integration flow', () => {
       method: 'POST',
       headers: authedHeaders,
       body: JSON.stringify({
-        input: 'ss://YWVzLTEyOC1nY206bXlwYXNz@sg.example.com:8443#%E6%96%B0%E5%8A%A0%E5%9D%A1%20SG%2001',
+        input:
+          'ss://YWVzLTEyOC1nY206bXlwYXNz@sg.example.com:8443#%E6%96%B0%E5%8A%A0%E5%9D%A1%20SG%2001',
         tags: ['home'],
       }),
     });
@@ -332,9 +340,13 @@ describe('@subdeck/api full integration flow', () => {
     expect(singboxRes.status).toBe(200);
     expect(singboxRes.headers.get('x-subdeck-target')).toBe('singbox');
     expect(singboxRes.headers.get('content-disposition')).toContain('attachment;');
-    const singboxJson = (await singboxRes.json()) as { route: { rule_set: Array<{ url?: string }> } };
+    const singboxJson = (await singboxRes.json()) as {
+      route: { rule_set: Array<{ url?: string }> };
+    };
     expect(
-      singboxJson.route.rule_set.some((rs) => rs.url === 'https://sub.example.com/ruleset/acl-ban-ad.json'),
+      singboxJson.route.rule_set.some(
+        (rs) => rs.url === 'https://sub.example.com/ruleset/acl-ban-ad.json',
+      ),
     ).toBe(true);
 
     const base64Res = await app1.request(`/sub/${profile.token}?target=base64`);
@@ -353,7 +365,10 @@ describe('@subdeck/api full integration flow', () => {
     const rsMiss = await app1.request('/ruleset/acl-ban-ad.json');
     expect(rsMiss.status).toBe(200);
     expect(rsMiss.headers.get('x-subdeck-ruleset-cache')).toBe('MISS');
-    const rsJson = (await rsMiss.json()) as { version: number; rules: Array<Record<string, unknown>> };
+    const rsJson = (await rsMiss.json()) as {
+      version: number;
+      rules: Array<Record<string, unknown>>;
+    };
     expect(rsJson.version).toBe(3);
     expect(rsJson.rules.length).toBeGreaterThan(0);
 
@@ -422,7 +437,11 @@ describe('@subdeck/api full integration flow', () => {
     const restoreRes = await app2.request('/api/backup/restore', {
       method: 'POST',
       headers: { Cookie: cookie2, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ backup: backupEnvelope, passphrase: 'MyBackupPassword#99', mode: 'replace' }),
+      body: JSON.stringify({
+        backup: backupEnvelope,
+        passphrase: 'MyBackupPassword#99',
+        mode: 'replace',
+      }),
     });
     expect(restoreRes.status).toBe(200);
 
@@ -548,6 +567,8 @@ describe('@subdeck/api full integration flow', () => {
     });
     expect(previewRes.status).toBe(200);
     const previewJson = (await previewRes.json()) as { content: string };
-    expect(previewJson.content).toContain('https://gh-mirror.test/https://raw.githubusercontent.com/');
+    expect(previewJson.content).toContain(
+      'https://gh-mirror.test/https://raw.githubusercontent.com/',
+    );
   });
 });

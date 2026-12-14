@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { Play, Search, CheckCircle2, ArrowRight, X } from 'lucide-react';
 import type { PlatformFilter, SimulateRouteResponse, TemplateIRv1 } from '@subdeck/shared';
-import { api } from '@/lib/api-client';
+import { api } from '@/api/client';
 import { Badge, Button, Input, Select } from '@/components/ui/Primitives';
 
 export function InlineRouteSimulator({

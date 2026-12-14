@@ -1,21 +1,16 @@
 export * from './app';
-export * from './types';
 export { ApiError } from './middleware/error';
+export { listNodeHealth } from './services/probes/health-view';
+export { createDbIpCachePort } from './services/probes/ip-cache';
+export { runScheduledHealthProbe } from './services/probes/scheduled';
 export {
-  PROBE_PLUGINS,
-  PROBE_PLUGIN_INFOS,
-  lookupIpPurityWithCache,
-  type ProbePlugin,
-  type ProbePluginContext,
-} from './services/probes/plugins';
-export {
-  loadNodeHealthMap,
-  upsertNodeHealthBatch,
   buildSourceScorecards,
-  shouldSkipDirtyHealthWrite,
   isProbeRunning,
-  tryAcquireProbeLock,
+  loadNodeHealthMap,
   releaseProbeLock,
+  shouldSkipDirtyHealthWrite,
+  tryAcquireProbeLock,
+  upsertNodeHealthBatch,
 } from './services/probes/store';
-
-export { attachRelayDialersForProbing, runScheduledHealthProbe } from './routes/probes';
+export { attachRelayDialersForProbing, dedupeProbeTargets } from './services/probes/targets';
+export * from './types';

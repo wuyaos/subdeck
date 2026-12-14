@@ -235,6 +235,8 @@ export function TopologyGraphView({
           </div>
         ) : (
           <svg
+            role="img"
+            aria-label="节点拓扑图"
             width={layout.width * zoom}
             height={layout.height * zoom}
             viewBox={`0 0 ${layout.width} ${layout.height}`}

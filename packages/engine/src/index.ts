@@ -10,11 +10,11 @@ import {
 } from '@subdeck/shared';
 import yaml from 'yaml';
 import { filterPlanByProtocolMatrix } from './compilers/protocol-matrix';
-import { COMPILERS, COMPILER_PLUGINS } from './compilers/registry';
+import { COMPILER_PLUGINS } from './compilers/registry';
 import type { CompileResult } from './compilers/types';
 import { buildClientViewSnapshot } from './graph/client-view';
 import { analyzeGroupDag, validateGroupReferences } from './graph/dag';
-import { expandRelayGroups, getRelayExitGroupId } from './graph/relay';
+import { expandRelayGroups } from './graph/relay';
 import { resolveTemplateGraph } from './graph/resolve';
 
 export {

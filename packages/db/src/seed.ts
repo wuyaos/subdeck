@@ -1,6 +1,9 @@
 import { BUILTIN_TEMPLATES } from '@subdeck/shared/presets';
-import { eq } from 'drizzle-orm';
-import { templates } from './schema';
+import {
+  insertTemplateIfAbsent,
+  listBuiltinTemplates,
+  updateTemplate,
+} from './repositories/templates.repo';
 import type { DbRuntime } from './types';
 
 /**
@@ -8,16 +11,7 @@ import type { DbRuntime } from './types';
  * Existing built-in rows are updated if their IR or metadata changed so upgrades stay in sync.
  */
 export async function seedBuiltinTemplates(runtime: DbRuntime, now = Date.now()): Promise<void> {
-  const existingRows = await runtime.db
-    .select({
-      id: templates.id,
-      presetKey: templates.presetKey,
-      irJson: templates.irJson,
-      name: templates.name,
-      description: templates.description,
-    })
-    .from(templates)
-    .where(eq(templates.isBuiltin, 1));
+  const existingRows = await listBuiltinTemplates(runtime);
 
   const byId = new Map(existingRows.map((row) => [row.id, row]));
   const statements = [];
@@ -27,21 +21,18 @@ export async function seedBuiltinTemplates(runtime: DbRuntime, now = Date.now())
     const existing = byId.get(entry.id);
     if (!existing) {
       statements.push(
-        runtime.db
-          .insert(templates)
-          .values({
-            id: entry.id,
-            name: entry.ir.meta.name,
-            description: entry.ir.meta.description,
-            isBuiltin: 1,
-            presetKey: entry.presetKey,
-            schemaVersion: 1,
-            irJson,
-            revision: 1,
-            createdAt: now,
-            updatedAt: now,
-          })
-          .onConflictDoNothing(),
+        insertTemplateIfAbsent(runtime, {
+          id: entry.id,
+          name: entry.ir.meta.name,
+          description: entry.ir.meta.description,
+          isBuiltin: 1,
+          presetKey: entry.presetKey,
+          schemaVersion: 1,
+          irJson,
+          revision: 1,
+          createdAt: now,
+          updatedAt: now,
+        }),
       );
     } else if (
       existing.irJson !== irJson ||
@@ -50,16 +41,13 @@ export async function seedBuiltinTemplates(runtime: DbRuntime, now = Date.now())
       existing.presetKey !== entry.presetKey
     ) {
       statements.push(
-        runtime.db
-          .update(templates)
-          .set({
-            name: entry.ir.meta.name,
-            description: entry.ir.meta.description,
-            presetKey: entry.presetKey,
-            irJson,
-            updatedAt: now,
-          })
-          .where(eq(templates.id, entry.id)),
+        updateTemplate(runtime, entry.id, {
+          name: entry.ir.meta.name,
+          description: entry.ir.meta.description,
+          presetKey: entry.presetKey,
+          irJson,
+          updatedAt: now,
+        }),
       );
     }
   }

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   RefreshCw,
@@ -18,7 +18,8 @@ import {
 } from 'lucide-react';
 import { ClientLaunchModal } from '@/components/ClientLaunchModal';
 import type { ManualNodeDto, SourceSummaryDto } from '@subdeck/shared';
-import { api, ApiError } from '@/lib/api-client';
+import { api, ApiError } from '@/api/client';
+import { queryKeys } from '@/api/query-keys';
 import { formatBytes, formatExpiry, formatRelativeTime } from '@/lib/format';
 import {
   Badge,
@@ -34,7 +35,7 @@ import {
 } from '@/components/ui/Primitives';
 import { useToast } from '@/components/ui/Toast';
 import { ManualNodeModal } from './ManualNodeModal';
-import { NodeQualityExplorer } from './NodeQualityExplorer';
+import { NodeQualityExplorer } from '@/features/probes';
 
 const UA_PRESETS = [
   { label: 'Clash Verge (默认)', value: 'clash-verge/v2.2.3' },
@@ -76,17 +77,17 @@ export function SourcesPage() {
   const [launchState, setLaunchState] = useState<{ open: boolean; title: string; url: string } | null>(null);
 
   const sourcesQuery = useQuery({
-    queryKey: ['sources'],
+    queryKey: queryKeys.sources.all(),
     queryFn: api.listSources,
   });
 
   const manualNodesQuery = useQuery({
-    queryKey: ['manual-nodes'],
+    queryKey: queryKeys.manualNodes.all(),
     queryFn: api.listManualNodes,
   });
 
   const sourceNodesQuery = useQuery({
-    queryKey: ['source-nodes', viewingSource?.id],
+    queryKey: queryKeys.sources.nodes(viewingSource?.id),
     queryFn: () => api.listSourceNodes(viewingSource!.id),
     enabled: Boolean(viewingSource),
   });
@@ -94,7 +95,7 @@ export function SourcesPage() {
   const syncMutation = useMutation({
     mutationFn: (id: string) => api.syncSource(id),
     onSuccess: (res) => {
-      qc.invalidateQueries({ queryKey: ['sources'] });
+      qc.invalidateQueries({ queryKey: queryKeys.sources.all() });
       if (res.status === 'ok') {
         toast.success('同步成功', `获取到 ${res.nodeCount} 个节点`);
       } else if (res.status === 'fallback') {
@@ -109,7 +110,7 @@ export function SourcesPage() {
   const syncAllMutation = useMutation({
     mutationFn: api.syncAllSources,
     onSuccess: (results) => {
-      qc.invalidateQueries({ queryKey: ['sources'] });
+      qc.invalidateQueries({ queryKey: queryKeys.sources.all() });
       const okCount = results.filter((r) => r.status === 'ok').length;
       const failCount = results.length - okCount;
       if (failCount === 0) {
@@ -145,7 +146,7 @@ export function SourcesPage() {
       return api.createSource(payload);
     },
     onSuccess: (saved) => {
-      qc.invalidateQueries({ queryKey: ['sources'] });
+      qc.invalidateQueries({ queryKey: queryKeys.sources.all() });
       setSourceModalOpen(false);
       toast.success(
         editingSourceId ? '订阅源已更新' : `订阅源「${saved.name}」已创建`,
@@ -188,7 +189,7 @@ export function SourcesPage() {
   const deleteSourceMutation = useMutation({
     mutationFn: api.deleteSource,
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['sources'] });
+      qc.invalidateQueries({ queryKey: queryKeys.sources.all() });
       toast.success('订阅源已删除');
     },
     onError: (err) => toast.error('删除失败', err instanceof Error ? err.message : undefined),
@@ -206,7 +207,7 @@ export function SourcesPage() {
         enabled: true,
       }),
     onSuccess: (res) => {
-      qc.invalidateQueries({ queryKey: ['manual-nodes'] });
+      qc.invalidateQueries({ queryKey: queryKeys.manualNodes.all() });
       setImportModalOpen(false);
       setImportInput('');
       const count = res.items?.length ?? res.importedCount ?? res.count ?? res.nodes?.length ?? 0;
@@ -240,7 +241,7 @@ export function SourcesPage() {
       });
     },
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['manual-nodes'] });
+      qc.invalidateQueries({ queryKey: queryKeys.manualNodes.all() });
       setNodeModalOpen(false);
       toast.success(editingNode ? '节点已更新' : '节点已创建');
     },
@@ -250,14 +251,14 @@ export function SourcesPage() {
   const toggleManualNodeMutation = useMutation({
     mutationFn: ({ id, enabled }: { id: string; enabled: boolean }) =>
       api.updateManualNode(id, { enabled }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['manual-nodes'] }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.manualNodes.all() }),
     onError: (err) => toast.error('切换状态失败', err instanceof Error ? err.message : undefined),
   });
 
   const deleteManualNodeMutation = useMutation({
     mutationFn: api.deleteManualNode,
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['manual-nodes'] });
+      qc.invalidateQueries({ queryKey: queryKeys.manualNodes.all() });
       toast.success('节点已删除');
     },
   });

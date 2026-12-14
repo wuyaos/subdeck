@@ -1,5 +1,5 @@
-import type { DbRuntime } from '@subdeck/db';
-import type { NodeHealthDto, ProxyNode, RuntimeKind } from '@subdeck/shared/models';
+import type { DbRuntime, SubDeckStore } from '@subdeck/db';
+import type { IspType, NodeHealthDto, ProxyNode, RuntimeKind } from '@subdeck/shared/models';
 
 export interface ProbeProgressEvent {
   type: 'start' | 'liveness' | 'progress' | 'done' | 'error';
@@ -18,6 +18,23 @@ export interface ProbeTargetItem {
   dialerNode?: ProxyNode;
 }
 
+/** ip_cache row as seen by the probe engine; storage is owned by the host (Drizzle port below). */
+export interface IpCacheRecord {
+  country: string | null;
+  ispType: IspType | null;
+  isNative: boolean | null;
+  fraudScore: number | null;
+  provider: string | null;
+  /** epoch ms; expiry evaluation happens in the probe engine, not in the port */
+  expiresAt: number;
+}
+
+/** Storage port for IP purity lookups; implemented by `createDbIpCachePort` (Drizzle) in this package. */
+export interface IpCachePort {
+  get(ip: string): Promise<IpCacheRecord | null>;
+  put(ip: string, record: IpCacheRecord): Promise<void>;
+}
+
 export interface ProbeRunExecutionInput {
   nodes: ProbeTargetItem[];
   pluginIds: string[];
@@ -25,7 +42,7 @@ export interface ProbeRunExecutionInput {
   timeoutMs: number;
   speedTest?: boolean;
   speedTestDownloadMb?: number;
-  dbRuntime: DbRuntime;
+  ipCache: IpCachePort;
   signal?: AbortSignal;
   onProgress?: (event: ProbeProgressEvent) => void;
 }
@@ -60,6 +77,11 @@ export interface AppDeps {
   rulesetCache?: RulesetCache;
   publicBaseUrl?: string;
   waitUntil?: (promise: Promise<unknown>) => void;
+  /**
+   * Repository facade derived by `createApp` from `dbRuntime`. Optional so hosts can
+   * pass plain `AppDeps`; services fall back to a stateless derivation via `resolveStore`.
+   */
+  readonly store?: SubDeckStore;
 }
 
 export interface AuthenticatedUser {

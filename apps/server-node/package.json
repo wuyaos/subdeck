@@ -15,6 +15,7 @@
     "@subdeck/api": "workspace:*",
     "@subdeck/db": "workspace:*",
     "@subdeck/engine": "workspace:*",
+    "@subdeck/engine-adapters": "workspace:*",
     "@subdeck/shared": "workspace:*",
     "croner": "^11.1.0",
     "hono": "^4.7.10",

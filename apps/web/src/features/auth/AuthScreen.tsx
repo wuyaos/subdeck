@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { ShieldCheck, Lock, KeyRound, ArrowRight, Sun, Moon } from 'lucide-react';
-import { api, ApiError } from '@/lib/api-client';
+import { api, ApiError } from '@/api/client';
 import { Button, Card, FieldLabel, Input } from '@/components/ui/Primitives';
 import { useToast } from '@/components/ui/Toast';
 import { useI18n } from '@/lib/i18n';

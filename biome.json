@@ -1,0 +1,122 @@
+{
+  "$schema": "https://biomejs.dev/schemas/2.6.11/schema.json",
+  "vcs": {
+    "enabled": true,
+    "clientKind": "git",
+    "useIgnoreFile": true
+  },
+  "formatter": {
+    "enabled": true,
+    "indentStyle": "space",
+    "indentWidth": 2,
+    "lineWidth": 100
+  },
+  "javascript": {
+    "formatter": {
+      "quoteStyle": "single",
+      "semicolons": "always",
+      "trailingCommas": "all"
+    }
+  },
+  "linter": {
+    "enabled": true,
+    "rules": {
+      "preset": "recommended",
+      "suspicious": {
+        "noExplicitAny": "warn"
+      },
+      "correctness": {
+        "noUnusedImports": "error",
+        "noUnusedVariables": "warn"
+      }
+    }
+  },
+  "overrides": [
+    {
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "node:fs": "shared 与 engine 必须保持 100% 纯 TS，禁止引入 node:* 模块",
+                  "node:fs/promises": "shared 与 engine 必须保持 100% 纯 TS，禁止引入 node:* 模块",
+                  "node:path": "shared 与 engine 必须保持 100% 纯 TS，禁止引入 node:* 模块",
+                  "node:child_process": "shared 与 engine 必须保持 100% 纯 TS，禁止引入 node:* 模块",
+                  "node:net": "shared 与 engine 必须保持 100% 纯 TS，禁止引入 node:* 模块",
+                  "node:os": "shared 与 engine 必须保持 100% 纯 TS，禁止引入 node:* 模块",
+                  "node:crypto": "请使用跨平台纯算法或 Web Crypto，禁止引入 node:crypto",
+                  "better-sqlite3": "纯算法层禁止依赖数据库驱动",
+                  "@subdeck/db": "禁止反向依赖 @subdeck/db",
+                  "@subdeck/engine-adapters": "禁止反向依赖 @subdeck/engine-adapters"
+                }
+              }
+            }
+          }
+        }
+      },
+      "includes": [
+        "packages/shared/src/**",
+        "packages/engine/src/**",
+        "!packages/shared/src/__tests__/**",
+        "!packages/engine/src/__tests__/**"
+      ]
+    },
+    {
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "@subdeck/engine-adapters": "Cloudflare Workers 与前端严禁引入本地子进程探测适配包",
+                  "better-sqlite3": "Cloudflare Workers 与前端严禁引入原生 SQLite 绑定"
+                }
+              }
+            }
+          }
+        }
+      },
+      "includes": [
+        "apps/server-cf/src/**",
+        "apps/web/src/**"
+      ]
+    },
+    {
+      "includes": [
+        "apps/web/src/**"
+      ],
+      "linter": {
+        "rules": {
+          "a11y": {
+            "noStaticElementInteractions": "warn",
+            "useKeyWithClickEvents": "warn",
+            "noLabelWithoutControl": "warn"
+          },
+          "suspicious": {
+            "noArrayIndexKey": "warn"
+          },
+          "correctness": {
+            "useExhaustiveDependencies": "warn"
+          }
+        }
+      }
+    }
+  ],
+  "assist": {
+    "actions": {
+      "source": {
+        "organizeImports": "on"
+      }
+    }
+  },
+  "files": {
+    "includes": [
+      "**",
+      "!apps/web/src/index.css",
+      "!**/*.svg"
+    ]
+  }
+}

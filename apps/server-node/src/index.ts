@@ -4,12 +4,12 @@ import { fileURLToPath } from 'node:url';
 import { serve } from '@hono/node-server';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { createApp, runScheduledHealthProbe } from '@subdeck/api';
-import { Cron } from 'croner';
 import { seedBuiltinTemplates } from '@subdeck/db';
 import { createLocalDbRuntime } from '@subdeck/db/local';
+import { createManagedCoreProbeAdapter } from '@subdeck/engine-adapters';
 import { generateRandomToken } from '@subdeck/shared/crypto';
+import { Cron } from 'croner';
 import { ProxyAgent, fetch as undiciFetch } from 'undici';
-import { createManagedCoreProbeAdapter } from './probes/managed-core';
 
 function resolveAppSecret(dbPath: string): string {
   const envSecret = process.env.APP_SECRET?.trim();
@@ -81,10 +81,13 @@ function createProxyFetchFactory(): (proxyUrl: string) => typeof fetch {
       agents.set(proxyUrl, agent);
     }
     return ((input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) =>
-      undiciFetch(input as Parameters<typeof undiciFetch>[0], {
-        ...(init ? (init as Record<string, unknown>) : {}),
-        dispatcher: agent,
-      } as Parameters<typeof undiciFetch>[1]) as unknown as Promise<Response>) as typeof fetch;
+      undiciFetch(
+        input as Parameters<typeof undiciFetch>[0],
+        {
+          ...(init ? (init as Record<string, unknown>) : {}),
+          dispatcher: agent,
+        } as Parameters<typeof undiciFetch>[1],
+      ) as unknown as Promise<Response>) as typeof fetch;
   };
 }
 

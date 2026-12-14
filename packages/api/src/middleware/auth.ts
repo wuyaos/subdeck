@@ -1,8 +1,7 @@
-import { users } from '@subdeck/db';
 import { signSessionToken, verifySessionToken } from '@subdeck/shared/crypto';
-import { eq } from 'drizzle-orm';
 import type { Context, MiddlewareHandler } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
+import { resolveStore } from '../services/store';
 import type { AppDeps, AppHonoEnv, AuthenticatedUser } from '../types';
 import { isSecureRequest } from '../utils/http';
 import { ApiError } from './error';
@@ -20,16 +19,8 @@ export async function readSessionUser(
   const payload = await verifySessionToken(token, deps.appSecret);
   if (!payload) return null;
 
-  const user = await deps.dbRuntime.db
-    .select({
-      id: users.id,
-      username: users.username,
-      role: users.role,
-      sessionVersion: users.sessionVersion,
-    })
-    .from(users)
-    .where(eq(users.id, payload.sub))
-    .get();
+  const store = resolveStore(deps);
+  const user = await store.users.getSessionUserById(payload.sub);
 
   if (!user || user.sessionVersion !== payload.ver) {
     return null;

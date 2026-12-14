@@ -16,10 +16,10 @@ import {
 import type { NavTab } from '@/components/layout/AppShell';
 import { Badge, Button, Card } from '@/components/ui/Primitives';
 import { useToast } from '@/components/ui/Toast';
-import { api } from '@/lib/api-client';
+import { api } from '@/api/client';
+import { queryKeys } from '@/api/query-keys';
 import {
   formatBytes,
-  formatDateTime,
   formatExpiry,
   formatRelativeTime,
   TARGET_FORMAT_META,
@@ -36,12 +36,12 @@ export function DashboardPage({
   const toast = useToast();
   const [syncingId, setSyncingId] = useState<string | null>(null);
 
-  const sourcesQuery = useQuery({ queryKey: ['sources'], queryFn: api.listSources });
-  const manualNodesQuery = useQuery({ queryKey: ['manual-nodes'], queryFn: api.listManualNodes });
-  const profilesQuery = useQuery({ queryKey: ['profiles'], queryFn: api.listProfiles });
-  const templatesQuery = useQuery({ queryKey: ['templates'], queryFn: api.listTemplates });
+  const sourcesQuery = useQuery({ queryKey: queryKeys.sources.all(), queryFn: api.listSources });
+  const manualNodesQuery = useQuery({ queryKey: queryKeys.manualNodes.all(), queryFn: api.listManualNodes });
+  const profilesQuery = useQuery({ queryKey: queryKeys.profiles.all(), queryFn: api.listProfiles });
+  const templatesQuery = useQuery({ queryKey: queryKeys.templates.all(), queryFn: api.listTemplates });
   const logsQuery = useQuery({
-    queryKey: ['audit-logs', 'dashboard'],
+    queryKey: queryKeys.system.auditLogs.dashboard(),
     queryFn: () => api.listAuditLogs(8),
   });
 
@@ -54,8 +54,8 @@ export function DashboardPage({
   const syncAllMutation = useMutation({
     mutationFn: api.syncAllSources,
     onSuccess: (results) => {
-      qc.invalidateQueries({ queryKey: ['sources'] });
-      qc.invalidateQueries({ queryKey: ['audit-logs'] });
+      qc.invalidateQueries({ queryKey: queryKeys.sources.all() });
+      qc.invalidateQueries({ queryKey: queryKeys.system.auditLogs.all() });
       const okCount = results.filter((r) => r.status === 'ok').length;
       toast.success('全部订阅同步完成', `成功 ${okCount} / ${results.length}`);
     },
@@ -68,8 +68,8 @@ export function DashboardPage({
       return api.syncSource(id);
     },
     onSuccess: (res) => {
-      qc.invalidateQueries({ queryKey: ['sources'] });
-      qc.invalidateQueries({ queryKey: ['audit-logs'] });
+      qc.invalidateQueries({ queryKey: queryKeys.sources.all() });
+      qc.invalidateQueries({ queryKey: queryKeys.system.auditLogs.all() });
       if (res.status === 'ok') {
         toast.success('订阅同步成功', `解析 ${res.nodeCount} 个节点`);
       } else {

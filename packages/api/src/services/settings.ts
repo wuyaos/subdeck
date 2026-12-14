@@ -1,12 +1,11 @@
-import { systemSettings, type DbRuntime } from '@subdeck/db';
+import { createSubDeckStore, type DbRuntime } from '@subdeck/db';
 import { decryptAesGcm, encryptAesGcm } from '@subdeck/shared/crypto';
 import {
-  RuleMirrorSchema,
   type RuleMirror,
+  RuleMirrorSchema,
   type SystemSettingsDto,
   type UpdateSystemSettingsRequest,
 } from '@subdeck/shared/models';
-import { eq } from 'drizzle-orm';
 import { redactProxyUrl } from '../utils/http';
 
 export const SYSTEM_SETTINGS_KEY = 'global';
@@ -32,11 +31,8 @@ export async function loadSystemSettings(
   runtime: DbRuntime,
   appSecret: string,
 ): Promise<LoadedSystemSettings> {
-  const row = await runtime.db
-    .select()
-    .from(systemSettings)
-    .where(eq(systemSettings.key, SYSTEM_SETTINGS_KEY))
-    .get();
+  const store = createSubDeckStore(runtime);
+  const row = await store.settings.getSystemSetting(SYSTEM_SETTINGS_KEY);
 
   if (!row) {
     return {
@@ -92,11 +88,8 @@ export async function updateSystemSettings(
   appSecret: string,
   patch: UpdateSystemSettingsRequest,
 ): Promise<LoadedSystemSettings> {
-  const existingRow = await runtime.db
-    .select()
-    .from(systemSettings)
-    .where(eq(systemSettings.key, SYSTEM_SETTINGS_KEY))
-    .get();
+  const store = createSubDeckStore(runtime);
+  const existingRow = await store.settings.getSystemSetting(SYSTEM_SETTINGS_KEY);
 
   let currentValue: StoredSystemSettingsValue = {};
   if (existingRow) {
@@ -110,8 +103,7 @@ export async function updateSystemSettings(
   const nextValue: StoredSystemSettingsValue = {
     defaultFetchUserAgent:
       patch.defaultFetchUserAgent ?? currentValue.defaultFetchUserAgent ?? DEFAULT_UA,
-    upstreamProxyEnabled:
-      patch.upstreamProxyEnabled ?? currentValue.upstreamProxyEnabled ?? false,
+    upstreamProxyEnabled: patch.upstreamProxyEnabled ?? currentValue.upstreamProxyEnabled ?? false,
     brandingTitle: patch.brandingTitle ?? currentValue.brandingTitle ?? DEFAULT_BRANDING,
     ruleMirror: patch.ruleMirror ?? currentValue.ruleMirror ?? DEFAULT_RULE_MIRROR,
     ruleMirrorProxyPrefix:
@@ -131,21 +123,18 @@ export async function updateSystemSettings(
   const valueJson = JSON.stringify(nextValue);
 
   if (!existingRow) {
-    await runtime.db.insert(systemSettings).values({
+    await store.settings.insertSystemSetting({
       key: SYSTEM_SETTINGS_KEY,
       valueJson,
       secretEnc: nextSecretEnc,
       updatedAt: now,
     });
   } else {
-    await runtime.db
-      .update(systemSettings)
-      .set({
-        valueJson,
-        secretEnc: nextSecretEnc,
-        updatedAt: now,
-      })
-      .where(eq(systemSettings.key, SYSTEM_SETTINGS_KEY));
+    await store.settings.updateSystemSetting(SYSTEM_SETTINGS_KEY, {
+      valueJson,
+      secretEnc: nextSecretEnc,
+      updatedAt: now,
+    });
   }
 
   return loadSystemSettings(runtime, appSecret);

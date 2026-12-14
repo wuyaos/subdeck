@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { PlatformFilterSchema, TemplateIRv1Schema } from '../ir/schema';
 import { DiagnosticSchema } from './diagnostics';
 import { ProxyNodeSchema, ProxyProtocolSchema } from './proxy-node';
+import { NodeHealthDtoSchema } from '../schemas/probe.schema';
 
 export const SourceKindSchema = z.enum(['subscription', 'manual_collection']);
 export type SourceKind = z.infer<typeof SourceKindSchema>;
@@ -300,70 +301,8 @@ export const SimulateRouteResponseSchema = z.object({
 });
 export type SimulateRouteResponse = z.infer<typeof SimulateRouteResponseSchema>;
 
-export const ProbeCheckResultSchema = z.object({
-  ok: z.boolean(),
-  badge: z.string(),
-  detail: z.string().optional(),
-  region: z.string().optional(),
-});
-export type ProbeCheckResult = z.infer<typeof ProbeCheckResultSchema>;
-
-export const CfStatusSchema = z.enum(['ok_same', 'ok_drift', 'blocked', 'non_cf']);
-export type CfStatus = z.infer<typeof CfStatusSchema>;
-
-export const IspTypeSchema = z.enum(['residential', 'hosting', 'business', 'mobile']);
-export type IspType = z.infer<typeof IspTypeSchema>;
-
-export const NodeHealthDtoSchema = z.object({
-  dedupKey: z.string(),
-  alive: z.boolean(),
-  latencyMs: z.number().int().nullable(),
-  uptimeScore: z.number().int().min(0).max(100),
-  exitIp: z.string().nullable(),
-  exitRegion: z.string().nullable(),
-  cfStatus: CfStatusSchema.nullable(),
-  cfRegion: z.string().nullable(),
-  cnRedirect: z.boolean(),
-  ispType: IspTypeSchema.nullable(),
-  isNativeIp: z.boolean().nullable(),
-  fraudScore: z.number().int().min(0).max(100).nullable(),
-  speedKbps: z.number().int().nullable(),
-  checks: z.record(ProbeCheckResultSchema).default({}),
-  checkedAt: z.number().int(),
-});
-export type NodeHealthDto = z.infer<typeof NodeHealthDtoSchema>;
-
-export const ProbeCategorySchema = z.enum([
-  'ai',
-  'cf_geo',
-  'ip_purity',
-  'streaming',
-  'regional',
-  'scrape',
-]);
-export type ProbeCategory = z.infer<typeof ProbeCategorySchema>;
-
-export const ProbePluginInfoSchema = z.object({
-  id: z.string(),
-  name: z.string(),
-  category: ProbeCategorySchema,
-  badge: z.string(),
-  defaultEnabled: z.boolean(),
-  onlyRegions: z.array(z.string()).optional(),
-});
-export type ProbePluginInfo = z.infer<typeof ProbePluginInfoSchema>;
-
-export const ProbeRunRequestSchema = z.object({
-  sourceIds: z.array(z.string()).optional(),
-  nodeIds: z.array(z.string()).optional(),
-  pluginIds: z.array(z.string()).optional(),
-  includeManualNodes: z.boolean().default(true),
-  concurrency: z.number().int().min(1).max(48).default(24),
-  timeoutMs: z.number().int().min(1000).max(30000).default(8000),
-  speedTest: z.boolean().default(false),
-  speedTestDownloadMb: z.number().min(1).max(50).default(5),
-});
-export type ProbeRunRequest = z.infer<typeof ProbeRunRequestSchema>;
+// 探测相关 Schema 已收敛到 src/schemas/probe.schema.ts（单一事实源），此处保持同名导出向后兼容。
+export * from '../schemas/probe.schema';
 
 export const ProbeIngestRequestSchema = z.object({
   items: z.array(NodeHealthDtoSchema).min(1).max(2000),

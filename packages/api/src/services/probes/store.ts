@@ -1,4 +1,9 @@
-import { nodeHealth, type DbRuntime } from '@subdeck/db';
+import {
+  type DbRuntime,
+  listNodeHealth,
+  type nodeHealth,
+  upsertNodeHealthBatch as upsertNodeHealthBatchRepo,
+} from '@subdeck/db';
 import type {
   CfStatus,
   IspType,
@@ -6,7 +11,6 @@ import type {
   ProbeCheckResult,
   SourceHealthScorecard,
 } from '@subdeck/shared/models';
-import { sql } from 'drizzle-orm';
 import type { ProbeAdapter } from '../../types';
 
 const activeProbeAdapters = new WeakSet<ProbeAdapter>();
@@ -61,7 +65,7 @@ export function rowToNodeHealthDto(row: typeof nodeHealth.$inferSelect): NodeHea
 }
 
 export async function loadNodeHealthMap(dbRuntime: DbRuntime): Promise<Map<string, NodeHealthDto>> {
-  const rows = await dbRuntime.db.select().from(nodeHealth);
+  const rows = await listNodeHealth(dbRuntime);
   const map = new Map<string, NodeHealthDto>();
   for (const row of rows) {
     map.set(row.dedupKey, rowToNodeHealthDto(row));
@@ -72,60 +76,7 @@ export async function loadNodeHealthMap(dbRuntime: DbRuntime): Promise<Map<strin
 /**
  * Single-transaction batch UPSERT via `dbRuntime.runBatch()` (WAL on local SQLite, `d1.batch()` on D1).
  */
-export async function upsertNodeHealthBatch(
-  dbRuntime: DbRuntime,
-  items: readonly NodeHealthDto[],
-  options: { allowDirtyWrite?: boolean } = {},
-): Promise<{ written: number; skippedDirtyWrite: boolean }> {
-  if (items.length === 0) return { written: 0, skippedDirtyWrite: false };
-  if (!options.allowDirtyWrite && shouldSkipDirtyHealthWrite(items)) {
-    return { written: 0, skippedDirtyWrite: true };
-  }
-
-  const queries = items.map((item) =>
-    dbRuntime.db
-      .insert(nodeHealth)
-      .values({
-        dedupKey: item.dedupKey,
-        alive: item.alive ? 1 : 0,
-        latencyMs: item.latencyMs,
-        uptimeScore: item.uptimeScore,
-        exitIp: item.exitIp,
-        exitRegion: item.exitRegion,
-        cfStatus: item.cfStatus,
-        cfRegion: item.cfRegion,
-        cnRedirect: item.cnRedirect ? 1 : 0,
-        ispType: item.ispType,
-        isNativeIp: item.isNativeIp === null ? null : item.isNativeIp ? 1 : 0,
-        fraudScore: item.fraudScore,
-        speedKbps: item.speedKbps,
-        checksJson: JSON.stringify(item.checks ?? {}),
-        checkedAt: item.checkedAt,
-      })
-      .onConflictDoUpdate({
-        target: nodeHealth.dedupKey,
-        set: {
-          alive: sql`excluded.alive`,
-          latencyMs: sql`excluded.latency_ms`,
-          uptimeScore: sql`excluded.uptime_score`,
-          exitIp: sql`COALESCE(excluded.exit_ip, ${nodeHealth.exitIp})`,
-          exitRegion: sql`COALESCE(excluded.exit_region, ${nodeHealth.exitRegion})`,
-          cfStatus: sql`COALESCE(excluded.cf_status, ${nodeHealth.cfStatus})`,
-          cfRegion: sql`COALESCE(excluded.cf_region, ${nodeHealth.cfRegion})`,
-          cnRedirect: sql`excluded.cn_redirect`,
-          ispType: sql`COALESCE(excluded.isp_type, ${nodeHealth.ispType})`,
-          isNativeIp: sql`COALESCE(excluded.is_native_ip, ${nodeHealth.isNativeIp})`,
-          fraudScore: sql`COALESCE(excluded.fraud_score, ${nodeHealth.fraudScore})`,
-          speedKbps: sql`COALESCE(excluded.speed_kbps, ${nodeHealth.speedKbps})`,
-          checksJson: sql`excluded.checks_json`,
-          checkedAt: sql`excluded.checked_at`,
-        },
-      }),
-  );
-
-  await dbRuntime.runBatch(queries);
-  return { written: items.length, skippedDirtyWrite: false };
-}
+export const upsertNodeHealthBatch = upsertNodeHealthBatchRepo;
 
 export function buildSourceScorecards(
   entries: ReadonlyArray<{

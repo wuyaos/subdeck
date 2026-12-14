@@ -52,8 +52,9 @@ interface MatchSpan {
 function findRightmostMatch(name: string, re: RegExp): MatchSpan | null {
   re.lastIndex = 0;
   let last: MatchSpan | null = null;
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(name)) !== null) {
+  for (;;) {
+    const m = re.exec(name);
+    if (m === null) break;
     last = { start: m.index, end: m.index + m[0].length };
     if (m[0].length === 0) {
       re.lastIndex += 1;

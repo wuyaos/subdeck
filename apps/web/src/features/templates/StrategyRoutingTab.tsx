@@ -26,7 +26,8 @@ import type {
   TemplateIRv1,
 } from '@subdeck/shared';
 import { RULESET_CATALOG, type CatalogRuleSetEntry } from '@subdeck/shared/presets';
-import { api } from '@/lib/api-client';
+import { api } from '@/api/client';
+import { queryKeys } from '@/api/query-keys';
 import {
   detectGroupCycles,
   expandIrGroupsWithRelays,
@@ -117,8 +118,8 @@ export function StrategyRoutingTab({
   // Drag ruleset index
   const [dragRuleSetIdx, setDragRuleSetIdx] = useState<number | null>(null);
 
-  const sourcesQuery = useQuery({ queryKey: ['sources'], queryFn: api.listSources });
-  const manualNodesQuery = useQuery({ queryKey: ['manual-nodes'], queryFn: api.listManualNodes });
+  const sourcesQuery = useQuery({ queryKey: queryKeys.sources.all(), queryFn: api.listSources });
+  const manualNodesQuery = useQuery({ queryKey: queryKeys.manualNodes.all(), queryFn: api.listManualNodes });
   const sources = sourcesQuery.data ?? [];
   const manualNodes = manualNodesQuery.data ?? [];
 

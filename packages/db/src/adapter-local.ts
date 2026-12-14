@@ -99,7 +99,9 @@ export function createLocalDbRuntime(options: LocalDbOptions): DbRuntime {
       sqlite.exec('BEGIN IMMEDIATE');
       try {
         for (const item of statements) {
-          const query = (item as unknown as { toSQL(): { sql: string; params: unknown[] } }).toSQL();
+          const query = (
+            item as unknown as { toSQL(): { sql: string; params: unknown[] } }
+          ).toSQL();
           const stmt = sqlite.prepare(query.sql);
           stmt.run(...toSqlParams(query.params));
         }

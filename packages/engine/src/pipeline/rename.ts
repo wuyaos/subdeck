@@ -3,7 +3,7 @@ import type { NodePipeline } from '@subdeck/shared';
 const LEADING_SOURCE_PREFIX_RE = /^(\[[^\]\r\n]+\]\s*)/;
 const LEADING_DASH_PREFIX_RE = /^([^-\r\n]+?\s+-\s+)/;
 const FLAG_SEQ_RE = /[\u{1F1E6}-\u{1F1FF}]{2}/gu;
-const EMOJI_STRIP_RE = /[\u{1F1E6}-\u{1F1FF}]{2}|[\p{Extended_Pictographic}\uFE0F\u200D]/gu;
+const EMOJI_STRIP_RE = /[\u{1F1E6}-\u{1F1FF}]{2}|\p{Extended_Pictographic}|\uFE0F|\u200D/gu;
 
 /**
  * Extract an optional `[Source] ` prefix (or `Source - ` prefix) so flag-fronting

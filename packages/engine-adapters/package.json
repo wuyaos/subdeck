@@ -1,0 +1,30 @@
+{
+  "name": "@subdeck/engine-adapters",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "本地子进程与端口适配层：临时 mihomo 进程管理、端口分配与探测插件。仅允许 @subdeck/server-node 引用。",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "import": "./src/index.ts"
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "build": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@subdeck/shared": "workspace:*",
+    "@subdeck/engine": "workspace:*",
+    "ipaddr.js": "^2.5.0",
+    "undici": "^7.5.0",
+    "yaml": "2.7.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "typescript": "^5.8.3",
+    "vitest": "^3.1.1"
+  }
+}

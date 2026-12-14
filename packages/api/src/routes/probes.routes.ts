@@ -1,0 +1,57 @@
+import { PROBE_PLUGIN_CATALOG } from '@subdeck/shared';
+import { constantTimeEqualString, deriveProbeIngestToken } from '@subdeck/shared/crypto';
+import { ProbeIngestRequestSchema } from '@subdeck/shared/models';
+import { Hono } from 'hono';
+import { readSessionUser } from '../middleware/auth';
+import { ApiError, parseJsonBody } from '../middleware/error';
+import { listNodeHealth } from '../services/probes/health-view';
+import { handleProbeRun } from '../services/probes/run';
+import { isProbeRunning, upsertNodeHealthBatch } from '../services/probes/store';
+import type { AppDeps, AppHonoEnv } from '../types';
+
+async function resolveExpectedIngestToken(
+  deps: Pick<AppDeps, 'appSecret' | 'probeIngestToken'>,
+): Promise<string> {
+  const configured = deps.probeIngestToken?.trim();
+  if (configured) return configured;
+  return deriveProbeIngestToken(deps.appSecret);
+}
+
+export function createProbesRoutes(deps: AppDeps): Hono<AppHonoEnv> {
+  const router = new Hono<AppHonoEnv>();
+
+  router.get('/plugins', async (c) => {
+    const status = deps.probeAdapter?.getStatus() ?? { available: false, corePath: null };
+    const ingestToken = await resolveExpectedIngestToken(deps);
+    return c.json({
+      available: status.available,
+      corePath: status.corePath,
+      running: isProbeRunning(deps.probeAdapter),
+      ingestToken,
+      plugins: PROBE_PLUGIN_CATALOG,
+    });
+  });
+
+  router.get('/health', async (c) => c.json(await listNodeHealth(deps)));
+
+  router.post('/run', (c) => handleProbeRun(c, deps));
+
+  router.post('/ingest', async (c) => {
+    const sessionUser = c.get('user') ?? (await readSessionUser(c, deps));
+    const authHeader = c.req.header('authorization') ?? '';
+    const bearer = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+
+    if (!sessionUser) {
+      const expectedToken = await resolveExpectedIngestToken(deps);
+      if (!bearer || !constantTimeEqualString(bearer, expectedToken)) {
+        throw new ApiError(401, 'Unauthorized probe ingest request', 'UNAUTHORIZED');
+      }
+    }
+
+    const body = ProbeIngestRequestSchema.parse(await parseJsonBody(c));
+    const { written, skippedDirtyWrite } = await upsertNodeHealthBatch(deps.dbRuntime, body.items);
+    return c.json({ ok: true, ingested: written, skippedDirtyWrite });
+  });
+
+  return router;
+}

@@ -16,7 +16,8 @@ import type {
   TargetFormat,
   TemplateIRv1,
 } from '@subdeck/shared';
-import { api } from '@/lib/api-client';
+import { api } from '@/api/client';
+import { queryKeys } from '@/api/query-keys';
 import {
   copyToClipboard,
   downloadTextFile,
@@ -69,19 +70,19 @@ export function PreviewDrawer({
   const reqSeqRef = useRef(0);
 
   const sourcesQuery = useQuery({
-    queryKey: ['sources'],
+    queryKey: queryKeys.sources.all(),
     queryFn: api.listSources,
     enabled: state.open,
   });
 
   const profilesQuery = useQuery({
-    queryKey: ['profiles'],
+    queryKey: queryKeys.profiles.all(),
     queryFn: api.listProfiles,
     enabled: state.open && state.mode === 'profile',
   });
 
   const templatesQuery = useQuery({
-    queryKey: ['templates'],
+    queryKey: queryKeys.templates.all(),
     queryFn: api.listTemplates,
     enabled: state.open,
   });

@@ -79,8 +79,8 @@ export function parseJsonObject<T extends Record<string, unknown>>(
   }
 }
 
-export function scheduleBackground(c: Context, deps: AppDeps, promise: Promise<unknown>): void {
-  const safePromise = promise.catch(() => undefined);
+export function scheduleBackground(c: Context, deps: AppDeps, promise: PromiseLike<unknown>): void {
+  const safePromise = Promise.resolve(promise).catch(() => undefined);
   if (deps.waitUntil) {
     deps.waitUntil(safePromise);
     return;
