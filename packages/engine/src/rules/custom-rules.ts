@@ -73,17 +73,43 @@ export function ruleAppliesToPort(rule: CustomRule, portId: string): boolean {
   return getCustomRulePorts(rule).includes(portId);
 }
 
-export function ruleAppliesToPlatform(
+export function ruleValueAppliesToPlatform(
   rule: CustomRule,
+  value: string,
   platform: PlatformFilter | undefined,
 ): boolean {
   if (!platform || platform === 'all' || platform === 'auto') return true;
   const effectivePlatforms =
     rule.platforms && rule.platforms.length > 0
       ? rule.platforms
-      : inferDefaultPlatforms(rule.type, rule.value);
+      : inferDefaultPlatforms(rule.type, value);
   if (!effectivePlatforms || effectivePlatforms.length === 0) return true;
   return effectivePlatforms.includes(platform);
+}
+
+export function expandCustomRuleValuesForPlatform(
+  rule: CustomRule,
+  platform: PlatformFilter | undefined,
+): string[] {
+  return expandCustomRuleValues(rule).filter((val) =>
+    ruleValueAppliesToPlatform(rule, val, platform),
+  );
+}
+
+export function ruleAppliesToPlatform(
+  rule: CustomRule,
+  platform: PlatformFilter | undefined,
+): boolean {
+  if (!platform || platform === 'all' || platform === 'auto') return true;
+  if (rule.platforms && rule.platforms.length > 0) {
+    return rule.platforms.includes(platform);
+  }
+  const values = expandCustomRuleValues(rule);
+  if (values.length === 0) {
+    const effective = inferDefaultPlatforms(rule.type, rule.value);
+    return !effective || effective.length === 0 || effective.includes(platform);
+  }
+  return values.some((val) => ruleValueAppliesToPlatform(rule, val, platform));
 }
 
 /**

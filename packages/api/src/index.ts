@@ -12,6 +12,10 @@ export {
   loadNodeHealthMap,
   upsertNodeHealthBatch,
   buildSourceScorecards,
+  shouldSkipDirtyHealthWrite,
+  isProbeRunning,
+  tryAcquireProbeLock,
+  releaseProbeLock,
 } from './services/probes/store';
 
-export { runScheduledHealthProbe } from './routes/probes';
+export { attachRelayDialersForProbing, runScheduledHealthProbe } from './routes/probes';

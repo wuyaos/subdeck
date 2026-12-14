@@ -1,6 +1,7 @@
 import { profiles, templates } from '@subdeck/db';
 import {
   compileTemplate,
+  isSafePublicHttpUrl,
   rewriteRuleSourceUrl,
   simulateRoute,
   validateTemplateIR,
@@ -36,11 +37,29 @@ function parseTemplateIr(irJson: string): TemplateIRv1 {
 
 const RULESET_TEXT_CACHE = new Map<string, { text: string; expiresAt: number }>();
 const RULESET_CACHE_TTL_MS = 30 * 60_000;
+const MAX_RULESET_CACHE_ENTRIES = 120;
+
+function setRuleSetCacheEntry(url: string, text: string, now: number): void {
+  if (!RULESET_TEXT_CACHE.has(url) && RULESET_TEXT_CACHE.size >= MAX_RULESET_CACHE_ENTRIES) {
+    for (const [key, entry] of RULESET_TEXT_CACHE) {
+      if (entry.expiresAt <= now) {
+        RULESET_TEXT_CACHE.delete(key);
+      }
+    }
+    while (RULESET_TEXT_CACHE.size >= MAX_RULESET_CACHE_ENTRIES) {
+      const oldestKey = RULESET_TEXT_CACHE.keys().next().value;
+      if (oldestKey === undefined) break;
+      RULESET_TEXT_CACHE.delete(oldestKey);
+    }
+  }
+  RULESET_TEXT_CACHE.set(url, { text, expiresAt: now + RULESET_CACHE_TTL_MS });
+}
 
 async function fetchRuleSetTexts(
   ir: TemplateIRv1,
   ruleMirror: Awaited<ReturnType<typeof loadSystemSettings>>['dto']['ruleMirror'],
   ruleMirrorProxyPrefix: string | null | undefined,
+  fetchFn: typeof fetch = fetch,
 ): Promise<Record<string, string>> {
   const now = Date.now();
   const out: Record<string, string> = {};
@@ -51,6 +70,7 @@ async function fetchRuleSetTexts(
     const m = rs.sources.mihomo;
     if (!m || m.format === 'mrs') continue;
     const url = rewriteRuleSourceUrl(m.url, ruleMirror, ruleMirrorProxyPrefix);
+    if (!isSafePublicHttpUrl(url)) continue;
     const cached = RULESET_TEXT_CACHE.get(url);
     if (cached && cached.expiresAt > now) {
       out[rs.id] = cached.text;
@@ -69,11 +89,11 @@ async function fetchRuleSetTexts(
           const controller = new AbortController();
           const timer = setTimeout(() => controller.abort(), 4000);
           try {
-            const resp = await fetch(url, { signal: controller.signal });
+            const resp = await fetchFn(url, { signal: controller.signal });
             if (resp.ok) {
               const text = await resp.text();
               if (text.length <= 2_500_000) {
-                RULESET_TEXT_CACHE.set(url, { text, expiresAt: now + RULESET_CACHE_TTL_MS });
+                setRuleSetCacheEntry(url, text, now);
                 out[id] = text;
               }
             }
@@ -175,6 +195,7 @@ export function createTemplatesRoutes(deps: AppDeps): Hono<AppHonoEnv> {
       body.ir,
       systemSettings.dto.ruleMirror,
       systemSettings.dto.ruleMirrorProxyPrefix,
+      deps.fetchFn,
     );
     const result = simulateRoute({
       ir: body.ir,

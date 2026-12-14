@@ -33,6 +33,25 @@ export interface PipelineRunResult {
   diagnostics: Diagnostic[];
 }
 
+const PRIORITY_BADGE_PLUGIN_IDS = [
+  'openai',
+  'claude',
+  'gemini',
+  'copilot',
+  'netflix',
+  'disney',
+  'youtube',
+  'bilibili_hmt',
+  'bahamut',
+  'abema',
+  'dmm',
+  'tiktok',
+  'x_twitter',
+  'tmdb',
+] as const;
+
+const INTERNAL_DIAGNOSTIC_PLUGIN_IDS = new Set(['cf_trace', 'cn_redirect']);
+
 const DEFAULT_CLEAN_BADGES_CONFIG: NonNullable<NodePipeline['rename']['cleanBadges']> = {
   sourceLayout: 'flag_first',
   autoHideSingleSource: true,
@@ -114,14 +133,31 @@ export function runNodePipeline(
       const multiplier = node.meta?.detectedMultiplier ?? detectMultiplier(node.name);
       const lineTags = extractLineTags(node.name);
       const health = nodeHealthMap?.get(computeNodeHealthKey(node));
+      const stableRegion = detectedRegion ?? health?.exitRegion ?? undefined;
       const unlockBadges: string[] = [];
       if (health) {
         if (health.ispType === 'residential' && !lineTags.includes('家宽')) unlockBadges.push('家宽');
         if (health.isNativeIp && !lineTags.includes('原生')) unlockBadges.push('原生');
-        if (health.cfStatus === 'ok_drift' && health.exitRegion && health.cfRegion) {
-          unlockBadges.push(`${health.exitRegion}→${health.cfRegion}`);
+        const nominalUpper = detectedRegion?.toUpperCase();
+        const exitUpper = health.exitRegion?.toUpperCase();
+        const cfUpper = health.cfRegion?.toUpperCase();
+        if (nominalUpper && exitUpper && nominalUpper !== exitUpper) {
+          const drift = `${nominalUpper}→${exitUpper}`;
+          if (!unlockBadges.includes(drift)) unlockBadges.push(drift);
         }
-        for (const id of ['openai', 'claude', 'gemini', 'netflix', 'disney', 'youtube', 'tiktok', 'bilibili_hmt']) {
+        if (health.cfStatus === 'ok_drift' && exitUpper && cfUpper && exitUpper !== cfUpper) {
+          const cfDrift = `${exitUpper}→${cfUpper}`;
+          if (!unlockBadges.includes(cfDrift)) unlockBadges.push(cfDrift);
+        }
+        const priorityList: readonly string[] = PRIORITY_BADGE_PLUGIN_IDS;
+        const orderedIds = [
+          ...priorityList,
+          ...Object.keys(health.checks).filter(
+            (id) => !INTERNAL_DIAGNOSTIC_PLUGIN_IDS.has(id) && !priorityList.includes(id),
+          ),
+        ];
+        for (const id of orderedIds) {
+          if (INTERNAL_DIAGNOSTIC_PLUGIN_IDS.has(id)) continue;
           const chk = health.checks[id];
           if (chk?.ok && chk.badge && !unlockBadges.includes(chk.badge)) {
             unlockBadges.push(chk.badge);
@@ -131,7 +167,7 @@ export function runNodePipeline(
 
       name = buildCleanBadgeName({
         rawName: node.name,
-        regionCode: health?.exitRegion ?? detectedRegion,
+        regionCode: stableRegion,
         flagEmoji: matchedEmoji ?? undefined,
         sourceLabel,
         slotIndex,

@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, promises as fsPromises, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -122,20 +122,68 @@ async function allocateFreePorts(count: number): Promise<number[]> {
   return ports;
 }
 
-async function waitForController(ctrlUrl: string, secret: string, timeoutMs = 6000): Promise<void> {
+async function waitForController(
+  ctrlUrl: string,
+  secret: string,
+  timeoutMs = 6000,
+  signal?: AbortSignal,
+): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
+    if (signal?.aborted) {
+      throw new Error('Probe aborted');
+    }
     try {
       const res = await fetch(`${ctrlUrl}/version`, {
         headers: { Authorization: `Bearer ${secret}` },
+        signal,
       });
       if (res.ok) return;
     } catch {
+      if (signal?.aborted) throw new Error('Probe aborted');
       // Not ready yet
     }
     await new Promise((r) => setTimeout(r, 120));
   }
   throw new Error('Timed out waiting for temporary Mihomo probe controller');
+}
+
+async function stopChildAndCleanup(child: ChildProcess | null, runDir: string): Promise<void> {
+  if (child && child.exitCode === null && child.signalCode === null) {
+    await new Promise<void>((resolveExit) => {
+      let settled = false;
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(termTimer);
+        clearTimeout(killTimer);
+        resolveExit();
+      };
+      child.once('exit', finish);
+      child.once('close', finish);
+      try {
+        child.kill('SIGTERM');
+      } catch {
+        finish();
+        return;
+      }
+      const termTimer = setTimeout(() => {
+        if (child.exitCode === null && child.signalCode === null) {
+          try {
+            child.kill('SIGKILL');
+          } catch {
+            finish();
+          }
+        }
+      }, 2000);
+      const killTimer = setTimeout(finish, 2500);
+    });
+  }
+  try {
+    await fsPromises.rm(runDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 150 });
+  } catch {
+    // Best-effort cleanup
+  }
 }
 
 function buildTempMihomoProxies(nodes: readonly ProxyNode[]): Record<string, unknown>[] {
@@ -221,6 +269,7 @@ export function createManagedCoreProbeAdapter(): ProbeAdapter {
       let aliveCount = 0;
 
       for (let offset = 0; offset < ordered.length; offset += batchSize) {
+        if (input.signal?.aborted) break;
         const batch = ordered.slice(offset, offset + batchSize);
         const ports = await allocateFreePorts(batch.length + 1);
         const ctrlPort = ports[0]!;
@@ -228,42 +277,26 @@ export function createManagedCoreProbeAdapter(): ProbeAdapter {
         const secret = `probe-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
         // Give each node a safe deterministic unique name in the temp Mihomo instance
-        const nameToTaggedName = new Map<string, string>();
-        const taggedNodes: ProxyNode[] = batch.map((b, i) => {
-          const tagged = `p_${i}`;
-          nameToTaggedName.set(b.node.name, tagged);
-          return { ...b.node, name: tagged };
-        });
+        const taggedNodes: ProxyNode[] = batch.map((b, i) => ({
+          ...b.node,
+          name: `p_${i}`,
+        }));
 
-        // Support chain-proxy (dialer-proxy) for landing nodes by including referenced dialer nodes
-        const getDialerName = (node: ProxyNode): string | undefined => {
-          const raw =
-            (node.meta as Record<string, unknown> | undefined)?.['dialer-proxy'] ??
-            (node as Record<string, unknown>)['dialer-proxy'];
-          return typeof raw === 'string' && raw.trim() ? raw : undefined;
-        };
-        const allByName = new Map<string, ProxyNode>(input.nodes.map((n) => [n.node.name, n.node]));
-        let dialerIdx = 0;
-        for (const b of batch) {
-          const dialerName = getDialerName(b.node);
-          if (dialerName && !nameToTaggedName.has(dialerName)) {
-            const dialerNode = allByName.get(dialerName);
-            if (dialerNode) {
-              const tagged = `dialer_${dialerIdx++}`;
-              nameToTaggedName.set(dialerName, tagged);
-              taggedNodes.push({ ...dialerNode, name: tagged });
-            }
+        // Support chain-proxy (dialer-proxy) for landing nodes via explicit dialerNode
+        for (let i = 0; i < batch.length; i += 1) {
+          const dialerNode = batch[i]!.dialerNode;
+          if (dialerNode) {
+            taggedNodes.push({ ...dialerNode, name: `dialer_${i}` });
           }
         }
 
         const serializedProxies = buildTempMihomoProxies(taggedNodes);
         const serializedByName = new Map(serializedProxies.map((p) => [String(p.name), p]));
-        for (let i = 0; i < batch.length; i++) {
-          const dialerName = getDialerName(batch[i]!.node);
-          const mappedDialer = dialerName ? nameToTaggedName.get(dialerName) : undefined;
+        for (let i = 0; i < batch.length; i += 1) {
+          const dialerTag = `dialer_${i}`;
           const targetProxy = serializedByName.get(`p_${i}`);
-          if (mappedDialer && targetProxy && serializedByName.has(mappedDialer)) {
-            targetProxy['dialer-proxy'] = mappedDialer;
+          if (batch[i]!.dialerNode && targetProxy && serializedByName.has(dialerTag)) {
+            targetProxy['dialer-proxy'] = dialerTag;
           }
         }
         const validProxyNames = new Set(serializedProxies.map((p) => String(p.name)));
@@ -300,18 +333,30 @@ export function createManagedCoreProbeAdapter(): ProbeAdapter {
         writeFileSync(cfgPath, yaml.stringify(cfg), 'utf8');
 
         let child: ChildProcess | null = null;
+        const onAbort = () => {
+          if (child && child.exitCode === null && child.signalCode === null) {
+            try {
+              child.kill('SIGTERM');
+            } catch {
+              // ignore
+            }
+          }
+        };
+        input.signal?.addEventListener('abort', onAbort, { once: true });
         try {
+          if (input.signal?.aborted) break;
           child = spawn(corePath, ['-d', runDir, '-f', cfgPath], {
             stdio: 'ignore',
             windowsHide: true,
           });
 
           const ctrlUrl = `http://127.0.0.1:${ctrlPort}`;
-          await waitForController(ctrlUrl, secret);
+          await waitForController(ctrlUrl, secret, 6000, input.signal);
 
           // Stage 1 + Stage 2 per node in parallel within this batch
           await Promise.all(
             batch.map(async (item, idx) => {
+              if (input.signal?.aborted) return;
               const pName = `p_${idx}`;
               const now = Date.now();
               if (!validProxyNames.has(pName)) {
@@ -352,6 +397,7 @@ export function createManagedCoreProbeAdapter(): ProbeAdapter {
                 const delayUrl = `${ctrlUrl}/proxies/${encodeURIComponent(pName)}/delay?url=${encodeURIComponent('https://www.gstatic.com/generate_204')}&timeout=${input.timeoutMs}`;
                 const delayRes = await fetch(delayUrl, {
                   headers: { Authorization: `Bearer ${secret}` },
+                  signal: input.signal,
                 });
                 if (delayRes.ok) {
                   const data = (await delayRes.json()) as { delay?: number };
@@ -363,6 +409,7 @@ export function createManagedCoreProbeAdapter(): ProbeAdapter {
                 latencyMs = null;
               }
 
+              if (input.signal?.aborted) return;
               if (latencyMs === null) {
                 const dead: NodeHealthDto = {
                   dedupKey: item.dedupKey,
@@ -514,14 +561,8 @@ export function createManagedCoreProbeAdapter(): ProbeAdapter {
             }),
           );
         } finally {
-          if (child && !child.killed) {
-            child.kill('SIGTERM');
-          }
-          try {
-            rmSync(runDir, { recursive: true, force: true });
-          } catch {
-            // Best-effort cleanup
-          }
+          input.signal?.removeEventListener('abort', onAbort);
+          await stopChildAndCleanup(child, runDir);
         }
       }
 

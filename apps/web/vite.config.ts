@@ -10,6 +10,41 @@ export default defineConfig({
       '@': path.resolve(__dirname, './src'),
     },
   },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes('node_modules')) {
+            if (id.includes('@codemirror') || id.includes('@lezer') || id.includes('@uiw/react-codemirror')) {
+              return 'vendor-codemirror';
+            }
+            if (id.includes('@dnd-kit')) {
+              return 'vendor-dnd';
+            }
+            if (id.includes('react-dom') || id.includes('/react/') || id.includes('scheduler')) {
+              return 'vendor-react';
+            }
+            if (id.includes('@tanstack')) {
+              return 'vendor-tanstack';
+            }
+            if (id.includes('/yaml/') || id.includes('/zod/') || id.includes('ipaddr.js')) {
+              return 'vendor-parsing';
+            }
+            if (id.includes('lucide-react')) {
+              return 'vendor-icons';
+            }
+          }
+          if (id.includes('/packages/shared/') || id.includes('\\packages\\shared\\')) {
+            return 'subdeck-shared';
+          }
+          if (id.includes('/packages/engine/') || id.includes('\\packages\\engine\\')) {
+            return 'subdeck-engine';
+          }
+          return undefined;
+        },
+      },
+    },
+  },
   server: {
     port: 5173,
     proxy: {

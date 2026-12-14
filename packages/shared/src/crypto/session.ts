@@ -3,6 +3,7 @@ import {
   base64UrlDecode,
   base64UrlEncode,
   bytesToUtf8,
+  constantTimeEqual,
   getSubtleCrypto,
   utf8ToBytes,
   type WebCryptoKey,
@@ -72,4 +73,24 @@ export async function verifySessionToken(
   } catch {
     return null;
   }
+}
+
+const PROBE_INGEST_HMAC_CONTEXT = 'subdeck:probe-ingest:v1';
+
+/**
+ * Derive a dedicated URL-safe Base64 token for external probe ingest endpoints
+ * via HMAC-SHA-256(appSecret, "subdeck:probe-ingest:v1") so raw APP_SECRET is never exposed.
+ */
+export async function deriveProbeIngestToken(appSecret: string): Promise<string> {
+  const key = await deriveSessionHmacKey(appSecret);
+  const subtle = getSubtleCrypto();
+  const mac = await subtle.sign('HMAC', key, utf8ToBytes(PROBE_INGEST_HMAC_CONTEXT));
+  return base64UrlEncode(new Uint8Array(mac));
+}
+
+/**
+ * Constant-time string comparison using UTF-8 byte XOR to avoid timing leaks.
+ */
+export function constantTimeEqualString(a: string, b: string): boolean {
+  return constantTimeEqual(utf8ToBytes(a), utf8ToBytes(b));
 }

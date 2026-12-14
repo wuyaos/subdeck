@@ -5,6 +5,7 @@ import { createD1DbRuntime, type D1Binding } from '@subdeck/db/d1';
 export interface Env {
   DB: D1Binding;
   APP_SECRET: string;
+  PROBE_INGEST_TOKEN?: string;
   PUBLIC_BASE_URL?: string;
   ASSETS?: {
     fetch(request: Request): Promise<Response>;
@@ -52,6 +53,7 @@ export default {
     const app = createApp({
       dbRuntime,
       appSecret: env.APP_SECRET,
+      probeIngestToken: env.PROBE_INGEST_TOKEN?.trim() || undefined,
       runtime: 'cloudflare-workers',
       version: '0.1.0',
       publicBaseUrl: env.PUBLIC_BASE_URL?.trim() || undefined,

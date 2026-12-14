@@ -1,17 +1,37 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, setUnauthorizedHandler } from '@/lib/api-client';
 import { ToastProvider, useToast } from '@/components/ui/Toast';
 import { I18nProvider } from '@/lib/i18n';
 import { ThemeProvider } from '@/lib/theme';
 import { AppShell, type NavTab } from '@/components/layout/AppShell';
-import { PreviewDrawer, type PreviewDrawerState } from '@/components/PreviewDrawer';
+import type { PreviewDrawerState } from '@/components/PreviewDrawer';
 import { AuthScreen } from '@/features/auth/AuthScreen';
 import { DashboardPage } from '@/features/dashboard/DashboardPage';
-import { SourcesPage } from '@/features/sources/SourcesPage';
-import { TemplatesPage } from '@/features/templates/TemplatesPage';
-import { ProfilesPage } from '@/features/profiles/ProfilesPage';
-import { SettingsPage } from '@/features/settings/SettingsPage';
+
+const SourcesPage = lazy(() =>
+  import('@/features/sources/SourcesPage').then((m) => ({ default: m.SourcesPage })),
+);
+const TemplatesPage = lazy(() =>
+  import('@/features/templates/TemplatesPage').then((m) => ({ default: m.TemplatesPage })),
+);
+const ProfilesPage = lazy(() =>
+  import('@/features/profiles/ProfilesPage').then((m) => ({ default: m.ProfilesPage })),
+);
+const SettingsPage = lazy(() =>
+  import('@/features/settings/SettingsPage').then((m) => ({ default: m.SettingsPage })),
+);
+const PreviewDrawer = lazy(() =>
+  import('@/components/PreviewDrawer').then((m) => ({ default: m.PreviewDrawer })),
+);
+
+function PageLoadingFallback() {
+  return (
+    <div className="flex min-h-[240px] items-center justify-center text-xs text-slate-400 dark:text-slate-500">
+      正在加载页面模块...
+    </div>
+  );
+}
 
 function SubDeckConsole() {
   const qc = useQueryClient();
@@ -116,33 +136,39 @@ function SubDeckConsole() {
             }
           />
         )}
-        {activeTab === 'sources' && <SourcesPage />}
-        {activeTab === 'templates' && (
-          <TemplatesPage
-            initialTemplateId={editingTemplateId}
-            onOpenPreview={(payload) =>
-              setPreviewDrawer({ open: true, mode: 'template', ...payload })
-            }
-          />
-        )}
-        {activeTab === 'profiles' && (
-          <ProfilesPage
-            onJumpToPreview={(profileId) =>
-              setPreviewDrawer({ open: true, mode: 'profile', profileId })
-            }
-            onEditTemplate={(templateId) => {
-              setEditingTemplateId(templateId);
-              setActiveTab('templates');
-            }}
-          />
-        )}
-        {activeTab === 'settings' && <SettingsPage />}
+        <Suspense fallback={<PageLoadingFallback />}>
+          {activeTab === 'sources' && <SourcesPage />}
+          {activeTab === 'templates' && (
+            <TemplatesPage
+              initialTemplateId={editingTemplateId}
+              onOpenPreview={(payload) =>
+                setPreviewDrawer({ open: true, mode: 'template', ...payload })
+              }
+            />
+          )}
+          {activeTab === 'profiles' && (
+            <ProfilesPage
+              onJumpToPreview={(profileId) =>
+                setPreviewDrawer({ open: true, mode: 'profile', profileId })
+              }
+              onEditTemplate={(templateId) => {
+                setEditingTemplateId(templateId);
+                setActiveTab('templates');
+              }}
+            />
+          )}
+          {activeTab === 'settings' && <SettingsPage />}
+        </Suspense>
       </AppShell>
 
-      <PreviewDrawer
-        state={previewDrawer}
-        onClose={() => setPreviewDrawer({ open: false })}
-      />
+      {previewDrawer.open && (
+        <Suspense fallback={null}>
+          <PreviewDrawer
+            state={previewDrawer}
+            onClose={() => setPreviewDrawer({ open: false })}
+          />
+        </Suspense>
+      )}
     </>
   );
 }

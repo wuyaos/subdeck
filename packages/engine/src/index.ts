@@ -58,6 +58,7 @@ export {
   ANDROID_PKG_RE,
   detectPlatformFromUserAgent,
   expandCustomRuleValues,
+  expandCustomRuleValuesForPlatform,
   getCustomRulePorts,
   hasActiveProcessRules,
   inferDefaultPlatforms,
@@ -67,14 +68,21 @@ export {
   resolvePortCustomRuleTarget,
   ruleAppliesToPlatform,
   ruleAppliesToPort,
+  ruleValueAppliesToPlatform,
 } from './rules/custom-rules';
 export {
   clashYamlToCustomRules,
   customRulesToClashYaml,
+  parseClashRuleEntry,
   type CustomRulesYamlParseResult,
+  type ParsedClashRuleEntry,
   type YamlParseError,
 } from './rules/custom-rules-yaml';
-export { simulateRoute, type RouteSimulationInput } from './rules/route-simulator';
+export {
+  isSafePublicHttpUrl,
+  simulateRoute,
+  type RouteSimulationInput,
+} from './rules/route-simulator';
 
 export { resolveTemplateGraph } from './graph/resolve';
 export { buildClientViewSnapshot } from './graph/client-view';

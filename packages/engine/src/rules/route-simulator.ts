@@ -9,7 +9,7 @@ import type {
 } from '@subdeck/shared';
 import ipaddr from 'ipaddr.js';
 import {
-  expandCustomRuleValues,
+  expandCustomRuleValuesForPlatform,
   resolvePortCustomRuleTarget,
   ruleAppliesToPlatform,
   ruleAppliesToPort,
@@ -87,6 +87,50 @@ function matchCidr(ip: ipaddr.IPv4 | ipaddr.IPv6 | undefined, cidrStr: string): 
 
 function isPrivateIp(ip: ipaddr.IPv4 | ipaddr.IPv6): boolean {
   return ip.range() !== 'unicast';
+}
+
+/**
+ * SSRF guard for remote rule-set fetching: allow only public http(s) URLs,
+ * rejecting localhost, .local/.internal domains, and any non-unicast IPv4/IPv6 addresses.
+ */
+export function isSafePublicHttpUrl(rawUrl: string): boolean {
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    return false;
+  }
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+    return false;
+  }
+  const hostname = parsed.hostname
+    .trim()
+    .toLowerCase()
+    .replace(/^\[|\]$/g, '')
+    .replace(/\.$/, '');
+  if (!hostname) return false;
+  if (
+    hostname === 'localhost' ||
+    hostname === '0.0.0.0' ||
+    hostname === '::1' ||
+    hostname.endsWith('.localhost') ||
+    hostname.endsWith('.local') ||
+    hostname.endsWith('.internal')
+  ) {
+    return false;
+  }
+  if (ipaddr.isValid(hostname)) {
+    try {
+      const addr = ipaddr.parse(hostname);
+      if (addr.kind() === 'ipv6' && (addr as ipaddr.IPv6).isIPv4MappedAddress()) {
+        if ((addr as ipaddr.IPv6).toIPv4Address().range() !== 'unicast') return false;
+      }
+      if (addr.range() !== 'unicast') return false;
+    } catch {
+      return false;
+    }
+  }
+  return true;
 }
 
 function matchSingleRuleLine(
@@ -213,7 +257,7 @@ function matchCustomRuleList(
     if (!rule.enabled || rule.position !== position) continue;
     if (!ruleAppliesToPort(rule, portId)) continue;
     if (!ruleAppliesToPlatform(rule, platform)) continue;
-    for (const val of expandCustomRuleValues(rule)) {
+    for (const val of expandCustomRuleValuesForPlatform(rule, platform)) {
       if (matchSingleRuleLine(rule.type, val, q)) {
         return { rule, matchedValue: val };
       }

@@ -10,6 +10,8 @@ import {
   compileTemplate,
   customRulesToClashYaml,
   inferDefaultPlatforms,
+  isSafePublicHttpUrl,
+  parseClashRuleEntry,
   runNodePipeline,
   sanitizeP1NodeName,
   simulateRoute,
@@ -192,6 +194,228 @@ describe('Iteration 1: Lossless Clash YAML <-> CustomRule[] Dual Mode', () => {
     expect(serialized).toContain('# — 直连进程 — [ports: main, ai] [platforms: desktop]');
     expect(serialized).toContain('"PROCESS-NAME,Weixin.exe,DIRECT"');
     expect(serialized).toContain('# 智谱');
+  });
+
+  it('losslessly round-trips disabled rules at head/middle/tail without polluting groupTitle and preserves regex commas', () => {
+    const inputRules = [
+      {
+        id: 'r1',
+        enabled: false,
+        position: 'top' as const,
+        groupTitle: '首部直连',
+        type: 'PROCESS-NAME' as const,
+        value: 'Weixin.exe',
+        ports: ['main', 'ai'],
+        platforms: ['desktop' as const],
+        target: { kind: 'builtin' as const, target: 'DIRECT' as const },
+        comment: '禁用微信',
+      },
+      {
+        id: 'r2',
+        enabled: true,
+        position: 'top' as const,
+        groupTitle: '首部直连',
+        type: 'DOMAIN-SUFFIX' as const,
+        value: 'bigmodel.cn',
+        ports: ['main', 'ai'],
+        platforms: ['desktop' as const],
+        target: { kind: 'builtin' as const, target: 'DIRECT' as const },
+      },
+      {
+        id: 'r3',
+        enabled: false,
+        position: 'top' as const,
+        groupTitle: '正则分流',
+        type: 'DOMAIN-REGEX' as const,
+        value: '^foo.{1,3}\\.com$',
+        ports: ['main'],
+        target: { kind: 'builtin' as const, target: 'DIRECT' as const },
+        noResolve: true,
+        comment: '含逗号正则',
+      },
+      {
+        id: 'r4',
+        enabled: true,
+        position: 'top' as const,
+        groupTitle: '正则分流',
+        type: 'DOMAIN-REGEX' as const,
+        value: '^bar.{2,5}\\.net$',
+        ports: ['main'],
+        target: { kind: 'group' as const, groupId: 'ai' },
+        noResolve: true,
+      },
+      {
+        id: 'r5',
+        enabled: false,
+        position: 'before-final' as const,
+        groupTitle: '尾部禁用',
+        type: 'PROCESS-NAME' as const,
+        value: 'com.tencent.mm',
+        ports: ['main'],
+        platforms: ['mobile' as const],
+        target: { kind: 'builtin' as const, target: 'DIRECT' as const },
+      },
+    ];
+
+    const yamlText = customRulesToClashYaml(inputRules, OPENCLASH_MULTIPORT_TEMPLATE_IR.groups);
+    const parsed = clashYamlToCustomRules(yamlText, OPENCLASH_MULTIPORT_TEMPLATE_IR.groups);
+
+    expect(parsed.errors).toEqual([]);
+    expect(parsed.rules).toHaveLength(5);
+
+    expect(parsed.rules[0]).toMatchObject({
+      enabled: false,
+      groupTitle: '首部直连',
+      type: 'PROCESS-NAME',
+      value: 'Weixin.exe',
+      ports: ['main', 'ai'],
+      platforms: ['desktop'],
+      comment: '禁用微信',
+    });
+    expect(parsed.rules[1]).toMatchObject({
+      enabled: true,
+      groupTitle: '首部直连',
+      type: 'DOMAIN-SUFFIX',
+      value: 'bigmodel.cn',
+    });
+    expect(parsed.rules[2]).toMatchObject({
+      enabled: false,
+      groupTitle: '正则分流',
+      type: 'DOMAIN-REGEX',
+      value: '^foo.{1,3}\\.com$',
+      noResolve: true,
+      comment: '含逗号正则',
+    });
+    expect(parsed.rules[3]).toMatchObject({
+      enabled: true,
+      groupTitle: '正则分流',
+      type: 'DOMAIN-REGEX',
+      value: '^bar.{2,5}\\.net$',
+      noResolve: true,
+      target: { kind: 'group', groupId: 'ai' },
+    });
+    expect(parsed.rules[4]).toMatchObject({
+      enabled: false,
+      position: 'before-final',
+      groupTitle: '尾部禁用',
+      type: 'PROCESS-NAME',
+      value: 'com.tencent.mm',
+      platforms: ['mobile'],
+    });
+
+    // Also verify all-disabled YAML does not error or drop rules
+    const allDisabledYaml = customRulesToClashYaml(
+      [inputRules[0]!],
+      OPENCLASH_MULTIPORT_TEMPLATE_IR.groups,
+    );
+    const allDisabledParsed = clashYamlToCustomRules(
+      allDisabledYaml,
+      OPENCLASH_MULTIPORT_TEMPLATE_IR.groups,
+    );
+    expect(allDisabledParsed.errors).toEqual([]);
+    expect(allDisabledParsed.rules).toHaveLength(1);
+    expect(allDisabledParsed.rules[0]!.enabled).toBe(false);
+
+    // Direct parser test for comma quantifier + no-resolve
+    const direct = parseClashRuleEntry('DOMAIN-REGEX,^foo.{1,3}\\.com$,DIRECT,no-resolve');
+    expect(direct).toEqual({
+      ok: true,
+      entry: {
+        type: 'DOMAIN-REGEX',
+        value: '^foo.{1,3}\\.com$',
+        targetRaw: 'DIRECT',
+        noResolve: true,
+      },
+    });
+  });
+
+  it('infers platform per value for multi-value process rules when platforms is not explicitly locked (P2-3)', () => {
+    const ir = structuredClone(OPENCLASH_MULTIPORT_TEMPLATE_IR);
+    ir.customRules = [
+      {
+        id: 'r-multi-proc',
+        enabled: true,
+        position: 'top',
+        type: 'PROCESS-NAME',
+        value: 'Weixin.exe',
+        values: ['Weixin.exe', 'com.tencent.mm'],
+        ports: ['main'],
+        target: { kind: 'builtin', target: 'DIRECT' },
+      },
+    ];
+
+    const desktopDoc = yaml.parse(
+      compileTemplate({
+        ir,
+        nodes: SAMPLE_NODES,
+        target: 'mihomo',
+        mode: 'preview',
+        queryOverrides: { platform: 'desktop' },
+      }).content,
+    ) as { rules: string[] };
+    expect(desktopDoc.rules).toContain('PROCESS-NAME,Weixin.exe,DIRECT');
+    expect(desktopDoc.rules.some((r) => r.includes('com.tencent.mm'))).toBe(false);
+
+    const mobileDoc = yaml.parse(
+      compileTemplate({
+        ir,
+        nodes: SAMPLE_NODES,
+        target: 'mihomo',
+        mode: 'preview',
+        queryOverrides: { platform: 'mobile' },
+      }).content,
+    ) as { rules: string[] };
+    expect(mobileDoc.rules).toContain('PROCESS-NAME,com.tencent.mm,DIRECT');
+    expect(mobileDoc.rules.some((r) => r.includes('Weixin.exe'))).toBe(false);
+
+    const routerDoc = yaml.parse(
+      compileTemplate({
+        ir,
+        nodes: SAMPLE_NODES,
+        target: 'mihomo',
+        mode: 'preview',
+        queryOverrides: { platform: 'router' },
+      }).content,
+    ) as { rules: string[] };
+    expect(routerDoc.rules.some((r) => r.includes('Weixin.exe') || r.includes('com.tencent.mm'))).toBe(false);
+
+    // Sing-box mobile gets only package_name: ['com.tencent.mm']
+    const sbMobile = JSON.parse(
+      compileTemplate({
+        ir,
+        nodes: SAMPLE_NODES,
+        target: 'singbox',
+        mode: 'preview',
+        queryOverrides: { platform: 'mobile' },
+      }).content,
+    ) as { route: { rules: Array<{ package_name?: string[]; process_name?: string[] }> } };
+    expect(sbMobile.route.rules.some((r) => r.package_name?.includes('com.tencent.mm'))).toBe(true);
+    expect(sbMobile.route.rules.some((r) => r.process_name?.includes('Weixin.exe'))).toBe(false);
+
+    // Route simulator matches per platform
+    expect(
+      simulateRoute({ ir, input: 'com.tencent.mm', processName: 'com.tencent.mm', platform: 'mobile' })
+        .matchSource,
+    ).toBe('custom-rule');
+    expect(
+      simulateRoute({ ir, input: 'com.tencent.mm', processName: 'com.tencent.mm', platform: 'desktop' })
+        .matchSource,
+    ).not.toBe('custom-rule');
+  });
+
+  it('blocks private/loopback/local URLs in isSafePublicHttpUrl SSRF guard (P2-2)', () => {
+    expect(isSafePublicHttpUrl('https://raw.githubusercontent.com/user/repo/main/list.txt')).toBe(true);
+    expect(isSafePublicHttpUrl('http://1.1.1.1/rules.list')).toBe(true);
+    expect(isSafePublicHttpUrl('http://localhost:3000/api')).toBe(false);
+    expect(isSafePublicHttpUrl('http://127.0.0.1/secret')).toBe(false);
+    expect(isSafePublicHttpUrl('http://0.0.0.0/secret')).toBe(false);
+    expect(isSafePublicHttpUrl('http://[::1]/secret')).toBe(false);
+    expect(isSafePublicHttpUrl('http://169.254.169.254/latest/meta-data/')).toBe(false);
+    expect(isSafePublicHttpUrl('http://10.0.0.1/internal')).toBe(false);
+    expect(isSafePublicHttpUrl('http://172.16.0.5/internal')).toBe(false);
+    expect(isSafePublicHttpUrl('http://192.168.1.1/admin')).toBe(false);
+    expect(isSafePublicHttpUrl('http://router.local/rules.txt')).toBe(false);
+    expect(isSafePublicHttpUrl('file:///etc/passwd')).toBe(false);
   });
 });
 

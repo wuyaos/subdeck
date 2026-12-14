@@ -10,7 +10,7 @@ export function useUndoableTemplate({
 }: {
   onSaveShortcut?: () => void;
   readOnly: boolean;
-  onAttemptEditReadOnly?: () => void;
+  onAttemptEditReadOnly?: (attemptedIr: TemplateIRv1) => void;
 }) {
   const [ir, setIr] = useState<TemplateIRv1 | null>(null);
   const [past, setPast] = useState<TemplateIRv1[]>([]);
@@ -28,7 +28,7 @@ export function useUndoableTemplate({
 
   const pushChange = useCallback((next: TemplateIRv1) => {
     if (readOnly) {
-      onAttemptEditReadOnly?.();
+      onAttemptEditReadOnly?.(next);
       return;
     }
     setIr((prev) => {

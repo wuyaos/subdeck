@@ -1,8 +1,8 @@
-import type { CustomRule, Diagnostic, ProxyProtocol, TargetRef } from '@subdeck/shared';
+import type { CustomRule, Diagnostic, PlatformFilter, ProxyProtocol, TargetRef } from '@subdeck/shared';
 import { convertClashRulesetToSingbox } from '../converters/clash-ruleset-to-singbox';
 import type { ResolvedCompilePlan, ResolvedGroup, ResolvedProxyNode } from '../graph/types';
 import {
-  expandCustomRuleValues,
+  expandCustomRuleValuesForPlatform,
   resolvePortCustomRuleTarget,
   ruleAppliesToPlatform,
   ruleAppliesToPort,
@@ -317,12 +317,13 @@ function compileCustomRuleToSingbox(
   groupById: ReadonlyMap<string, ResolvedGroup>,
   ensureRuleSet: (tag: string, url: string, format: 'binary' | 'source') => void,
   diagnostics: Diagnostic[],
+  platform: PlatformFilter | undefined,
   targetOverride?: TargetRef,
   inboundTag?: string,
 ): Record<string, unknown> | null {
   const actionFields = buildActionForTarget(targetOverride ?? rule.target, groupById);
   const inboundField = inboundTag ? { inbound: [inboundTag] } : {};
-  const vals = expandCustomRuleValues(rule);
+  const vals = expandCustomRuleValuesForPlatform(rule, platform);
   if (vals.length === 0) return null;
 
   switch (rule.type) {
@@ -747,6 +748,7 @@ export const singboxCompiler: CompilerPlugin = {
           groupById,
           ensureRemoteRuleSet,
           diagnostics,
+          plan.platform,
           resolvedPortTarget,
           tag,
         );
@@ -793,6 +795,7 @@ export const singboxCompiler: CompilerPlugin = {
           groupById,
           ensureRemoteRuleSet,
           diagnostics,
+          plan.platform,
           resolvedPortTarget,
           tag,
         );
@@ -809,7 +812,7 @@ export const singboxCompiler: CompilerPlugin = {
     for (const rule of customRules) {
       if (!rule.enabled || rule.position !== 'top') continue;
       if (!ruleAppliesToPort(rule, 'main') || !ruleAppliesToPlatform(rule, plan.platform)) continue;
-      const compiled = compileCustomRuleToSingbox(rule, groupById, ensureRemoteRuleSet, diagnostics);
+      const compiled = compileCustomRuleToSingbox(rule, groupById, ensureRemoteRuleSet, diagnostics, plan.platform);
       if (compiled) routeRules.push(compiled);
     }
 
@@ -882,7 +885,7 @@ export const singboxCompiler: CompilerPlugin = {
     for (const rule of customRules) {
       if (!rule.enabled || rule.position !== 'before-final') continue;
       if (!ruleAppliesToPort(rule, 'main') || !ruleAppliesToPlatform(rule, plan.platform)) continue;
-      const compiled = compileCustomRuleToSingbox(rule, groupById, ensureRemoteRuleSet, diagnostics);
+      const compiled = compileCustomRuleToSingbox(rule, groupById, ensureRemoteRuleSet, diagnostics, plan.platform);
       if (compiled) routeRules.push(compiled);
     }
 

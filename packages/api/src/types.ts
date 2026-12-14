@@ -12,14 +12,21 @@ export interface ProbeProgressEvent {
   message?: string;
 }
 
+export interface ProbeTargetItem {
+  node: ProxyNode;
+  dedupKey: string;
+  dialerNode?: ProxyNode;
+}
+
 export interface ProbeRunExecutionInput {
-  nodes: Array<{ node: ProxyNode; dedupKey: string }>;
+  nodes: ProbeTargetItem[];
   pluginIds: string[];
   concurrency: number;
   timeoutMs: number;
   speedTest?: boolean;
   speedTestDownloadMb?: number;
   dbRuntime: DbRuntime;
+  signal?: AbortSignal;
   onProgress?: (event: ProbeProgressEvent) => void;
 }
 
@@ -44,6 +51,7 @@ export interface RulesetCache {
 export interface AppDeps {
   dbRuntime: DbRuntime;
   appSecret: string;
+  probeIngestToken?: string;
   runtime: RuntimeKind;
   version?: string;
   fetchFn?: typeof fetch;

@@ -10,6 +10,7 @@ import {
   compileTemplate,
   computeNodeHealthKey,
   matchNodesWithHealth,
+  runNodePipeline,
   sortNodesByQuality,
 } from '../src/index';
 
@@ -251,5 +252,127 @@ describe('Iteration 3: Quality Filtering, Graceful Degradation, Golden Sort & Mi
     expect(out.proxies[0]!.server).toBe('resi.example.com');
     expect(out.proxies[0]!.name).toContain('家宽');
     expect(out.proxies[0]!.name).toContain('GPT⁺');
+  });
+
+  it('preserves nominal flag/region on exit drift and dynamically includes all non-diagnostic plugin badges (P1-1)', () => {
+    const hkNode: ProxyNode = {
+      id: 'n-hk-drift',
+      name: '🇭🇰 香港 IEPL 01',
+      protocol: 'vless',
+      server: 'hk-drift.example.com',
+      port: 443,
+      uuid: '00000000-0000-0000-0000-000000000099',
+      meta: { sourceId: 's1', sourceName: '花云', isManual: false, detectedRegion: 'HK' },
+    };
+    const key = computeNodeHealthKey(hkNode);
+    const healthMap = new Map<string, NodeHealthDto>([
+      [
+        key,
+        {
+          dedupKey: key,
+          alive: true,
+          latencyMs: 60,
+          uptimeScore: 100,
+          exitIp: '203.0.113.88',
+          exitRegion: 'US',
+          cfStatus: 'ok_same',
+          cfRegion: 'US',
+          cnRedirect: false,
+          ispType: 'hosting',
+          isNativeIp: false,
+          fraudScore: 10,
+          speedKbps: null,
+          checks: {
+            cf_trace: { ok: true, badge: 'CF:US' },
+            cn_redirect: { ok: true, badge: 'NoCN' },
+            copilot: { ok: true, badge: 'CP' },
+            bahamut: { ok: true, badge: 'Baha' },
+            tmdb: { ok: true, badge: 'Scrape' },
+            custom_new_plugin: { ok: true, badge: 'NewSvc' },
+          },
+          checkedAt: Date.now(),
+        },
+      ],
+    ]);
+
+    const ir = createDefaultTemplateIR();
+    ir.nodePipeline.rename.preset = 'clean_badges';
+    ir.nodePipeline.rename.cleanBadges = {
+      sourceLayout: 'flag_first',
+      autoHideSingleSource: false,
+      preserveManualName: true,
+      showMultiplier: true,
+      hideOneXMultiplier: true,
+      extractLineTags: true,
+      maxUnlockBadges: 6,
+    };
+
+    const res = runNodePipeline([hkNode], ir.nodePipeline, healthMap);
+    const finalName = res.nodes[0]!.name;
+    // Flag and region label must stay consistent (HK / 香港), never 🇭🇰 ...美国
+    expect(finalName).toContain('🇭🇰');
+    expect(finalName).toContain('香港 01');
+    expect(finalName).not.toContain('美国');
+    // Drift badge + dynamic plugins included; internal cf_trace / cn_redirect excluded
+    expect(finalName).toContain('HK→US');
+    expect(finalName).toContain('CP');
+    expect(finalName).toContain('Baha');
+    expect(finalName).toContain('Scrape');
+    expect(finalName).toContain('NewSvc');
+    expect(finalName).not.toContain('CF:US');
+    expect(finalName).not.toContain('NoCN');
+  });
+
+  it('rejects unprobed nodes at strict relax levels when quality criteria exist (P1-3)', () => {
+    const healthMap = makeHealthMap();
+    const unprobedNode: ProxyNode = {
+      id: 'n-unprobed-new',
+      name: '🇯🇵 日本 04 新同步未测',
+      protocol: 'vless',
+      server: 'new.example.com',
+      port: 443,
+      uuid: '00000000-0000-0000-0000-000000000004',
+      meta: { sourceId: 's1', sourceName: '花云', isManual: false, detectedRegion: 'JP' },
+    };
+
+    const strictRes = matchNodesWithHealth(
+      [...NODES, unprobedNode],
+      {
+        includeAll: true,
+        regions: [],
+        excludeRegions: [],
+        keywords: [],
+        excludeKeywords: [],
+        sourceIds: [],
+        protocols: [],
+        onlyAlive: true,
+        requireChecks: ['openai'],
+        minSurvivingNodes: 2,
+      },
+      healthMap,
+    );
+    expect(strictRes.degradedStep).toBe(0);
+    expect(strictRes.nodes.map((n) => n.id)).toEqual(['n-hosting', 'n-golden']);
+    expect(strictRes.nodes.some((n) => n.id === 'n-unprobed-new')).toBe(false);
+
+    // When ONLY unprobed nodes exist alongside a non-empty healthMap, gracefully degrades to step 3
+    const fallbackRes = matchNodesWithHealth(
+      [unprobedNode],
+      {
+        includeAll: true,
+        regions: [],
+        excludeRegions: [],
+        keywords: [],
+        excludeKeywords: [],
+        sourceIds: [],
+        protocols: [],
+        onlyAlive: true,
+        requireChecks: ['openai'],
+        minSurvivingNodes: 1,
+      },
+      healthMap,
+    );
+    expect(fallbackRes.degradedStep).toBe(3);
+    expect(fallbackRes.nodes.map((n) => n.id)).toEqual(['n-unprobed-new']);
   });
 });

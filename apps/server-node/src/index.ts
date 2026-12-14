@@ -101,6 +101,7 @@ async function main(): Promise<void> {
   const app = createApp({
     dbRuntime,
     appSecret,
+    probeIngestToken: process.env.PROBE_INGEST_TOKEN?.trim() || undefined,
     runtime: typeof (globalThis as { Bun?: unknown }).Bun !== 'undefined' ? 'bun' : 'node',
     version: process.env.npm_package_version ?? '0.1.0',
     createProxyFetch: createProxyFetchFactory(),
@@ -144,12 +145,9 @@ async function main(): Promise<void> {
   );
 
   const probeCronExpr = process.env.PROBE_CRON?.trim() || '0 */6 * * *';
-  let probeCronRunning = false;
   const probeCronJob =
     probeCronExpr !== 'off' && probeCronExpr !== 'false' && probeAdapter.getStatus().available
       ? new Cron(probeCronExpr, { protect: true }, async () => {
-          if (probeCronRunning) return;
-          probeCronRunning = true;
           try {
             const summary = await runScheduledHealthProbe({
               dbRuntime,
@@ -157,14 +155,16 @@ async function main(): Promise<void> {
               createProxyFetch: createProxyFetchFactory(),
               probeAdapter,
             });
+            if (summary.skippedBusy) {
+              console.log('[subdeck] scheduled probe skipped: another probe run is in progress');
+              return;
+            }
             console.log(
               `[subdeck] scheduled probe finished: ${summary.alive}/${summary.total} alive` +
                 (summary.skippedDirtyWrite ? ' (skipped dirty write)' : ''),
             );
           } catch (err) {
             console.error('[subdeck] scheduled probe error:', err);
-          } finally {
-            probeCronRunning = false;
           }
         })
       : null;

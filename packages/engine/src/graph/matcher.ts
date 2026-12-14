@@ -122,8 +122,9 @@ export function matchNode(
     }
   }
 
-  // Quality-driven filtering (skipped at relaxLevel === 3 or when no health data exists)
-  if (relaxLevel < 3 && health) {
+  // Quality-driven filtering (skipped at relaxLevel === 3; unprobed nodes rejected when strict quality criteria exist)
+  if (relaxLevel < 3 && hasQualityCriteria(matcher)) {
+    if (!health) return false;
     if (matcher.onlyAlive && !health.alive) return false;
     if (matcher.excludeCnRedirect && health.cnRedirect) return false;
     if (matcher.excludeCfBlocked && health.cfStatus === 'blocked') return false;
@@ -153,7 +154,7 @@ export function matchNode(
 }
 
 export function matchNodes(nodes: readonly ProxyNode[], matcher: NodeMatcher): ProxyNode[] {
-  return nodes.filter((node) => matchNode(node, matcher));
+  return nodes.filter((node) => matchNode(node, matcher, undefined, 3));
 }
 
 export interface QualityMatchResult {

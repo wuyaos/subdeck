@@ -7,6 +7,32 @@ import type {
   SourceHealthScorecard,
 } from '@subdeck/shared/models';
 import { sql } from 'drizzle-orm';
+import type { ProbeAdapter } from '../../types';
+
+const activeProbeAdapters = new WeakSet<ProbeAdapter>();
+
+export function isProbeRunning(adapter: ProbeAdapter | undefined): boolean {
+  return Boolean(adapter && activeProbeAdapters.has(adapter));
+}
+
+export function tryAcquireProbeLock(adapter: ProbeAdapter | undefined): boolean {
+  if (!adapter) return false;
+  if (activeProbeAdapters.has(adapter)) return false;
+  activeProbeAdapters.add(adapter);
+  return true;
+}
+
+export function releaseProbeLock(adapter: ProbeAdapter | undefined): void {
+  if (adapter) {
+    activeProbeAdapters.delete(adapter);
+  }
+}
+
+export function shouldSkipDirtyHealthWrite(items: readonly NodeHealthDto[]): boolean {
+  if (items.length < 10) return false;
+  const aliveCount = items.filter((item) => item.alive).length;
+  return aliveCount / items.length < 0.1;
+}
 
 export function rowToNodeHealthDto(row: typeof nodeHealth.$inferSelect): NodeHealthDto {
   let checks: Record<string, ProbeCheckResult> = {};
@@ -49,8 +75,12 @@ export async function loadNodeHealthMap(dbRuntime: DbRuntime): Promise<Map<strin
 export async function upsertNodeHealthBatch(
   dbRuntime: DbRuntime,
   items: readonly NodeHealthDto[],
-): Promise<void> {
-  if (items.length === 0) return;
+  options: { allowDirtyWrite?: boolean } = {},
+): Promise<{ written: number; skippedDirtyWrite: boolean }> {
+  if (items.length === 0) return { written: 0, skippedDirtyWrite: false };
+  if (!options.allowDirtyWrite && shouldSkipDirtyHealthWrite(items)) {
+    return { written: 0, skippedDirtyWrite: true };
+  }
 
   const queries = items.map((item) =>
     dbRuntime.db
@@ -94,6 +124,7 @@ export async function upsertNodeHealthBatch(
   );
 
   await dbRuntime.runBatch(queries);
+  return { written: items.length, skippedDirtyWrite: false };
 }
 
 export function buildSourceScorecards(

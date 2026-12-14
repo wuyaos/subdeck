@@ -2,7 +2,7 @@ import type { BuiltinTarget, Diagnostic, ProxyProtocol, TargetRef } from '@subde
 import yaml from 'yaml';
 import type { ResolvedCompilePlan, ResolvedGroup, ResolvedProxyNode } from '../graph/types';
 import {
-  expandCustomRuleValues,
+  expandCustomRuleValuesForPlatform,
   hasActiveProcessRules,
   resolvePortCustomRuleTarget,
   ruleAppliesToPlatform,
@@ -391,7 +391,7 @@ export const mihomoCompiler: CompilerPlugin = {
       if (!ruleAppliesToPort(rule, 'main') || !ruleAppliesToPlatform(rule, plan.platform)) continue;
       const target = resolveTargetName(rule.target, groupById);
       const suffix = rule.noResolve ? ',no-resolve' : '';
-      for (const val of expandCustomRuleValues(rule)) {
+      for (const val of expandCustomRuleValuesForPlatform(rule, plan.platform)) {
         rules.push(`${rule.type},${val},${target}${suffix}`);
       }
     }
@@ -460,7 +460,7 @@ export const mihomoCompiler: CompilerPlugin = {
       if (!ruleAppliesToPort(rule, 'main') || !ruleAppliesToPlatform(rule, plan.platform)) continue;
       const target = resolveTargetName(rule.target, groupById);
       const suffix = rule.noResolve ? ',no-resolve' : '';
-      for (const val of expandCustomRuleValues(rule)) {
+      for (const val of expandCustomRuleValuesForPlatform(rule, plan.platform)) {
         rules.push(`${rule.type},${val},${target}${suffix}`);
       }
     }
@@ -531,7 +531,7 @@ export const mihomoCompiler: CompilerPlugin = {
           const resolvedPortTarget = resolvePortCustomRuleTarget(rule, binding, ir.groups);
           const targetName = resolveTargetName(resolvedPortTarget, groupById);
           const suffix = rule.noResolve ? ',no-resolve' : '';
-          for (const val of expandCustomRuleValues(rule)) {
+          for (const val of expandCustomRuleValuesForPlatform(rule, plan.platform)) {
             subRules.push(`${rule.type},${val},${targetName}${suffix}`);
           }
         }
@@ -572,7 +572,7 @@ export const mihomoCompiler: CompilerPlugin = {
           const resolvedPortTarget = resolvePortCustomRuleTarget(rule, binding, ir.groups);
           const targetName = resolveTargetName(resolvedPortTarget, groupById);
           const suffix = rule.noResolve ? ',no-resolve' : '';
-          for (const val of expandCustomRuleValues(rule)) {
+          for (const val of expandCustomRuleValuesForPlatform(rule, plan.platform)) {
             subRules.push(`${rule.type},${val},${targetName}${suffix}`);
           }
         }

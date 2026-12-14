@@ -1,46 +1,5 @@
-import { useMemo, useState, type ReactNode } from 'react';
-import {
-  DndContext,
-  PointerSensor,
-  closestCenter,
-  useSensor,
-  useSensors,
-  type DragEndEvent,
-} from '@dnd-kit/core';
-import {
-  SortableContext,
-  arrayMove,
-  useSortable,
-  verticalListSortingStrategy,
-} from '@dnd-kit/sortable';
-import { CSS } from '@dnd-kit/utilities';
-
-function SortableGroupItem({
-  id,
-  disabled,
-  className,
-  children,
-}: {
-  id: string;
-  disabled: boolean;
-  className: string;
-  children: (dragHandleProps: Record<string, unknown>) => ReactNode;
-}) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
-    id,
-    disabled,
-  });
-  const style = {
-    transform: CSS.Transform.toString(transform),
-    transition,
-    opacity: isDragging ? 0.65 : 1,
-  };
-  return (
-    <div ref={setNodeRef} id={`editor-group-${id}`} style={style} className={className}>
-      {children({ ...attributes, ...listeners })}
-    </div>
-  );
-}
+import { useMemo, useState } from 'react';
+import { arrayMove } from '@dnd-kit/sortable';
 import { useQuery } from '@tanstack/react-query';
 import {
   AlertTriangle,
@@ -49,23 +8,16 @@ import {
   BookOpen,
   ChevronDown,
   ChevronRight,
-  Copy,
   GripVertical,
-  Image as ImageIcon,
-  Layers,
   ListOrdered,
   Lock,
   Plus,
   Search,
-  Settings2,
   Trash2,
 } from 'lucide-react';
 import type {
   CustomRule,
   CustomRuleType,
-  PortBinding,
-  PortBindingProtocol,
-  PortBindingRoutingMode,
   ProxyGroupSpec,
   RelayGroupSpec,
   RuleSetBinding,
@@ -73,12 +25,7 @@ import type {
   TargetRef,
   TemplateIRv1,
 } from '@subdeck/shared';
-import {
-  QURE_ICON_RULES,
-  RULESET_CATALOG,
-  qureIconUrl,
-  type CatalogRuleSetEntry,
-} from '@subdeck/shared/presets';
+import { RULESET_CATALOG, type CatalogRuleSetEntry } from '@subdeck/shared/presets';
 import { api } from '@/lib/api-client';
 import {
   detectGroupCycles,
@@ -96,11 +43,12 @@ import {
   Switch,
 } from '@/components/ui/Primitives';
 import { ClientVisualGraph } from './ClientVisualGraph';
-import { GroupMemberBuilder } from './GroupMemberBuilder';
 import { RelayGroupsSection } from './RelayGroupsSection';
 import { RuleCatalogModal } from './RuleCatalogModal';
 import { InlineRouteSimulator } from './routing/InlineRouteSimulator';
 import { CustomRulesDualEditor } from './routing/CustomRulesDualEditor';
+import { PortBindingsSection } from './routing/PortBindingsSection';
+import { ProxyGroupListSection } from './routing/ProxyGroupListSection';
 import {
   buildTargetOptions,
   CATEGORY_LABELS,
@@ -110,12 +58,10 @@ import {
   duplicateGroupSpec,
   getRelayExitGroupId,
   getSelectableGroupsWithRelays,
-  GROUP_TYPE_META,
   parseTargetRef,
   serializeTargetRef,
   supportsNoResolve,
   targetsEqual,
-  wouldDialerCreateCycle,
 } from './strategy-utils';
 
 export function StrategyRoutingTab({
@@ -177,52 +123,6 @@ export function StrategyRoutingTab({
   const manualNodes = manualNodesQuery.data ?? [];
 
   const relayGroups = ir.relayGroups ?? [];
-  const portBindings = ir.portBindings ?? [];
-  const [portBindingsOpen, setPortBindingsOpen] = useState(portBindings.length > 0);
-
-  const handleAddPortBinding = (mode: PortBindingRoutingMode = 'direct-proxy') => {
-    const usedPorts = new Set<number>([
-      ir.clientBase.mixedPort,
-      ...portBindings.map((b) => b.port),
-    ]);
-    let nextPort = mode === 'sub-rules' ? 17890 : 27890;
-    while (usedPorts.has(nextPort) && nextPort < 65535) nextPort += 1;
-
-    const defaultGroup =
-      ir.groups.find((g) => g.id === 'ai') ??
-      ir.groups[0];
-    const defaultTarget: TargetRef = defaultGroup
-      ? { kind: 'group', groupId: defaultGroup.id }
-      : { kind: 'builtin', target: 'DIRECT' };
-
-    const newBinding: PortBinding = {
-      id: `pb-${Date.now().toString(36)}`,
-      name: mode === 'sub-rules' ? `${nextPort} 独立分流` : `${nextPort} 直通节点`,
-      enabled: true,
-      protocol: 'mixed',
-      port: nextPort,
-      routingMode: mode,
-      target: defaultTarget,
-      bypassLanAndCn: mode === 'sub-rules',
-      ruleMappings: [],
-    };
-    onChange({ ...ir, portBindings: [...portBindings, newBinding] });
-    setPortBindingsOpen(true);
-  };
-
-  const handleUpdatePortBinding = (id: string, patch: Partial<PortBinding>) => {
-    onChange({
-      ...ir,
-      portBindings: portBindings.map((b) => (b.id === id ? { ...b, ...patch } : b)),
-    });
-  };
-
-  const handleRemovePortBinding = (id: string) => {
-    onChange({
-      ...ir,
-      portBindings: portBindings.filter((b) => b.id !== id),
-    });
-  };
   const effectiveGroupsWithRelays = useMemo(() => expandIrGroupsWithRelays(ir), [ir]);
   const selectableGroups = useMemo(
     () => getSelectableGroupsWithRelays(ir.groups, relayGroups),
@@ -303,22 +203,15 @@ export function StrategyRoutingTab({
     onSelectGroupId(copy.id);
   };
 
-  const dndSensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
-  );
-
-  const handleGroupDragEnd = (event: DragEndEvent) => {
-    if (readOnly) return;
-    const { active, over } = event;
-    if (!over || active.id === over.id) return;
-    const oldIndex = ir.groups.findIndex((g) => g.id === active.id);
-    const newIndex = ir.groups.findIndex((g) => g.id === over.id);
-    if (oldIndex < 0 || newIndex < 0) return;
-    onChange({
-      ...ir,
-      groups: arrayMove(ir.groups, oldIndex, newIndex),
-    });
+  const handleGroupDragReorder = (activeId: string, overId: string) => {
+    if (readOnly || activeId === overId) return;
+    const oldIdx = ir.groups.findIndex((g) => g.id === activeId);
+    const newIdx = ir.groups.findIndex((g) => g.id === overId);
+    if (oldIdx < 0 || newIdx < 0 || oldIdx === newIdx) return;
+    const next = arrayMove(ir.groups, oldIdx, newIdx);
+    onChange({ ...ir, groups: next });
   };
+
   const moveGroup = (index: number, delta: -1 | 1) => {
     if (readOnly) return;
     const targetIdx = index + delta;
@@ -688,475 +581,36 @@ export function StrategyRoutingTab({
           />
 
           {/* 2. Strategy Groups Workbench */}
-          <section className="rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
-            <div className="flex items-center justify-between gap-2 px-3.5 py-2.5">
-              <button
-                type="button"
-                onClick={() =>
-                  setExpandedSections((prev) => ({ ...prev, groups: !prev.groups }))
-                }
-                className="flex min-w-0 cursor-pointer items-center gap-2 text-left"
-              >
-                {expandedSections.groups ? (
-                  <ChevronDown className="h-4 w-4 text-slate-400" />
-                ) : (
-                  <ChevronRight className="h-4 w-4 text-slate-400" />
-                )}
-                <span className="inline-flex h-6 w-6 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-400">
-                  <Layers className="h-3.5 w-3.5" />
-                </span>
-                <span className="text-xs font-semibold text-slate-900 dark:text-slate-100">
-                  策略组编排 (点选即展开编辑)
-                </span>
-                <Badge tone="indigo">{ir.groups.length}</Badge>
-              </button>
-
-              {!readOnly && (
-                <Button size="xs" variant="outline" onClick={handleAddGroup}>
-                  <Plus className="h-3 w-3" /> 新建策略组
-                </Button>
-              )}
-            </div>
-
-            {expandedSections.groups && (
-              <div className="space-y-2 border-t border-slate-100 p-3 dark:border-slate-800">
-                {filteredNormalGroups.length === 0 ? (
-                  <div className="rounded-xl border border-dashed border-slate-200 px-4 py-6 text-center text-xs text-slate-400 dark:border-slate-700">
-                    未找到匹配的策略组
-                  </div>
-                ) : (
-                  <DndContext sensors={dndSensors} collisionDetection={closestCenter} onDragEnd={handleGroupDragEnd}>
-                    <SortableContext items={filteredNormalGroups.map((g) => g.id)} strategy={verticalListSortingStrategy}>
-                  {filteredNormalGroups.map((group) => {
-                    const realIdx = ir.groups.findIndex((g) => g.id === group.id);
-                    const isOpen = selectedItemKind === 'group' && selectedGroupId === group.id;
-                    const typeMeta = GROUP_TYPE_META[group.type];
-                    const ruleStats = ruleCountsByTarget.get(`group:${group.id}`);
-                    const inCycle = cycleResult.cycleGroupIds.has(group.id);
-                    const showAdvanced = expandedAdvancedIds.has(group.id);
-
-                    const groupRuleSets = ir.ruleSets.filter(
-                      (rs) => rs.target.kind === 'group' && rs.target.groupId === group.id,
-                    );
-                    const groupCustomRules = ir.customRules.filter(
-                      (cr) => cr.target.kind === 'group' && cr.target.groupId === group.id,
-                    );
-
-                    return (
-                      <SortableGroupItem
-                        key={group.id}
-                        id={group.id}
-                        disabled={readOnly}
-                        className={`rounded-xl border transition-colors ${
-                          inCycle
-                            ? 'border-rose-300 bg-rose-50/40 dark:border-rose-900 dark:bg-rose-950/20'
-                            : isOpen
-                              ? 'border-indigo-400 bg-indigo-50/30 dark:border-indigo-600 dark:bg-indigo-950/20'
-                              : 'border-slate-200 bg-slate-50/50 dark:border-slate-800 dark:bg-slate-800/35'
-                        }`}
-                      >
-                        {(dragHandleProps) => (
-                        <>
-                        {/* Compact Group Header Row */}
-                        <div
-                          onClick={() => {
-                            setSelectedItemKind('group');
-                            onSelectGroupId(isOpen ? null : group.id);
-                          }}
-                          className="flex cursor-pointer flex-wrap items-center justify-between gap-2 px-3 py-2"
-                        >
-                          <div className="flex min-w-0 items-center gap-2">
-                            {!readOnly && (
-                              <span {...dragHandleProps} onClick={(e) => e.stopPropagation()} className="inline-flex cursor-grab active:cursor-grabbing">
-                                <GripVertical className="h-3.5 w-3.5 shrink-0 text-slate-300 hover:text-slate-500 dark:text-slate-600" />
-                              </span>
-                            )}
-                            {isOpen ? (
-                              <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
-                            ) : (
-                              <ChevronRight className="h-3.5 w-3.5 text-slate-400" />
-                            )}
-                            {group.icon ? (
-                              <img
-                                src={group.icon}
-                                alt=""
-                                className="h-4 w-4 shrink-0 rounded object-contain"
-                                loading="lazy"
-                                onError={(e) => {
-                                  (e.currentTarget as HTMLImageElement).style.display = 'none';
-                                }}
-                              />
-                            ) : null}
-                            <span className="truncate text-xs font-semibold text-slate-900 dark:text-slate-100">
-                              {group.name}
-                            </span>
-                            <Badge tone={typeMeta.tone}>{typeMeta.shortLabel}</Badge>
-                            {group.dialer && <Badge tone="violet">旧版链式</Badge>}
-                            {inCycle && <Badge tone="rose">环路</Badge>}
-                          </div>
-
-                          <div className="flex items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
-                            <span>{group.members.length} 成员</span>
-                            <span>{ruleStats?.enabled ?? 0} 规则</span>
-                            {!readOnly && (
-                              <div className="flex items-center gap-0.5" onClick={(e) => e.stopPropagation()}>
-                                <button
-                                  type="button"
-                                  disabled={realIdx <= 0}
-                                  onClick={() => moveGroup(realIdx, -1)}
-                                  title="上移"
-                                  className="rounded p-1 hover:bg-slate-200/70 disabled:opacity-30 dark:hover:bg-slate-700"
-                                >
-                                  <ArrowUp className="h-3 w-3" />
-                                </button>
-                                <button
-                                  type="button"
-                                  disabled={realIdx >= ir.groups.length - 1}
-                                  onClick={() => moveGroup(realIdx, 1)}
-                                  title="下移"
-                                  className="rounded p-1 hover:bg-slate-200/70 disabled:opacity-30 dark:hover:bg-slate-700"
-                                >
-                                  <ArrowDown className="h-3 w-3" />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handleDuplicateGroup(group)}
-                                  title="复制策略组"
-                                  className="rounded p-1 hover:bg-slate-200/70 dark:hover:bg-slate-700"
-                                >
-                                  <Copy className="h-3 w-3" />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => requestDeleteGroup(group)}
-                                  title="删除策略组"
-                                  className="rounded p-1 text-rose-500 hover:bg-rose-100 dark:hover:bg-rose-950/60"
-                                >
-                                  <Trash2 className="h-3 w-3" />
-                                </button>
-                              </div>
-                            )}
-                          </div>
-                        </div>
-
-                        {/* Inline Expanded Editor */}
-                        {isOpen && (
-                          <div className="space-y-3 border-t border-indigo-200/60 bg-white/90 p-3 dark:border-indigo-900/40 dark:bg-slate-900/90">
-                            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                              <FieldLabel label="策略组名称">
-                                <Input
-                                  disabled={readOnly}
-                                  value={group.name}
-                                  onChange={(e) =>
-                                    updateGroup(group.id, (g) => ({ ...g, name: e.target.value }))
-                                  }
-                                />
-                              </FieldLabel>
-                              <FieldLabel label="调度类型">
-                                <Select
-                                  disabled={readOnly}
-                                  value={group.type}
-                                  onChange={(e) =>
-                                    updateGroup(group.id, (g) => ({
-                                      ...g,
-                                      type: e.target.value as ProxyGroupSpec['type'],
-                                    }))
-                                  }
-                                >
-                                  <option value="select">手动选择 (select)</option>
-                                  <option value="url-test">自动测速 (url-test)</option>
-                                  <option value="fallback">故障转移 (fallback)</option>
-                                  <option value="load-balance">负载均衡 (load-balance)</option>
-                                </Select>
-                              </FieldLabel>
-                            </div>
-
-                            {group.type === 'load-balance' && (
-                              <FieldLabel label="均衡策略">
-                                <Select
-                                  disabled={readOnly}
-                                  value={group.strategy ?? 'consistent-hashing'}
-                                  onChange={(e) =>
-                                    updateGroup(group.id, (g) => ({
-                                      ...g,
-                                      strategy: e.target.value as ProxyGroupSpec['strategy'],
-                                    }))
-                                  }
-                                >
-                                  <option value="consistent-hashing">consistent-hashing (按目标哈希)</option>
-                                  <option value="round-robin">round-robin (轮询)</option>
-                                  <option value="sticky-sessions">sticky-sessions (会话粘滞)</option>
-                                </Select>
-                              </FieldLabel>
-                            )}
-
-                            <GroupMemberBuilder
-                              group={group}
-                              allGroups={selectableGroups}
-                              sources={sources}
-                              manualNodes={manualNodes}
-                              readOnly={readOnly}
-                              onChangeMembers={(nextMembers) =>
-                                updateGroup(group.id, (g) => ({ ...g, members: nextMembers }))
-                              }
-                              onChangeQualitySort={(qualitySort) =>
-                                updateGroup(group.id, (g) => ({ ...g, qualitySort }))
-                              }
-                            />
-
-                            {/* Bound rules summary + quick bind */}
-                            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2 dark:border-slate-800 dark:bg-slate-800/40">
-                              <div className="flex flex-wrap items-center gap-1 text-[11px] text-slate-600 dark:text-slate-300">
-                                <span className="font-medium">本组已绑规则:</span>
-                                {groupRuleSets.length === 0 && groupCustomRules.length === 0 ? (
-                                  <span className="text-slate-400">暂无</span>
-                                ) : (
-                                  <>
-                                    {groupRuleSets.slice(0, 5).map((rs) => (
-                                      <Badge key={rs.id} tone="neutral">
-                                        {rs.name}
-                                      </Badge>
-                                    ))}
-                                    {groupCustomRules.slice(0, 3).map((cr) => (
-                                      <Badge key={cr.id} tone="amber">
-                                        {cr.type},{cr.value}
-                                      </Badge>
-                                    ))}
-                                    {groupRuleSets.length + groupCustomRules.length > 8 && (
-                                      <span className="text-[10px] text-slate-400">
-                                        等 {groupRuleSets.length + groupCustomRules.length} 条
-                                      </span>
-                                    )}
-                                  </>
-                                )}
-                              </div>
-                              {!readOnly && (
-                                <div className="flex flex-wrap items-center gap-1.5">
-                                  <Button
-                                    size="xs"
-                                    variant="outline"
-                                    onClick={() => openCustomRuleEditor(`group:${group.id}`)}
-                                  >
-                                    <Plus className="h-3 w-3" /> 自定义规则
-                                  </Button>
-                                  <Button
-                                    size="xs"
-                                    variant="outline"
-                                    onClick={() => openCatalogForTarget({ kind: 'group', groupId: group.id })}
-                                  >
-                                    <Plus className="h-3 w-3" /> 从规则库绑规则
-                                  </Button>
-                                </div>
-                              )}
-                            </div>
-
-                            {/* Progressive Disclosure: Advanced Parameters */}
-                            <div className="rounded-xl border border-slate-200/80 dark:border-slate-800">
-                              <button
-                                type="button"
-                                onClick={() => toggleAdvanced(group.id)}
-                                className="flex w-full cursor-pointer items-center justify-between px-3 py-2 text-[11px] font-medium text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
-                              >
-                                <span className="inline-flex items-center gap-1.5">
-                                  <Settings2 className="h-3.5 w-3.5" />
-                                  高级参数 (图标 / 测速参数 / 弱区域折叠 / ID)
-                                </span>
-                                {showAdvanced ? (
-                                  <ChevronDown className="h-3.5 w-3.5" />
-                                ) : (
-                                  <ChevronRight className="h-3.5 w-3.5" />
-                                )}
-                              </button>
-
-                              {showAdvanced && (
-                                <div className="space-y-3 border-t border-slate-100 p-3 dark:border-slate-800">
-                                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                                    <FieldLabel label="内部 ID (规则绑定标识)">
-                                      <Input disabled value={group.id} className="font-mono text-xs opacity-70" />
-                                    </FieldLabel>
-                                    <FieldLabel label="客户端图标 URL">
-                                      <div className="flex items-center gap-1.5">
-                                        <Input
-                                          disabled={readOnly}
-                                          value={group.icon ?? ''}
-                                          onChange={(e) =>
-                                            updateGroup(group.id, (g) => ({
-                                              ...g,
-                                              icon: e.target.value || undefined,
-                                            }))
-                                          }
-                                          placeholder="https://.../icon.png"
-                                          className="font-mono text-xs"
-                                        />
-                                        {!readOnly && (
-                                          <Select
-                                            value=""
-                                            onChange={(e) => {
-                                              if (e.target.value) {
-                                                updateGroup(group.id, (g) => ({
-                                                  ...g,
-                                                  icon: qureIconUrl(e.target.value),
-                                                }));
-                                              }
-                                            }}
-                                            className="w-28 text-xs"
-                                          >
-                                            <option value="">Qure...</option>
-                                            {QURE_ICON_RULES.map((qRule) => (
-                                              <option key={`${qRule.keyword}-${qRule.file}`} value={qRule.file}>
-                                                {qRule.keyword} ({qRule.file})
-                                              </option>
-                                            ))}
-                                          </Select>
-                                        )}
-                                        {group.icon ? (
-                                          <img
-                                            src={group.icon}
-                                            alt=""
-                                            className="h-6 w-6 rounded border border-slate-200 object-contain dark:border-slate-700"
-                                          />
-                                        ) : (
-                                          <ImageIcon className="h-4 w-4 shrink-0 text-slate-400" />
-                                        )}
-                                      </div>
-                                    </FieldLabel>
-                                  </div>
-
-                                  {group.type !== 'select' && (
-                                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                                      <FieldLabel label="测速 URL (留空继承全局)">
-                                        <Input
-                                          disabled={readOnly}
-                                          value={group.healthCheck?.url ?? ''}
-                                          onChange={(e) =>
-                                            updateGroup(group.id, (g) => ({
-                                              ...g,
-                                              healthCheck: {
-                                                ...g.healthCheck,
-                                                url: e.target.value || undefined,
-                                              },
-                                            }))
-                                          }
-                                          placeholder={ir.groupDefaults.testUrl}
-                                          className="text-xs"
-                                        />
-                                      </FieldLabel>
-                                      <FieldLabel label="测速间隔 (秒)">
-                                        <Input
-                                          type="number"
-                                          disabled={readOnly}
-                                          value={group.healthCheck?.intervalSec ?? ''}
-                                          onChange={(e) =>
-                                            updateGroup(group.id, (g) => ({
-                                              ...g,
-                                              healthCheck: {
-                                                ...g.healthCheck,
-                                                intervalSec: e.target.value
-                                                  ? Number(e.target.value)
-                                                  : undefined,
-                                              },
-                                            }))
-                                          }
-                                          placeholder={String(ir.groupDefaults.intervalSec)}
-                                          className="text-xs"
-                                        />
-                                      </FieldLabel>
-                                      <FieldLabel label="容差 (ms)">
-                                        <Input
-                                          type="number"
-                                          disabled={readOnly}
-                                          value={group.healthCheck?.toleranceMs ?? ''}
-                                          onChange={(e) =>
-                                            updateGroup(group.id, (g) => ({
-                                              ...g,
-                                              healthCheck: {
-                                                ...g.healthCheck,
-                                                toleranceMs: e.target.value
-                                                  ? Number(e.target.value)
-                                                  : undefined,
-                                              },
-                                            }))
-                                          }
-                                          placeholder={String(ir.groupDefaults.toleranceMs)}
-                                          className="text-xs"
-                                        />
-                                      </FieldLabel>
-                                    </div>
-                                  )}
-
-                                  <FieldLabel label="旧版前置拨号 (dialer-proxy，建议使用上方“中转代理组”)">
-                                    <Select
-                                      disabled={readOnly}
-                                      value={group.dialer?.kind === 'group' ? group.dialer.groupId : ''}
-                                      onChange={(e) => {
-                                        const val = e.target.value;
-                                        if (!val) {
-                                          updateGroup(group.id, (g) => ({ ...g, dialer: null }));
-                                          return;
-                                        }
-                                        if (wouldDialerCreateCycle(ir.groups, group.id, val)) return;
-                                        updateGroup(group.id, (g) => ({
-                                          ...g,
-                                          dialer: { kind: 'group', groupId: val },
-                                        }));
-                                      }}
-                                    >
-                                      <option value="">不使用旧版拨号</option>
-                                      {ir.groups
-                                        .filter((g) => g.id !== group.id)
-                                        .map((g) => (
-                                          <option key={g.id} value={g.id}>
-                                            经由：{g.name}
-                                          </option>
-                                        ))}
-                                    </Select>
-                                  </FieldLabel>
-
-                                  <div className="flex flex-wrap gap-4">
-                                    <Switch
-                                      disabled={readOnly}
-                                      checked={group.hidden}
-                                      onChange={(v) =>
-                                        updateGroup(group.id, (g) => ({ ...g, hidden: v }))
-                                      }
-                                      label="客户端隐藏此组"
-                                    />
-                                    <Switch
-                                      disabled={readOnly}
-                                      checked={group.foldWhenWeak}
-                                      onChange={(v) =>
-                                        updateGroup(group.id, (g) => ({ ...g, foldWhenWeak: v }))
-                                      }
-                                      label="节点稀少时并入「其他」"
-                                    />
-                                    <Switch
-                                      disabled={readOnly}
-                                      checked={group.isFallbackOtherGroup}
-                                      onChange={(v) =>
-                                        updateGroup(group.id, (g) => ({
-                                          ...g,
-                                          isFallbackOtherGroup: v,
-                                        }))
-                                      }
-                                      label="作为兜底汇总桶"
-                                    />
-                                  </div>
-                                </div>
-                              )}
-                            </div>
-                          </div>
-                        )}
-                        </>
-                        )}
-                      </SortableGroupItem>
-                    );
-                  })}
-                    </SortableContext>
-                  </DndContext>
-                )}
-              </div>
-            )}
-          </section>
+          <ProxyGroupListSection
+            ir={ir}
+            readOnly={readOnly}
+            expanded={expandedSections.groups}
+            onToggleExpanded={() =>
+              setExpandedSections((prev) => ({ ...prev, groups: !prev.groups }))
+            }
+            filteredGroups={filteredNormalGroups}
+            selectedItemKind={selectedItemKind}
+            selectedGroupId={selectedGroupId}
+            onSelectGroup={(groupId) => {
+              setSelectedItemKind('group');
+              onSelectGroupId(groupId);
+            }}
+            selectableGroups={selectableGroups}
+            sources={sources}
+            manualNodes={manualNodes}
+            ruleCountsByTarget={ruleCountsByTarget}
+            cycleGroupIds={cycleResult.cycleGroupIds}
+            expandedAdvancedIds={expandedAdvancedIds}
+            onToggleAdvanced={toggleAdvanced}
+            onAddGroup={handleAddGroup}
+            onUpdateGroup={updateGroup}
+            onMoveGroup={moveGroup}
+            onDragReorderGroup={handleGroupDragReorder}
+            onDuplicateGroup={handleDuplicateGroup}
+            onRequestDeleteGroup={requestDeleteGroup}
+            onOpenCustomRuleEditor={openCustomRuleEditor}
+            onOpenCatalogForTarget={openCatalogForTarget}
+          />
 
           {/* 3. Routing Rule Flow */}
           <section className="rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
@@ -1622,180 +1076,12 @@ export function StrategyRoutingTab({
           </section>
 
           {/* Multi-Port Routing (Port Bindings) */}
-          <section className="rounded-2xl border border-slate-200/80 bg-white shadow-xs dark:border-slate-800 dark:bg-slate-900">
-            <div className="flex items-center justify-between gap-2 px-4 py-3">
-              <button
-                type="button"
-                className="flex items-center gap-2 text-left text-sm font-semibold text-slate-900 dark:text-slate-100"
-                onClick={() => setPortBindingsOpen((v) => !v)}
-              >
-                {portBindingsOpen ? (
-                  <ChevronDown className="h-4 w-4 text-slate-400" />
-                ) : (
-                  <ChevronRight className="h-4 w-4 text-slate-400" />
-                )}
-                <span>多端口分流（Port Bindings）</span>
-                <Badge tone={portBindings.length > 0 ? 'emerald' : 'neutral'}>
-                  {portBindings.length}
-                </Badge>
-              </button>
-              {!readOnly && (
-                <div className="flex items-center gap-1.5">
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => handleAddPortBinding('sub-rules')}
-                  >
-                    <Plus className="h-3.5 w-3.5" /> 独立分流端口
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => handleAddPortBinding('direct-proxy')}
-                  >
-                    <Plus className="h-3.5 w-3.5" /> 纯直通端口
-                  </Button>
-                </div>
-              )}
-            </div>
-
-            {portBindingsOpen && (
-              <div className="space-y-3 border-t border-slate-100 px-4 py-3 dark:border-slate-800">
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  支持 Mihomo（<code className="font-mono">listeners</code> + <code className="font-mono">sub-rules</code>）与 Sing-box（<code className="font-mono">inbounds</code>）。主端口（{ir.clientBase.mixedPort}）保持原有规则不变；新增端口可设为「独立子规则」或「纯直通节点」。
-                </p>
-
-                {portBindings.length === 0 ? (
-                  <div className="rounded-xl border border-dashed border-slate-200 px-3 py-4 text-center text-xs text-slate-400 dark:border-slate-800">
-                    暂未配置额外监听端口，点击右上角添加（如 17890 AI 分流 / 27890 纯直通）。
-                  </div>
-                ) : (
-                  <div className="space-y-2.5">
-                    {portBindings.map((binding) => (
-                      <div
-                        key={binding.id}
-                        className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-950/40"
-                      >
-                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-12">
-                          <div className="sm:col-span-3">
-                            <Input
-                              value={binding.name}
-                              disabled={readOnly}
-                              placeholder="端口名称"
-                              onChange={(e) =>
-                                handleUpdatePortBinding(binding.id, { name: e.target.value })
-                              }
-                            />
-                          </div>
-                          <div className="sm:col-span-2">
-                            <Input
-                              type="number"
-                              min={1}
-                              max={65535}
-                              value={binding.port}
-                              disabled={readOnly}
-                              onChange={(e) => {
-                                const parsed = Number.parseInt(e.target.value, 10);
-                                if (!Number.isNaN(parsed)) {
-                                  handleUpdatePortBinding(binding.id, { port: parsed });
-                                }
-                              }}
-                            />
-                          </div>
-                          <div className="sm:col-span-2">
-                            <Select
-                              value={binding.protocol}
-                              disabled={readOnly}
-                              onChange={(e) =>
-                                handleUpdatePortBinding(binding.id, {
-                                  protocol: e.target.value as PortBindingProtocol,
-                                })
-                              }
-                            >
-                              <option value="mixed">mixed</option>
-                              <option value="http">http</option>
-                              <option value="socks">socks</option>
-                            </Select>
-                          </div>
-                          <div className="sm:col-span-2">
-                            <Select
-                              value={binding.routingMode}
-                              disabled={readOnly}
-                              onChange={(e) =>
-                                handleUpdatePortBinding(binding.id, {
-                                  routingMode: e.target.value as PortBindingRoutingMode,
-                                })
-                              }
-                            >
-                              <option value="direct-proxy">纯直通节点</option>
-                              <option value="sub-rules">独立子规则</option>
-                            </Select>
-                          </div>
-                          <div className="sm:col-span-3">
-                            <Select
-                              value={serializeTargetRef(binding.target)}
-                              disabled={readOnly}
-                              onChange={(e) =>
-                                handleUpdatePortBinding(binding.id, {
-                                  target: parseTargetRef(e.target.value),
-                                })
-                              }
-                            >
-                              {targetOptions.map((o) => (
-                                <option key={o.value} value={o.value}>
-                                  {o.label}
-                                </option>
-                              ))}
-                            </Select>
-                          </div>
-                        </div>
-
-                        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-300">
-                          <div className="flex items-center gap-4">
-                            <label className="inline-flex items-center gap-1.5">
-                              <input
-                                type="checkbox"
-                                checked={binding.enabled}
-                                disabled={readOnly}
-                                onChange={(e) =>
-                                  handleUpdatePortBinding(binding.id, { enabled: e.target.checked })
-                                }
-                              />
-                              <span>启用</span>
-                            </label>
-                            {binding.routingMode === 'sub-rules' && (
-                              <label className="inline-flex items-center gap-1.5">
-                                <input
-                                  type="checkbox"
-                                  checked={binding.bypassLanAndCn}
-                                  disabled={readOnly}
-                                  onChange={(e) =>
-                                    handleUpdatePortBinding(binding.id, {
-                                      bypassLanAndCn: e.target.checked,
-                                    })
-                                  }
-                                />
-                                <span>内网及国内直连</span>
-                              </label>
-                            )}
-                          </div>
-                          {!readOnly && (
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              onClick={() => handleRemovePortBinding(binding.id)}
-                            >
-                              <Trash2 className="h-3.5 w-3.5 text-rose-500" />
-                            </Button>
-                          )}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-          </section>
+          <PortBindingsSection
+            ir={ir}
+            readOnly={readOnly}
+            targetOptions={targetOptions}
+            onChange={onChange}
+          />
         </div>
 
         {/* RIGHT: Always-Visible Client View Visual Graph */}

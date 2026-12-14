@@ -77,9 +77,10 @@ export function TemplatesPage({
     diagnostics: Diagnostic[];
   } | null>(null);
 
-  // Import modal
+  // Import modal & Fork-on-Edit state
   const [importOpen, setImportOpen] = useState(false);
   const [forkPromptOpen, setForkPromptOpen] = useState(false);
+  const [pendingForkIr, setPendingForkIr] = useState<TemplateIRv1 | null>(null);
   const [importContent, setImportContent] = useState('');
   const [importFormat, setImportFormat] = useState<'auto' | 'json' | 'yaml'>('auto');
   const [importName, setImportName] = useState('');
@@ -123,7 +124,10 @@ export function TemplatesPage({
     redo,
   } = useUndoableTemplate({
     readOnly: isReadOnly,
-    onAttemptEditReadOnly: () => setForkPromptOpen(true),
+    onAttemptEditReadOnly: (attemptedIr) => {
+      setPendingForkIr(attemptedIr);
+      setForkPromptOpen(true);
+    },
     onSaveShortcut: () => {
       if (dirty && !saveMutation.isPending) saveMutation.mutate();
     },
@@ -150,6 +154,28 @@ export function TemplatesPage({
       toast.success('已克隆为可编辑模板', created.name);
     },
     onError: (err) => toast.error('克隆失败', err instanceof Error ? err.message : undefined),
+  });
+
+  const forkCreateMutation = useMutation({
+    mutationFn: ({
+      name,
+      description,
+      ir,
+    }: {
+      name: string;
+      description: string;
+      ir: TemplateIRv1;
+    }) => api.createTemplate({ name, description, ir }),
+    onSuccess: (created) => {
+      qc.invalidateQueries({ queryKey: ['templates'] });
+      qc.setQueryData(['template', created.id], created);
+      setPendingForkIr(null);
+      setForkPromptOpen(false);
+      setSelectedId(created.id);
+      toast.success('已克隆为新模板并应用修改', created.name);
+    },
+    onError: (err) =>
+      toast.error('克隆并应用修改失败', err instanceof Error ? err.message : undefined),
   });
 
   const exportJsMutation = useMutation({
@@ -281,7 +307,6 @@ export function TemplatesPage({
 
   const handleIrChange = (next: TemplateIRv1) => {
     setDraftIr(next);
-    setDirty(true);
   };
 
   return (
@@ -671,23 +696,23 @@ export function TemplatesPage({
           </div>
 
           {activeTab === 'pipeline' && (
-            <NodePipelineTab ir={draftIr} readOnly={isReadOnly} onChange={handleIrChange} />
+            <NodePipelineTab ir={draftIr} readOnly={false} onChange={handleIrChange} />
           )}
           {activeTab === 'strategy' && (
             <StrategyRoutingTab
               templateId={selectedId}
               ir={draftIr}
-              readOnly={isReadOnly}
+              readOnly={false}
               selectedGroupId={selectedGroupId}
               onSelectGroupId={setSelectedGroupId}
               onChange={handleIrChange}
             />
           )}
           {activeTab === 'dns' && (
-            <DnsTab ir={draftIr} readOnly={isReadOnly} onChange={handleIrChange} />
+            <DnsTab ir={draftIr} readOnly={false} onChange={handleIrChange} />
           )}
           {activeTab === 'overrides' && (
-            <OverridesTab ir={draftIr} readOnly={isReadOnly} onChange={handleIrChange} />
+            <OverridesTab ir={draftIr} readOnly={false} onChange={handleIrChange} />
           )}
         </div>
       )}
@@ -695,31 +720,48 @@ export function TemplatesPage({
       {/* Fork-on-Edit Modal for Read-Only Builtin Presets */}
       <Modal
         open={forkPromptOpen}
-        onClose={() => setForkPromptOpen(false)}
-        title="只读预设提示 (Fork-on-Edit)"
+        onClose={() => {
+          setForkPromptOpen(false);
+          setPendingForkIr(null);
+        }}
+        title="内置预设写时克隆 (Fork-on-Edit)"
         maxWidth="max-w-md"
       >
         <div className="space-y-4">
           <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
-            当前正在查看只读内置预设 <span className="font-semibold">{currentMeta?.name}</span>，无法直接修改。
-            是否立即克隆一份可编辑副本并继续？
+            内置预设 <span className="font-semibold">{currentMeta?.name}</span> 不可直接覆盖，是否立即克隆为新模板并应用刚才的修改？
           </p>
           <div className="flex justify-end gap-2">
-            <Button variant="ghost" size="sm" onClick={() => setForkPromptOpen(false)}>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                setForkPromptOpen(false);
+                setPendingForkIr(null);
+              }}
+            >
               取消
             </Button>
             <Button
               size="sm"
-              loading={cloneMutation.isPending}
+              loading={forkCreateMutation.isPending || cloneMutation.isPending}
               onClick={() => {
                 if (!currentMeta) return;
-                cloneMutation.mutate(
-                  { id: currentMeta.id, name: `${currentMeta.name} (副本)` },
-                  { onSuccess: () => setForkPromptOpen(false) },
-                );
+                if (pendingForkIr) {
+                  forkCreateMutation.mutate({
+                    name: `${currentMeta.name} (自定义)`,
+                    description: currentMeta.description,
+                    ir: pendingForkIr,
+                  });
+                } else {
+                  cloneMutation.mutate(
+                    { id: currentMeta.id, name: `${currentMeta.name} (自定义)` },
+                    { onSuccess: () => setForkPromptOpen(false) },
+                  );
+                }
               }}
             >
-              克隆并编辑
+              立即克隆并应用修改
             </Button>
           </div>
         </div>

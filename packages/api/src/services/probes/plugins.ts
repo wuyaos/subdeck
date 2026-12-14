@@ -96,17 +96,56 @@ export const PROBE_PLUGINS: ProbePlugin[] = [
     defaultEnabled: true,
     async run(ctx) {
       try {
-        const res = await fetchWithTimeout(
-          ctx.proxyFetch,
-          'https://www.google.com/search?q=test&hl=en',
-          ctx.timeoutMs,
-          { redirect: 'manual' },
-        );
-        const loc = res.headers.get('location') ?? '';
-        const isCn = /google\.cn|google\.com\.hk/i.test(loc);
+        const [googleRes, ytRes] = await Promise.allSettled([
+          fetchWithTimeout(
+            ctx.proxyFetch,
+            'https://www.google.com/search?q=test&hl=en',
+            ctx.timeoutMs,
+            { redirect: 'manual' },
+          ),
+          fetchWithTimeout(ctx.proxyFetch, 'https://www.youtube.com/premium', ctx.timeoutMs),
+        ]);
+
+        let hasResponse = false;
+        if (googleRes.status === 'fulfilled') {
+          hasResponse = true;
+          const loc = googleRes.value.headers.get('location') ?? '';
+          if (/google\.cn|google\.com\.hk|\/sorry\//i.test(loc)) {
+            return {
+              cnRedirect: true,
+              check: { ok: false, badge: '送中', detail: loc },
+            };
+          }
+          if (googleRes.value.ok) {
+            const gBody = await googleRes.value.text();
+            if (/"countryCode"\s*:\s*"CN"|"GL"\s*:\s*"CN"/i.test(gBody)) {
+              return {
+                cnRedirect: true,
+                check: { ok: false, badge: '送中', detail: 'Google CN region' },
+              };
+            }
+          }
+        }
+
+        if (ytRes.status === 'fulfilled') {
+          hasResponse = true;
+          if (ytRes.value.ok) {
+            const ytBody = await ytRes.value.text();
+            if (/"countryCode"\s*:\s*"CN"|"GL"\s*:\s*"CN"/i.test(ytBody)) {
+              return {
+                cnRedirect: true,
+                check: { ok: false, badge: '送中', detail: 'YouTube CN region' },
+              };
+            }
+          }
+        }
+
+        if (!hasResponse) {
+          return { cnRedirect: false, check: { ok: false, badge: 'NoCN?' } };
+        }
         return {
-          cnRedirect: isCn,
-          check: { ok: !isCn, badge: isCn ? '送中' : 'NoCN', detail: isCn ? loc : undefined },
+          cnRedirect: false,
+          check: { ok: true, badge: 'NoCN' },
         };
       } catch {
         return { cnRedirect: false, check: { ok: false, badge: 'NoCN?' } };
@@ -127,7 +166,9 @@ export const PROBE_PLUGINS: ProbePlugin[] = [
           fetchWithTimeout(ctx.proxyFetch, 'https://api.openai.com/v1/models', ctx.timeoutMs),
           fetchWithTimeout(ctx.proxyFetch, 'https://chatgpt.com/cdn-cgi/trace', ctx.timeoutMs),
         ]);
-        const apiOk = apiRes.status === 'fulfilled' && apiRes.value.status !== 403 && apiRes.value.status !== 451;
+        const apiOk =
+          apiRes.status === 'fulfilled' &&
+          (apiRes.value.status === 200 || apiRes.value.status === 401);
         let webOk = false;
         let region: string | undefined;
         if (webRes.status === 'fulfilled' && webRes.value.ok) {
@@ -188,7 +229,7 @@ export const PROBE_PLUGINS: ProbePlugin[] = [
     async run(ctx) {
       try {
         const res = await fetchWithTimeout(ctx.proxyFetch, 'https://api.githubcopilot.com/_ping', ctx.timeoutMs);
-        const ok = res.status < 403;
+        const ok = res.status === 200;
         return { check: { ok, badge: ok ? 'CP' : 'CP✗' } };
       } catch {
         return { check: { ok: false, badge: 'CP✗' } };
@@ -264,8 +305,28 @@ export const PROBE_PLUGINS: ProbePlugin[] = [
     defaultEnabled: false,
     async run(ctx) {
       try {
-        const res = await fetchWithTimeout(ctx.proxyFetch, 'https://www.tiktok.com/api/v1/item/list/', ctx.timeoutMs);
-        const ok = res.status !== 403 && res.status !== 451;
+        const traceRes = await fetchWithTimeout(
+          ctx.proxyFetch,
+          'https://www.tiktok.com/cdn-cgi/trace',
+          ctx.timeoutMs,
+        );
+        if (traceRes.status === 200) {
+          const text = await traceRes.text();
+          const region = text.match(/^loc=([A-Z]{2})$/m)?.[1];
+          if (region) {
+            const ok = !['CN', 'HK', 'MO', 'IN', 'RU'].includes(region);
+            return { check: { ok, badge: ok ? 'TK' : 'TK✗', region } };
+          }
+        }
+        const homeRes = await fetchWithTimeout(ctx.proxyFetch, 'https://www.tiktok.com/', ctx.timeoutMs);
+        if (homeRes.status !== 200) {
+          return { check: { ok: false, badge: 'TK✗', detail: `HTTP ${homeRes.status}` } };
+        }
+        const body = await homeRes.text();
+        const blocked = /not available in your country|access denied|region not supported|service is currently unavailable/i.test(
+          body,
+        );
+        const ok = body.length > 0 && !blocked;
         return { check: { ok, badge: ok ? 'TK' : 'TK✗' } };
       } catch {
         return { check: { ok: false, badge: 'TK✗' } };
@@ -306,7 +367,9 @@ export const PROBE_PLUGINS: ProbePlugin[] = [
     async run(ctx) {
       try {
         const res = await fetchWithTimeout(ctx.proxyFetch, 'https://ani.gamer.com.tw/ajax/getdeviceid.php', ctx.timeoutMs);
-        const ok = res.ok;
+        if (!res.ok) return { check: { ok: false, badge: 'Baha✗' } };
+        const json = (await res.json()) as { deviceid?: string };
+        const ok = typeof json.deviceid === 'string' && json.deviceid.trim().length > 0;
         return { check: { ok, badge: ok ? 'Baha' : 'Baha✗' } };
       } catch {
         return { check: { ok: false, badge: 'Baha✗' } };
@@ -437,11 +500,15 @@ export async function lookupIpPurityWithCache(
     };
   }
 
+  const lookupTimeoutSignal = () => AbortSignal.timeout(4500);
+
   const providers: Array<{ name: string; run: () => Promise<IpPurityResult | null> }> = [
     {
       name: 'ipapi.is',
       async run() {
-        const res = await fetchFn(`https://api.ipapi.is/?q=${encodeURIComponent(cleanIp)}`);
+        const res = await fetchFn(`https://api.ipapi.is/?q=${encodeURIComponent(cleanIp)}`, {
+          signal: lookupTimeoutSignal(),
+        });
         if (!res.ok) return null;
         const data = (await res.json()) as {
           location?: { country_code?: string };
@@ -473,7 +540,9 @@ export async function lookupIpPurityWithCache(
     {
       name: 'proxycheck.io',
       async run() {
-        const res = await fetchFn(`https://proxycheck.io/v2/${encodeURIComponent(cleanIp)}?vpn=1&asn=1&risk=1`);
+        const res = await fetchFn(`https://proxycheck.io/v2/${encodeURIComponent(cleanIp)}?vpn=1&asn=1&risk=1`, {
+          signal: lookupTimeoutSignal(),
+        });
         if (!res.ok) return null;
         const json = (await res.json()) as Record<string, { isocode?: string; type?: string; risk?: number }>;
         const rec = json[cleanIp];
@@ -491,7 +560,9 @@ export async function lookupIpPurityWithCache(
     {
       name: 'iplocate.io',
       async run() {
-        const res = await fetchFn(`https://www.iplocate.io/api/lookup/${encodeURIComponent(cleanIp)}`);
+        const res = await fetchFn(`https://www.iplocate.io/api/lookup/${encodeURIComponent(cleanIp)}`, {
+          signal: lookupTimeoutSignal(),
+        });
         if (!res.ok) return null;
         const data = (await res.json()) as {
           country_code?: string;
@@ -505,6 +576,71 @@ export async function lookupIpPurityWithCache(
           isNative: null,
           fraudScore: Math.min(100, fraudScore),
           provider: 'iplocate.io',
+        };
+      },
+    },
+    {
+      name: 'ipdata.co',
+      async run() {
+        const apiKey =
+          typeof globalThis !== 'undefined' &&
+          typeof (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.IPDATA_API_KEY ===
+            'string'
+            ? (globalThis as { process?: { env?: Record<string, string | undefined> } }).process!.env!.IPDATA_API_KEY!.trim()
+            : '';
+        if (apiKey) {
+          const res = await fetchFn(
+            `https://api.ipdata.co/${encodeURIComponent(cleanIp)}?api-key=${encodeURIComponent(apiKey)}`,
+            { signal: lookupTimeoutSignal() },
+          );
+          if (res.ok) {
+            const data = (await res.json()) as {
+              country_code?: string;
+              asn?: { type?: string };
+              threat?: { is_datacenter?: boolean; is_proxy?: boolean; is_known_abuser?: boolean };
+            };
+            const rawType = (data.asn?.type ?? '').toLowerCase();
+            const ispType: IspType =
+              rawType === 'isp'
+                ? 'residential'
+                : rawType === 'business'
+                  ? 'business'
+                  : data.threat?.is_datacenter
+                    ? 'hosting'
+                    : 'hosting';
+            let fraudScore = data.threat?.is_datacenter ? 35 : 5;
+            if (data.threat?.is_proxy) fraudScore += 25;
+            if (data.threat?.is_known_abuser) fraudScore += 30;
+            return {
+              country: data.country_code?.toUpperCase() ?? null,
+              ispType,
+              isNative: null,
+              fraudScore: Math.min(100, fraudScore),
+              provider: 'ipdata.co',
+            };
+          }
+        }
+        // Keyless 4th failover source (ipwho.is)
+        const res = await fetchFn(`https://ipwho.is/${encodeURIComponent(cleanIp)}`, {
+          signal: lookupTimeoutSignal(),
+        });
+        if (!res.ok) return null;
+        const data = (await res.json()) as {
+          success?: boolean;
+          country_code?: string;
+          connection?: { isp?: string; org?: string };
+        };
+        if (data.success === false) return null;
+        const orgText = `${data.connection?.isp ?? ''} ${data.connection?.org ?? ''}`;
+        const isHosting = /cloud|hosting|datacenter|amazon|google|microsoft|digitalocean|vultr|linode|ovh|hetzner|choopa|oracle|alibaba|tencent/i.test(
+          orgText,
+        );
+        return {
+          country: data.country_code?.toUpperCase() ?? null,
+          ispType: isHosting ? 'hosting' : 'residential',
+          isNative: null,
+          fraudScore: isHosting ? 30 : 10,
+          provider: 'ipwho.is',
         };
       },
     },
