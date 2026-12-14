@@ -1,6 +1,12 @@
 import type { CustomRule, Diagnostic, ProxyProtocol, TargetRef } from '@subdeck/shared';
 import { convertClashRulesetToSingbox } from '../converters/clash-ruleset-to-singbox';
 import type { ResolvedCompilePlan, ResolvedGroup, ResolvedProxyNode } from '../graph/types';
+import {
+  expandCustomRuleValues,
+  resolvePortCustomRuleTarget,
+  ruleAppliesToPlatform,
+  ruleAppliesToPort,
+} from '../rules/custom-rules';
 import { rewriteRuleSourceUrl } from './mirror';
 import type { CompileOutput, CompilerPlugin } from './types';
 
@@ -311,56 +317,92 @@ function compileCustomRuleToSingbox(
   groupById: ReadonlyMap<string, ResolvedGroup>,
   ensureRuleSet: (tag: string, url: string, format: 'binary' | 'source') => void,
   diagnostics: Diagnostic[],
+  targetOverride?: TargetRef,
+  inboundTag?: string,
 ): Record<string, unknown> | null {
-  const actionFields = buildActionForTarget(rule.target, groupById);
+  const actionFields = buildActionForTarget(targetOverride ?? rule.target, groupById);
+  const inboundField = inboundTag ? { inbound: [inboundTag] } : {};
+  const vals = expandCustomRuleValues(rule);
+  if (vals.length === 0) return null;
 
   switch (rule.type) {
     case 'DOMAIN':
-      return { domain: [rule.value], ...actionFields };
+      return { ...inboundField, domain: vals, ...actionFields };
     case 'DOMAIN-SUFFIX':
-      return { domain_suffix: [rule.value], ...actionFields };
+      return { ...inboundField, domain_suffix: vals, ...actionFields };
     case 'DOMAIN-KEYWORD':
-      return { domain_keyword: [rule.value], ...actionFields };
+      return { ...inboundField, domain_keyword: vals, ...actionFields };
     case 'DOMAIN-REGEX':
-      return { domain_regex: [rule.value], ...actionFields };
+      return { ...inboundField, domain_regex: vals, ...actionFields };
     case 'IP-CIDR':
     case 'IP-CIDR6':
-      return { ip_cidr: [rule.value], ...actionFields };
+      return { ...inboundField, ip_cidr: vals, ...actionFields };
     case 'SRC-IP-CIDR':
-      return { source_ip_cidr: [rule.value], ...actionFields };
+      return { ...inboundField, source_ip_cidr: vals, ...actionFields };
     case 'DST-PORT': {
-      const p = Number(rule.value);
-      return Number.isInteger(p)
-        ? { port: [p], ...actionFields }
-        : { port_range: [rule.value.replace('-', ':')], ...actionFields };
+      const ports: number[] = [];
+      const ranges: string[] = [];
+      for (const v of vals) {
+        const p = Number(v);
+        if (Number.isInteger(p)) ports.push(p);
+        else ranges.push(v.replace('-', ':'));
+      }
+      return {
+        ...inboundField,
+        ...(ports.length > 0 ? { port: ports } : {}),
+        ...(ranges.length > 0 ? { port_range: ranges } : {}),
+        ...actionFields,
+      };
     }
     case 'SRC-PORT': {
-      const p = Number(rule.value);
-      return Number.isInteger(p)
-        ? { source_port: [p], ...actionFields }
-        : { source_port_range: [rule.value.replace('-', ':')], ...actionFields };
+      const ports: number[] = [];
+      const ranges: string[] = [];
+      for (const v of vals) {
+        const p = Number(v);
+        if (Number.isInteger(p)) ports.push(p);
+        else ranges.push(v.replace('-', ':'));
+      }
+      return {
+        ...inboundField,
+        ...(ports.length > 0 ? { source_port: ports } : {}),
+        ...(ranges.length > 0 ? { source_port_range: ranges } : {}),
+        ...actionFields,
+      };
     }
     case 'PROCESS-NAME': {
-      const val = rule.value.trim();
-      const isAndroidPkg = ANDROID_PKG_RE.test(val) && !EXECUTABLE_EXT_RE.test(val);
-      return isAndroidPkg
-        ? { package_name: [val], ...actionFields }
-        : { process_name: [val], ...actionFields };
+      const pkgs: string[] = [];
+      const procs: string[] = [];
+      for (const raw of vals) {
+        const val = raw.trim();
+        const isAndroidPkg = ANDROID_PKG_RE.test(val) && !EXECUTABLE_EXT_RE.test(val);
+        if (isAndroidPkg) pkgs.push(val);
+        else procs.push(val);
+      }
+      return {
+        ...inboundField,
+        ...(pkgs.length > 0 ? { package_name: pkgs } : {}),
+        ...(procs.length > 0 ? { process_name: procs } : {}),
+        ...actionFields,
+      };
     }
+    case 'PROCESS-PATH':
+      return { ...inboundField, process_path: vals, ...actionFields };
+    case 'PROCESS-PATH-REGEX':
+      return { ...inboundField, process_path_regex: vals, ...actionFields };
     case 'GEOIP': {
-      const code = rule.value.trim().toLowerCase();
+      const code = vals[0]!.trim().toLowerCase();
       if (code === 'lan' || code === 'private') {
-        return { ip_is_private: true, ...actionFields };
+        return { ...inboundField, ip_is_private: true, ...actionFields };
       }
       const tag = `geoip-${code}`;
       ensureRuleSet(tag, `${MCX_SING_BASE}/geoip/${code}.srs`, 'binary');
-      return { rule_set: [tag], ...actionFields };
+      return { ...inboundField, rule_set: [tag], ...actionFields };
     }
     case 'GEOSITE': {
-      const code = rule.value.trim().toLowerCase();
+      const code = vals[0]!.trim().toLowerCase();
       const tag = `geosite-${code}`;
       ensureRuleSet(tag, `${MCX_SING_BASE}/geosite/${code}.srs`, 'binary');
-      return { rule_set: [tag], ...actionFields };
+      return { ...inboundField, rule_set: [tag], ...actionFields };
     }
     case 'URL-REGEX':
     case 'IP-ASN': {
@@ -695,6 +737,22 @@ export const singboxCompiler: CompilerPlugin = {
       if (binding.routingMode !== 'sub-rules') continue;
       const tag = `in-port-${binding.id}`;
 
+      // Top custom rules scoped to this secondary port
+      for (const rule of customRules) {
+        if (!rule.enabled || rule.position !== 'top') continue;
+        if (!ruleAppliesToPort(rule, binding.id) || !ruleAppliesToPlatform(rule, plan.platform)) continue;
+        const resolvedPortTarget = resolvePortCustomRuleTarget(rule, binding, ir.groups);
+        const compiled = compileCustomRuleToSingbox(
+          rule,
+          groupById,
+          ensureRemoteRuleSet,
+          diagnostics,
+          resolvedPortTarget,
+          tag,
+        );
+        if (compiled) routeRules.push(compiled);
+      }
+
       for (const mapping of binding.ruleMappings ?? []) {
         const actionFields = buildActionForTarget(mapping.target, groupById);
         const mappedTags: string[] = [];
@@ -725,15 +783,32 @@ export const singboxCompiler: CompilerPlugin = {
         });
       }
 
+      // Before-final custom rules scoped to this secondary port
+      for (const rule of customRules) {
+        if (!rule.enabled || rule.position !== 'before-final') continue;
+        if (!ruleAppliesToPort(rule, binding.id) || !ruleAppliesToPlatform(rule, plan.platform)) continue;
+        const resolvedPortTarget = resolvePortCustomRuleTarget(rule, binding, ir.groups);
+        const compiled = compileCustomRuleToSingbox(
+          rule,
+          groupById,
+          ensureRemoteRuleSet,
+          diagnostics,
+          resolvedPortTarget,
+          tag,
+        );
+        if (compiled) routeRules.push(compiled);
+      }
+
       routeRules.push({
         inbound: [tag],
         ...buildActionForTarget(binding.target, groupById),
       });
     }
 
-    // Custom rules (top)
+    // Custom rules (top, scoped to main port & platform)
     for (const rule of customRules) {
       if (!rule.enabled || rule.position !== 'top') continue;
+      if (!ruleAppliesToPort(rule, 'main') || !ruleAppliesToPlatform(rule, plan.platform)) continue;
       const compiled = compileCustomRuleToSingbox(rule, groupById, ensureRemoteRuleSet, diagnostics);
       if (compiled) routeRules.push(compiled);
     }
@@ -803,9 +878,10 @@ export const singboxCompiler: CompilerPlugin = {
       });
     }
 
-    // Custom rules (before-final)
+    // Custom rules (before-final, scoped to main port & platform)
     for (const rule of customRules) {
       if (!rule.enabled || rule.position !== 'before-final') continue;
+      if (!ruleAppliesToPort(rule, 'main') || !ruleAppliesToPlatform(rule, plan.platform)) continue;
       const compiled = compileCustomRuleToSingbox(rule, groupById, ensureRemoteRuleSet, diagnostics);
       if (compiled) routeRules.push(compiled);
     }

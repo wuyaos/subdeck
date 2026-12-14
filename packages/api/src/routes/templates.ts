@@ -1,11 +1,17 @@
 import { profiles, templates } from '@subdeck/db';
-import { compileTemplate, validateTemplateIR } from '@subdeck/engine';
+import {
+  compileTemplate,
+  rewriteRuleSourceUrl,
+  simulateRoute,
+  validateTemplateIR,
+} from '@subdeck/engine';
 import { generateUuid } from '@subdeck/shared/crypto';
 import { TemplateIRv1Schema, type TemplateIRv1 } from '@subdeck/shared/ir';
 import {
   CreateTemplateRequestSchema,
   ImportTemplateRequestSchema,
   PreviewTemplateRequestSchema,
+  SimulateRouteRequestSchema,
   UpdateTemplateRequestSchema,
   ValidateTemplateRequestSchema,
   type PreviewTemplateResponse,
@@ -25,6 +31,62 @@ import { getPublicBaseUrl } from '../utils/http';
 
 function parseTemplateIr(irJson: string): TemplateIRv1 {
   return TemplateIRv1Schema.parse(JSON.parse(irJson));
+}
+
+const RULESET_TEXT_CACHE = new Map<string, { text: string; expiresAt: number }>();
+const RULESET_CACHE_TTL_MS = 30 * 60_000;
+
+async function fetchRuleSetTexts(
+  ir: TemplateIRv1,
+  ruleMirror: Awaited<ReturnType<typeof loadSystemSettings>>['dto']['ruleMirror'],
+  ruleMirrorProxyPrefix: string | null | undefined,
+): Promise<Record<string, string>> {
+  const now = Date.now();
+  const out: Record<string, string> = {};
+  const toFetch: Array<{ id: string; url: string }> = [];
+
+  for (const rs of ir.ruleSets) {
+    if (!rs.enabled) continue;
+    const m = rs.sources.mihomo;
+    if (!m || m.format === 'mrs') continue;
+    const url = rewriteRuleSourceUrl(m.url, ruleMirror, ruleMirrorProxyPrefix);
+    const cached = RULESET_TEXT_CACHE.get(url);
+    if (cached && cached.expiresAt > now) {
+      out[rs.id] = cached.text;
+    } else {
+      toFetch.push({ id: rs.id, url });
+    }
+  }
+
+  // Fetch uncached text rulesets in small parallel batches (max 8 concurrent, 4s timeout each)
+  const batchSize = 8;
+  for (let i = 0; i < toFetch.length; i += batchSize) {
+    const slice = toFetch.slice(i, i + batchSize);
+    await Promise.all(
+      slice.map(async ({ id, url }) => {
+        try {
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(), 4000);
+          try {
+            const resp = await fetch(url, { signal: controller.signal });
+            if (resp.ok) {
+              const text = await resp.text();
+              if (text.length <= 2_500_000) {
+                RULESET_TEXT_CACHE.set(url, { text, expiresAt: now + RULESET_CACHE_TTL_MS });
+                out[id] = text;
+              }
+            }
+          } finally {
+            clearTimeout(timer);
+          }
+        } catch {
+          // Best-effort ruleset fetch for simulation
+        }
+      }),
+    );
+  }
+
+  return out;
 }
 
 function toTemplateSummary(
@@ -103,6 +165,27 @@ export function createTemplatesRoutes(deps: AppDeps): Hono<AppHonoEnv> {
       valid: validation.valid,
       diagnostics: validation.diagnostics,
     } satisfies ValidateTemplateResponse);
+  });
+
+  router.post('/simulate-route', async (c) => {
+    const body = SimulateRouteRequestSchema.parse(await parseJsonBody(c));
+    const systemSettings = await loadSystemSettings(deps.dbRuntime, deps.appSecret);
+    const ruleSetContents = await fetchRuleSetTexts(
+      body.ir,
+      systemSettings.dto.ruleMirror,
+      systemSettings.dto.ruleMirrorProxyPrefix,
+    );
+    const result = simulateRoute({
+      ir: body.ir,
+      input: body.input,
+      portId: body.portId,
+      platform: body.platform,
+      processName: body.processName,
+      srcIp: body.srcIp,
+      dstPort: body.dstPort,
+      ruleSetContents,
+    });
+    return c.json(result);
   });
 
   router.post('/import', async (c) => {

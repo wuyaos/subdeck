@@ -14,17 +14,24 @@ import {
   Shield,
   Sliders,
   Eye,
+  Undo2,
+  Redo2,
+  Code2,
+  LayoutGrid,
 } from 'lucide-react';
-import type { Diagnostic, TemplateIRv1, TemplateSummaryDto } from '@subdeck/shared';
+import { TemplateIRv1Schema, type Diagnostic, type TemplateIRv1, type TemplateSummaryDto } from '@subdeck/shared';
+import yaml from 'yaml';
 import { api, ApiError } from '@/lib/api-client';
 import { downloadTextFile } from '@/lib/format';
 import { Badge, Button, Card, FieldLabel, Input, Modal, Select, Textarea } from '@/components/ui/Primitives';
+import { LazyYamlEditor } from '@/components/ui/LazyYamlEditor';
 import { useToast } from '@/components/ui/Toast';
 import { DiagnosticPanel } from '@/components/DiagnosticPanel';
 import { NodePipelineTab } from './NodePipelineTab';
 import { StrategyRoutingTab } from './StrategyRoutingTab';
 import { DnsTab } from './DnsTab';
 import { OverridesTab } from './OverridesTab';
+import { useUndoableTemplate } from './routing/useUndoableTemplate';
 
 type EditorTab = 'pipeline' | 'strategy' | 'dns' | 'overrides';
 
@@ -60,9 +67,10 @@ export function TemplatesPage({
 
   const [draftName, setDraftName] = useState('');
   const [draftDesc, setDraftDesc] = useState('');
-  const [draftIr, setDraftIr] = useState<TemplateIRv1 | null>(null);
   const [revision, setRevision] = useState<number>(1);
-  const [dirty, setDirty] = useState(false);
+  const [irEditorMode, setIrEditorMode] = useState<'visual' | 'yaml'>('visual');
+  const [irYamlDraft, setIrYamlDraft] = useState('');
+  const [irYamlError, setIrYamlError] = useState<string | null>(null);
 
   const [validateResult, setValidateResult] = useState<{
     valid: boolean;
@@ -96,17 +104,41 @@ export function TemplatesPage({
     enabled: Boolean(selectedId),
   });
 
+  const currentMeta = useMemo(
+    () => templates.find((t) => t.id === selectedId) ?? null,
+    [templates, selectedId],
+  );
+  const isReadOnly = Boolean(currentMeta?.isBuiltin);
+
+  const {
+    ir: draftIr,
+    dirty,
+    setDirty,
+    canUndo,
+    canRedo,
+    reset: resetDraftIr,
+    pushChange: setDraftIr,
+    undo,
+    redo,
+  } = useUndoableTemplate({
+    readOnly: isReadOnly,
+    onSaveShortcut: () => {
+      if (dirty && !saveMutation.isPending) saveMutation.mutate();
+    },
+  });
+
   useEffect(() => {
     if (detailQuery.data) {
       setDraftName(detailQuery.data.name);
       setDraftDesc(detailQuery.data.description);
-      setDraftIr(structuredClone(detailQuery.data.ir));
+      resetDraftIr(detailQuery.data.ir);
       setRevision(detailQuery.data.revision);
-      setDirty(false);
       setValidateResult(null);
+      setIrEditorMode('visual');
+      setIrYamlError(null);
       setSelectedGroupId(detailQuery.data.ir.groups[0]?.id ?? null);
     }
-  }, [detailQuery.data]);
+  }, [detailQuery.data, resetDraftIr]);
 
   const cloneMutation = useMutation({
     mutationFn: ({ id, name }: { id: string; name?: string }) => api.cloneTemplate(id, name),
@@ -233,8 +265,6 @@ export function TemplatesPage({
 
   const builtinTemplates = useMemo(() => templates.filter((t) => t.isBuiltin), [templates]);
   const userTemplates = useMemo(() => templates.filter((t) => !t.isBuiltin), [templates]);
-  const currentMeta = detailQuery.data;
-  const isReadOnly = Boolean(currentMeta?.isBuiltin);
 
   const editorTabs: Array<{
     id: EditorTab;
@@ -417,6 +447,35 @@ export function TemplatesPage({
               </>
             ) : (
               <>
+                <Button size="sm" variant="outline" disabled={!canUndo} onClick={undo} title="撤销 (Ctrl+Z)">
+                  <Undo2 className="h-3.5 w-3.5" />
+                </Button>
+                <Button size="sm" variant="outline" disabled={!canRedo} onClick={redo} title="重做 (Ctrl+Y)">
+                  <Redo2 className="h-3.5 w-3.5" />
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    if (irEditorMode === 'visual' && draftIr) {
+                      setIrYamlDraft(yaml.stringify(draftIr, { lineWidth: 0 }));
+                      setIrYamlError(null);
+                      setIrEditorMode('yaml');
+                    } else {
+                      setIrEditorMode('visual');
+                    }
+                  }}
+                >
+                  {irEditorMode === 'visual' ? (
+                    <>
+                      <Code2 className="h-3.5 w-3.5" /> YAML 源码
+                    </>
+                  ) : (
+                    <>
+                      <LayoutGrid className="h-3.5 w-3.5" /> 返回可视化
+                    </>
+                  )}
+                </Button>
                 <Button
                   size="sm"
                   variant="outline"
@@ -539,8 +598,53 @@ export function TemplatesPage({
         />
       )}
 
-      {/* 6-Tab Visual Editor */}
-      {draftIr && (
+      {/* 6-Tab Visual Editor or Full TemplateIR YAML Editor */}
+      {draftIr && irEditorMode === 'yaml' && (
+        <Card className="space-y-3 p-4">
+          <div className="flex items-center justify-between">
+            <div className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+              TemplateIR v1 YAML 源码编辑器（实时 Schema 校验）
+            </div>
+            {irYamlError ? (
+              <Badge tone="rose">校验未通过</Badge>
+            ) : (
+              <Badge tone="emerald">Schema 有效</Badge>
+            )}
+          </div>
+          <LazyYamlEditor
+            value={irYamlDraft}
+            readOnly={isReadOnly}
+            minHeight="480px"
+            onChange={(val) => {
+              setIrYamlDraft(val);
+              try {
+                const raw = yaml.parse(val);
+                const parsed = TemplateIRv1Schema.safeParse(raw);
+                if (!parsed.success) {
+                  setIrYamlError(
+                    parsed.error.issues
+                      .slice(0, 3)
+                      .map((i) => `${i.path.join('.') || 'ir'}: ${i.message}`)
+                      .join('；'),
+                  );
+                } else {
+                  setIrYamlError(null);
+                  setDraftIr(parsed.data);
+                }
+              } catch (err) {
+                setIrYamlError(err instanceof Error ? err.message : 'YAML 解析错误');
+              }
+            }}
+          />
+          {irYamlError && (
+            <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-300">
+              {irYamlError}
+            </div>
+          )}
+        </Card>
+      )}
+
+      {draftIr && irEditorMode === 'visual' && (
         <div className="space-y-4">
           <div className="flex flex-wrap gap-1.5 rounded-2xl border border-slate-200 bg-white p-1.5 dark:border-slate-800 dark:bg-slate-900">
             {editorTabs.map((tab) => {

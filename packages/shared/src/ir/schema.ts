@@ -61,6 +61,19 @@ export const NodePipelineSchema = z.object({
     advancedIncludeRegex: z.string().optional(),
   }),
   rename: z.object({
+    preset: z.enum(['clean_badges', 'classic', 'custom']).default('classic'),
+    cleanBadges: z.object({
+      sourceLayout: z.enum(['flag_first', 'prefix_bracket', 'suffix', 'hidden']).default('flag_first'),
+      autoHideSingleSource: z.boolean().default(true),
+      preserveManualName: z.boolean().default(true),
+      showMultiplier: z.boolean().default(true),
+      hideOneXMultiplier: z.boolean().default(true),
+      extractLineTags: z.boolean().default(true),
+      maxUnlockBadges: z.number().int().min(0).max(10).default(4),
+      customBlocks: z
+        .array(z.enum(['flag', 'source', 'region', 'index', 'multiplier', 'line_tags', 'badges']))
+        .optional(),
+    }).optional(),
     sourcePrefix: z.object({
       enabled: z.boolean().default(false),
       format: z.enum(['bracket', 'dash', 'none']).default('bracket'),
@@ -165,10 +178,16 @@ export const RuleSetBindingSchema = z.object({
 });
 export type RuleSetBinding = z.infer<typeof RuleSetBindingSchema>;
 
+export const DevicePlatformSchema = z.enum(['desktop', 'router', 'mobile']);
+export type DevicePlatform = z.infer<typeof DevicePlatformSchema>;
+
+export const PlatformFilterSchema = z.enum(['all', 'auto', 'desktop', 'router', 'mobile']);
+export type PlatformFilter = z.infer<typeof PlatformFilterSchema>;
+
 export const CustomRuleTypeSchema = z.enum([
   'DOMAIN', 'DOMAIN-SUFFIX', 'DOMAIN-KEYWORD', 'DOMAIN-REGEX',
   'IP-CIDR', 'IP-CIDR6', 'IP-ASN', 'SRC-IP-CIDR', 'DST-PORT', 'SRC-PORT',
-  'PROCESS-NAME', 'GEOIP', 'GEOSITE', 'URL-REGEX',
+  'PROCESS-NAME', 'PROCESS-PATH', 'PROCESS-PATH-REGEX', 'GEOIP', 'GEOSITE', 'URL-REGEX',
 ]);
 export type CustomRuleType = z.infer<typeof CustomRuleTypeSchema>;
 
@@ -178,6 +197,11 @@ export const CustomRuleSchema = z.object({
   position: z.enum(['top', 'before-final']).default('top'),
   type: CustomRuleTypeSchema,
   value: z.string().min(1),
+  values: z.array(z.string().min(1)).optional(),
+  groupTitle: z.string().optional(),
+  ports: z.array(z.string().min(1)).optional(),
+  portTargets: z.record(TargetRefSchema).optional(),
+  platforms: z.array(DevicePlatformSchema).optional(),
   target: TargetRefSchema,
   noResolve: z.boolean().optional(),
   comment: z.string().optional(),

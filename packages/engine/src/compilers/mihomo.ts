@@ -1,6 +1,13 @@
 import type { BuiltinTarget, Diagnostic, ProxyProtocol, TargetRef } from '@subdeck/shared';
 import yaml from 'yaml';
 import type { ResolvedCompilePlan, ResolvedGroup, ResolvedProxyNode } from '../graph/types';
+import {
+  expandCustomRuleValues,
+  hasActiveProcessRules,
+  resolvePortCustomRuleTarget,
+  ruleAppliesToPlatform,
+  ruleAppliesToPort,
+} from '../rules/custom-rules';
 import { rewriteRuleSourceUrl } from './mirror';
 import type { CompileOutput, CompilerPlugin } from './types';
 
@@ -197,8 +204,15 @@ function deepMergeObjects(
   override: Record<string, unknown>,
 ): Record<string, unknown> {
   const result: Record<string, unknown> = { ...base };
-  for (const [k, v] of Object.entries(override)) {
-    const existing = result[k];
+  for (const [rawKey, v] of Object.entries(override)) {
+    // Mihomo Party `+key` prepend syntax (e.g., `+rules:`, `sub-rules: { +sub-port-ai: [...] }`)
+    if (rawKey.startsWith('+') && Array.isArray(v)) {
+      const targetKey = rawKey.slice(1);
+      const existing = result[targetKey];
+      result[targetKey] = Array.isArray(existing) ? [...v, ...existing] : [...v];
+      continue;
+    }
+    const existing = result[rawKey];
     if (
       v &&
       typeof v === 'object' &&
@@ -207,12 +221,12 @@ function deepMergeObjects(
       typeof existing === 'object' &&
       !Array.isArray(existing)
     ) {
-      result[k] = deepMergeObjects(
+      result[rawKey] = deepMergeObjects(
         existing as Record<string, unknown>,
         v as Record<string, unknown>,
       );
     } else {
-      result[k] = v;
+      result[rawKey] = v;
     }
   }
   return result;
@@ -240,6 +254,9 @@ export const mihomoCompiler: CompilerPlugin = {
       doc['unified-delay'] = ir.clientBase.unifiedDelay;
       doc['tcp-concurrent'] = ir.clientBase.tcpConcurrent;
       doc.ipv6 = ir.dns.ipv6;
+      if (plan.platform === 'router' && !hasActiveProcessRules(customRules, plan.platform)) {
+        doc['find-process-mode'] = 'off';
+      }
       if (Object.keys(ir.dns.hosts).length > 0) {
         doc.hosts = ir.dns.hosts;
       }
@@ -368,12 +385,15 @@ export const mihomoCompiler: CompilerPlugin = {
     // 6. Rules in exact OpenClash-Rules precedence order
     const rules: string[] = [];
 
-    // 6.1 Custom rules (position: top)
+    // 6.1 Custom rules (position: top, scoped to main port & platform)
     for (const rule of customRules) {
       if (!rule.enabled || rule.position !== 'top') continue;
+      if (!ruleAppliesToPort(rule, 'main') || !ruleAppliesToPlatform(rule, plan.platform)) continue;
       const target = resolveTargetName(rule.target, groupById);
       const suffix = rule.noResolve ? ',no-resolve' : '';
-      rules.push(`${rule.type},${rule.value},${target}${suffix}`);
+      for (const val of expandCustomRuleValues(rule)) {
+        rules.push(`${rule.type},${val},${target}${suffix}`);
+      }
     }
 
     // 6.2 Ad-block ruleSets
@@ -434,12 +454,15 @@ export const mihomoCompiler: CompilerPlugin = {
       }
     }
 
-    // 6.5 Custom rules (position: before-final)
+    // 6.5 Custom rules (position: before-final, scoped to main port & platform)
     for (const rule of customRules) {
       if (!rule.enabled || rule.position !== 'before-final') continue;
+      if (!ruleAppliesToPort(rule, 'main') || !ruleAppliesToPlatform(rule, plan.platform)) continue;
       const target = resolveTargetName(rule.target, groupById);
       const suffix = rule.noResolve ? ',no-resolve' : '';
-      rules.push(`${rule.type},${rule.value},${target}${suffix}`);
+      for (const val of expandCustomRuleValues(rule)) {
+        rules.push(`${rule.type},${val},${target}${suffix}`);
+      }
     }
 
     // 6.6 MATCH final fallback
@@ -501,6 +524,18 @@ export const mihomoCompiler: CompilerPlugin = {
           subRules.push('GEOIP,LAN,DIRECT,no-resolve');
         }
 
+        // Top custom rules scoped to this secondary port
+        for (const rule of customRules) {
+          if (!rule.enabled || rule.position !== 'top') continue;
+          if (!ruleAppliesToPort(rule, binding.id) || !ruleAppliesToPlatform(rule, plan.platform)) continue;
+          const resolvedPortTarget = resolvePortCustomRuleTarget(rule, binding, ir.groups);
+          const targetName = resolveTargetName(resolvedPortTarget, groupById);
+          const suffix = rule.noResolve ? ',no-resolve' : '';
+          for (const val of expandCustomRuleValues(rule)) {
+            subRules.push(`${rule.type},${val},${targetName}${suffix}`);
+          }
+        }
+
         for (const mapping of binding.ruleMappings ?? []) {
           const mapTarget = resolveTargetName(mapping.target, groupById);
           for (const rsId of mapping.ruleSetIds) {
@@ -528,6 +563,18 @@ export const mihomoCompiler: CompilerPlugin = {
             subRules.push(`RULE-SET,${cnIpRs.id},DIRECT,no-resolve`);
           }
           subRules.push('GEOIP,CN,DIRECT,no-resolve');
+        }
+
+        // Before-final custom rules scoped to this secondary port
+        for (const rule of customRules) {
+          if (!rule.enabled || rule.position !== 'before-final') continue;
+          if (!ruleAppliesToPort(rule, binding.id) || !ruleAppliesToPlatform(rule, plan.platform)) continue;
+          const resolvedPortTarget = resolvePortCustomRuleTarget(rule, binding, ir.groups);
+          const targetName = resolveTargetName(resolvedPortTarget, groupById);
+          const suffix = rule.noResolve ? ',no-resolve' : '';
+          for (const val of expandCustomRuleValues(rule)) {
+            subRules.push(`${rule.type},${val},${targetName}${suffix}`);
+          }
         }
 
         subRules.push(`MATCH,${resolvedTarget}`);

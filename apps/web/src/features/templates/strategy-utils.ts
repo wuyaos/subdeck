@@ -76,6 +76,8 @@ export const CUSTOM_RULE_PLACEHOLDERS: Record<CustomRuleType, string> = {
   'DST-PORT': '例如 443',
   'SRC-PORT': '例如 7890',
   'PROCESS-NAME': '例如 qbittorrent.exe',
+  'PROCESS-PATH': '例如 C:\\Program Files\\App\\app.exe',
+  'PROCESS-PATH-REGEX': '例如 .*\\\\nodejs.*\\\\node\\.exe$',
   GEOIP: '例如 CN',
   GEOSITE: '例如 cn',
   'URL-REGEX': '例如 ^https://example\\.com/api',

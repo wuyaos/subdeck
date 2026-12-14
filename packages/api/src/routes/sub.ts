@@ -3,9 +3,10 @@ import {
   compileTemplate,
   detectTargetFromUserAgent,
   normalizeTargetAlias,
+  resolveEffectivePlatform,
 } from '@subdeck/engine';
 import { sha256Hex } from '@subdeck/shared/crypto';
-import { TemplateIRv1Schema } from '@subdeck/shared/ir';
+import { PlatformFilterSchema, TemplateIRv1Schema, type PlatformFilter } from '@subdeck/shared/ir';
 import {
   RuleMirrorSchema,
   type QueryOverrides,
@@ -57,6 +58,12 @@ function parseIntQuery(val: string | undefined): number | undefined {
 function parseMirrorQuery(val: string | undefined): RuleMirror | undefined {
   if (val === undefined || val === '') return undefined;
   const parsed = RuleMirrorSchema.safeParse(val.trim().toLowerCase());
+  return parsed.success ? parsed.data : undefined;
+}
+
+function parsePlatformQuery(val: string | undefined): PlatformFilter | undefined {
+  if (val === undefined || val === '') return undefined;
+  const parsed = PlatformFilterSchema.safeParse(val.trim().toLowerCase());
   return parsed.success ? parsed.data : undefined;
 }
 
@@ -122,6 +129,8 @@ export function createSubRoutes(deps: AppDeps): Hono<AppHonoEnv> {
     const groupEmojiParam = parseBoolQuery(c.req.query('groupemoji'));
     const fullParam = parseBoolQuery(c.req.query('full'));
     const mirrorParam = parseMirrorQuery(c.req.query('mirror'));
+    const platformParam = parsePlatformQuery(c.req.query('platform'));
+    const effectivePlatform = resolveEffectivePlatform(platformParam ?? baseOverrides.platform, ua);
 
     const mergedOverrides: QueryOverrides = {
       ...baseOverrides,
@@ -130,6 +139,7 @@ export function createSubRoutes(deps: AppDeps): Hono<AppHonoEnv> {
       ...(groupEmojiParam !== undefined ? { groupEmoji: groupEmojiParam } : {}),
       ...(fullParam !== undefined ? { full: fullParam } : {}),
       ...(mirrorParam !== undefined ? { ruleMirror: mirrorParam } : {}),
+      ...(effectivePlatform !== 'all' ? { platform: effectivePlatform } : {}),
     };
 
     const isDownload = parseBoolQuery(c.req.query('download')) === true;

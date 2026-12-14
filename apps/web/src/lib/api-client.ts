@@ -22,6 +22,8 @@ import type {
   ProfileSummaryDto,
   RedactedProxyNode,
   SetupAdminRequest,
+  SimulateRouteRequest,
+  SimulateRouteResponse,
   SourceDetailDto,
   SourceSummaryDto,
   SourceSyncResult,
@@ -246,6 +248,11 @@ export const api = {
     request<{ ok: boolean }>(`/api/templates/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   validateTemplate: (body: ValidateTemplateRequest) =>
     request<ValidateTemplateResponse>('/api/templates/validate', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  simulateRoute: (body: SimulateRouteRequest) =>
+    request<SimulateRouteResponse>('/api/templates/simulate-route', {
       method: 'POST',
       body: JSON.stringify(body),
     }),

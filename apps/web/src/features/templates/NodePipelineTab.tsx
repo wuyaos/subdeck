@@ -1,8 +1,18 @@
-import { useState } from 'react';
-import { ChevronDown, ChevronRight, Plus, Trash2 } from 'lucide-react';
-import type { ProxyProtocol, TemplateIRv1 } from '@subdeck/shared';
+import { useMemo, useState } from 'react';
+import { ArrowRight, ChevronDown, ChevronRight, Plus, Sparkles, Trash2 } from 'lucide-react';
+import type { ProxyNode, ProxyProtocol, TemplateIRv1 } from '@subdeck/shared';
+import { runNodePipeline } from '@subdeck/engine';
 import { COMMON_REGIONS } from '@/lib/ir-utils';
 import { Badge, Button, Card, ChipInput, FieldLabel, Input, Select, Switch } from '@/components/ui/Primitives';
+
+const SANDBOX_SAMPLE_NODES: ProxyNode[] = [
+  { id: 's1', name: '剩余流量：88.5 GB', protocol: 'vless', server: 'info.example.com', port: 443, meta: { sourceId: 'huayun', sourceName: '花云', isManual: false } },
+  { id: 's2', name: '花云 🇯🇵 东京 IEPL 0.5x 原生', protocol: 'vless', server: 'jp1.example.com', port: 443, meta: { sourceId: 'huayun', sourceName: '花云', isManual: false } },
+  { id: 's3', name: '花云 日本大阪 1x BGP', protocol: 'vless', server: 'jp2.example.com', port: 443, meta: { sourceId: 'huayun', sourceName: '花云', isManual: false } },
+  { id: 's4', name: 'Yue 🇺🇸 美国圣何塞 2x 家宽', protocol: 'trojan', server: 'us1.example.com', port: 443, meta: { sourceId: 'yue', sourceName: 'Yue', isManual: false } },
+  { id: 's5', name: 'Yue 香港01 专线', protocol: 'ss', server: 'hk1.example.com', port: 8388, meta: { sourceId: 'yue', sourceName: 'Yue', isManual: false } },
+  { id: 's6', name: 'My-Home-VPS-Tokyo', protocol: 'vless', server: 'home.example.com', port: 443, meta: { sourceId: 'manual', sourceName: '自建', isManual: true, detectedRegion: 'JP' } },
+];
 
 const PROTOCOL_OPTIONS: ProxyProtocol[] = [
   'vless',
@@ -28,6 +38,18 @@ export function NodePipelineTab({
 }) {
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const pipeline = ir.nodePipeline;
+  const renamePreset = pipeline.rename.preset ?? 'classic';
+  const cleanBadges = pipeline.rename.cleanBadges ?? {
+    sourceLayout: 'flag_first' as const,
+    autoHideSingleSource: true,
+    preserveManualName: true,
+    showMultiplier: true,
+    hideOneXMultiplier: true,
+    extractLineTags: true,
+    maxUnlockBadges: 4,
+  };
+
+  const sandboxResult = useMemo(() => runNodePipeline(SANDBOX_SAMPLE_NODES, pipeline), [pipeline]);
 
   const updatePipeline = (updater: (prev: TemplateIRv1['nodePipeline']) => TemplateIRv1['nodePipeline']) => {
     if (readOnly) return;
@@ -56,7 +78,8 @@ export function NodePipelineTab({
   };
 
   return (
-    <div className="space-y-5">
+    <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
+    <div className="space-y-5 xl:col-span-8">
       {/* Section 1: Filters */}
       <Card className="p-5">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
@@ -248,7 +271,122 @@ export function NodePipelineTab({
 
       {/* Section 2: Dedup & Rename */}
       <Card className="p-5">
-        <h3 className="mb-4 text-sm font-semibold text-slate-900 dark:text-slate-100">节点去重与重命名美化</h3>
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">节点去重与重命名美化</h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              默认遵守名称稳定性契约（按来源+地区稳定槽位编号，浮动延迟不入名）
+            </p>
+          </div>
+          <div className="flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 p-0.5 dark:border-slate-700 dark:bg-slate-800">
+            {(
+              [
+                { id: 'clean_badges', label: '✨ 清爽标准风' },
+                { id: 'classic', label: '🪄 原名精修风' },
+                { id: 'custom', label: '🛠️ 自定义积木' },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                disabled={readOnly}
+                onClick={() =>
+                  updatePipeline((p) => ({
+                    ...p,
+                    rename: {
+                      ...p.rename,
+                      preset: opt.id,
+                      cleanBadges: p.rename.cleanBadges ?? cleanBadges,
+                    },
+                  }))
+                }
+                className={`cursor-pointer rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                  renamePreset === opt.id
+                    ? 'bg-white text-indigo-600 shadow-xs dark:bg-slate-900 dark:text-indigo-400'
+                    : 'text-slate-500 hover:text-slate-700 dark:text-slate-400'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {(renamePreset === 'clean_badges' || renamePreset === 'custom') && (
+          <div className="mb-4 grid grid-cols-1 gap-3 rounded-xl border border-indigo-200/70 bg-indigo-50/40 p-3.5 md:grid-cols-3 dark:border-indigo-800/50 dark:bg-indigo-950/20">
+            <FieldLabel label="多订阅来源排版">
+              <Select
+                disabled={readOnly}
+                value={cleanBadges.sourceLayout}
+                onChange={(e) =>
+                  updatePipeline((p) => ({
+                    ...p,
+                    rename: {
+                      ...p.rename,
+                      cleanBadges: {
+                        ...cleanBadges,
+                        sourceLayout: e.target.value as 'flag_first' | 'prefix_bracket' | 'suffix' | 'hidden',
+                      },
+                    },
+                  }))
+                }
+              >
+                <option value="flag_first">国旗左对齐 · 🇯🇵 花云·日本 01 (推荐)</option>
+                <option value="prefix_bracket">方括号前置 · [花云] 🇯🇵 日本 01</option>
+                <option value="suffix">来源后缀 · 🇯🇵 日本 01 · 花云</option>
+                <option value="hidden">不显示来源名</option>
+              </Select>
+            </FieldLabel>
+            <div className="space-y-2 pt-1">
+              <Switch
+                checked={cleanBadges.autoHideSingleSource}
+                disabled={readOnly}
+                onChange={(v) =>
+                  updatePipeline((p) => ({
+                    ...p,
+                    rename: { ...p.rename, cleanBadges: { ...cleanBadges, autoHideSingleSource: v } },
+                  }))
+                }
+                label="单订阅自动隐藏来源名"
+              />
+              <Switch
+                checked={cleanBadges.preserveManualName}
+                disabled={readOnly}
+                onChange={(v) =>
+                  updatePipeline((p) => ({
+                    ...p,
+                    rename: { ...p.rename, cleanBadges: { ...cleanBadges, preserveManualName: v } },
+                  }))
+                }
+                label="自建节点保留手写原名"
+              />
+            </div>
+            <div className="space-y-2 pt-1">
+              <Switch
+                checked={cleanBadges.hideOneXMultiplier}
+                disabled={readOnly}
+                onChange={(v) =>
+                  updatePipeline((p) => ({
+                    ...p,
+                    rename: { ...p.rename, cleanBadges: { ...cleanBadges, hideOneXMultiplier: v } },
+                  }))
+                }
+                label="隐藏 1x 标准倍率"
+              />
+              <Switch
+                checked={cleanBadges.extractLineTags}
+                disabled={readOnly}
+                onChange={(v) =>
+                  updatePipeline((p) => ({
+                    ...p,
+                    rename: { ...p.rename, cleanBadges: { ...cleanBadges, extractLineTags: v } },
+                  }))
+                }
+                label="提取 IEPL / 家宽 / 原生 标签"
+              />
+            </div>
+          </div>
+        )}
 
         <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
           <div className="space-y-2.5 rounded-xl border border-slate-200 p-3.5 dark:border-slate-700">
@@ -568,6 +706,66 @@ export function NodePipelineTab({
           </div>
         )}
       </Card>
+    </div>
+
+    {/* Right-side live browser sandbox */}
+    <div className="xl:col-span-4">
+      <Card className="sticky top-4 space-y-3 p-4">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-1.5 text-sm font-semibold text-slate-900 dark:text-slate-100">
+            <Sparkles className="h-4 w-4 text-indigo-500" />
+            实时清洗对比沙盒
+          </div>
+          <Badge tone="indigo">本地毫秒级预览</Badge>
+        </div>
+        <div className="grid grid-cols-3 gap-2 text-center text-xs">
+          <div className="rounded-lg bg-slate-50 p-2 dark:bg-slate-800/70">
+            <div className="text-[11px] text-slate-500">输入</div>
+            <div className="font-semibold text-slate-900 dark:text-slate-100">{sandboxResult.inputNodeCount}</div>
+          </div>
+          <div className="rounded-lg bg-rose-50/70 p-2 dark:bg-rose-950/30">
+            <div className="text-[11px] text-rose-600 dark:text-rose-400">已过滤</div>
+            <div className="font-semibold text-rose-700 dark:text-rose-300">{sandboxResult.filteredOutCount}</div>
+          </div>
+          <div className="rounded-lg bg-emerald-50/70 p-2 dark:bg-emerald-950/30">
+            <div className="text-[11px] text-emerald-600 dark:text-emerald-400">最终保留</div>
+            <div className="font-semibold text-emerald-700 dark:text-emerald-300">{sandboxResult.nodes.length}</div>
+          </div>
+        </div>
+
+        {sandboxResult.excludedNodes.length > 0 && (
+          <div className="space-y-1">
+            <div className="text-[11px] font-medium text-rose-600 dark:text-rose-400">已剔除节点</div>
+            {sandboxResult.excludedNodes.map((ex, i) => (
+              <div
+                key={i}
+                title={ex.reason}
+                className="flex items-center justify-between gap-2 rounded-md border border-rose-200/60 bg-rose-50/50 px-2 py-1 text-[11px] dark:border-rose-900/50 dark:bg-rose-950/20"
+              >
+                <span className="truncate text-slate-500 line-through">{ex.name}</span>
+                <span className="shrink-0 text-[10px] text-rose-600 dark:text-rose-400">{ex.reason}</span>
+              </div>
+            ))}
+          </div>
+        )}
+
+        <div className="space-y-1.5">
+          <div className="text-[11px] font-medium text-slate-600 dark:text-slate-300">重命名逐行对比</div>
+          {sandboxResult.renamePreview.map((item) => (
+            <div
+              key={item.nodeId}
+              className="rounded-lg border border-slate-200/80 bg-slate-50/60 px-2.5 py-1.5 text-[11px] dark:border-slate-700/80 dark:bg-slate-800/50"
+            >
+              <div className="truncate text-slate-400">{item.originalName}</div>
+              <div className="mt-0.5 flex items-center gap-1 font-medium text-slate-900 dark:text-slate-100">
+                <ArrowRight className="h-3 w-3 shrink-0 text-indigo-500" />
+                <span className="truncate">{item.finalName}</span>
+              </div>
+            </div>
+          ))}
+        </div>
+      </Card>
+    </div>
     </div>
   );
 }

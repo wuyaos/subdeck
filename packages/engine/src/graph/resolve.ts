@@ -328,6 +328,7 @@ export function resolveTemplateGraph(params: {
   return {
     ir,
     mode: params.mode,
+    ...(params.queryOverrides?.platform ? { platform: params.queryOverrides.platform } : {}),
     ...(params.publicBaseUrl ? { publicBaseUrl: params.publicBaseUrl } : {}),
     ...(effectiveRuleMirror ? { ruleMirror: effectiveRuleMirror } : {}),
     ...(params.ruleMirrorProxyPrefix !== undefined

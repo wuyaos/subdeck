@@ -1,6 +1,7 @@
 import type { ProxyProtocol } from '@subdeck/shared';
 import type { ResolvedCompilePlan, ResolvedProxyNode } from '../graph/types';
 import { encodeProxyUri } from '../parsers/uri';
+import { sanitizeP1NodeName } from '../pipeline/rename';
 import type { CompileOutput, CompilerPlugin } from './types';
 
 const SURGE_PROTOCOLS: ReadonlySet<ProxyProtocol> = new Set([
@@ -59,6 +60,7 @@ function maybePortBindingDiagnostics(plan: ResolvedCompilePlan, clientName: stri
 }
 
 function formatSurgeProxyLine(node: ResolvedProxyNode): string {
+  const safeName = sanitizeP1NodeName(node.name);
   const tlsPart = node.tls?.enabled
     ? `, tls=true${node.tls.serverName ? `, sni=${node.tls.serverName}` : ''}${node.tls.skipCertVerify ? ', skip-cert-verify=true' : ''}`
     : '';
@@ -69,23 +71,23 @@ function formatSurgeProxyLine(node: ResolvedProxyNode): string {
 
   switch (node.protocol) {
     case 'ss':
-      return `${node.name} = ss, ${node.server}, ${node.port}, encrypt-method=${node.cipher ?? 'aes-256-gcm'}, password=${node.password ?? ''}, udp-relay=true`;
+      return `${safeName} = ss, ${node.server}, ${node.port}, encrypt-method=${node.cipher ?? 'aes-256-gcm'}, password=${node.password ?? ''}, udp-relay=true`;
     case 'trojan':
-      return `${node.name} = trojan, ${node.server}, ${node.port}, password=${node.password ?? ''}${tlsPart}${wsPart}`;
+      return `${safeName} = trojan, ${node.server}, ${node.port}, password=${node.password ?? ''}${tlsPart}${wsPart}`;
     case 'vmess':
-      return `${node.name} = vmess, ${node.server}, ${node.port}, username=${node.uuid ?? ''}${tlsPart}${wsPart}`;
+      return `${safeName} = vmess, ${node.server}, ${node.port}, username=${node.uuid ?? ''}${tlsPart}${wsPart}`;
     case 'hysteria2':
-      return `${node.name} = hysteria2, ${node.server}, ${node.port}, password=${node.password ?? ''}${tlsPart}`;
+      return `${safeName} = hysteria2, ${node.server}, ${node.port}, password=${node.password ?? ''}${tlsPart}`;
     case 'tuic':
-      return `${node.name} = tuic-v5, ${node.server}, ${node.port}, uuid=${node.uuid ?? ''}, password=${node.password ?? ''}${tlsPart}`;
+      return `${safeName} = tuic-v5, ${node.server}, ${node.port}, uuid=${node.uuid ?? ''}, password=${node.password ?? ''}${tlsPart}`;
     case 'socks5':
-      return `${node.name} = socks5, ${node.server}, ${node.port}${node.username ? `, username=${node.username}` : ''}${node.password ? `, password=${node.password}` : ''}`;
+      return `${safeName} = socks5, ${node.server}, ${node.port}${node.username ? `, username=${node.username}` : ''}${node.password ? `, password=${node.password}` : ''}`;
     case 'http':
-      return `${node.name} = ${node.tls?.enabled ? 'https' : 'http'}, ${node.server}, ${node.port}${node.username ? `, username=${node.username}` : ''}${node.password ? `, password=${node.password}` : ''}`;
+      return `${safeName} = ${node.tls?.enabled ? 'https' : 'http'}, ${node.server}, ${node.port}${node.username ? `, username=${node.username}` : ''}${node.password ? `, password=${node.password}` : ''}`;
     case 'anytls':
-      return `${node.name} = anytls, ${node.server}, ${node.port}, password=${node.password ?? ''}${tlsPart}`;
+      return `${safeName} = anytls, ${node.server}, ${node.port}, password=${node.password ?? ''}${tlsPart}`;
     default:
-      return `${node.name} = custom, ${node.server}, ${node.port}`;
+      return `${safeName} = custom, ${node.server}, ${node.port}`;
   }
 }
 

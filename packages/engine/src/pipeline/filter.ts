@@ -32,10 +32,15 @@ function tryCompileRegex(pattern: string | undefined, flags = 'iu'): RegExp | nu
   }
 }
 
+export interface FilteredNodeEntry {
+  name: string;
+  reason: string;
+}
+
 export function filterNodes(
   nodes: readonly ProxyNode[],
   filters: NodePipeline['filters'],
-): { surviving: ProxyNode[]; filteredOutCount: number } {
+): { surviving: ProxyNode[]; filteredOutCount: number; excluded: FilteredNodeEntry[] } {
   const advExcludeRe = tryCompileRegex(filters.advancedExcludeRegex);
   const advIncludeRe = tryCompileRegex(filters.advancedIncludeRegex);
   const excludeKwLower = filters.excludeKeywords.map((k) => k.trim().toLowerCase()).filter(Boolean);
@@ -48,26 +53,32 @@ export function filterNodes(
       : null;
 
   const surviving: ProxyNode[] = [];
+  const excluded: FilteredNodeEntry[] = [];
 
   for (const node of nodes) {
     const rawName = node.name;
 
     // 1. OpenClash-Rules exclude_remarks BEFORE source prefixing
     if (filters.excludeInfoNodes && EXCLUDE_REMARKS_RE.test(rawName)) {
+      excluded.push({ name: rawName, reason: 'info-node (exclude_remarks)' });
       continue;
     }
 
     // 2. Protocol allowlist
     if (protocolSet && !protocolSet.has(node.protocol)) {
+      excluded.push({ name: rawName, reason: `protocol (${node.protocol})` });
       continue;
     }
 
     // 3. Keyword filters
     const lowerName = rawName.toLowerCase();
-    if (excludeKwLower.some((kw) => lowerName.includes(kw))) {
+    const matchedExKw = excludeKwLower.find((kw) => lowerName.includes(kw));
+    if (matchedExKw) {
+      excluded.push({ name: rawName, reason: `exclude-keyword (${matchedExKw})` });
       continue;
     }
     if (includeKwLower.length > 0 && !includeKwLower.some((kw) => lowerName.includes(kw))) {
+      excluded.push({ name: rawName, reason: 'include-keyword (unmatched)' });
       continue;
     }
 
@@ -75,18 +86,23 @@ export function filterNodes(
     const multiplier = node.meta?.detectedMultiplier ?? detectMultiplier(rawName);
     if (filters.multiplierFilter.enabled) {
       if (multiplier === undefined) {
-        if (!filters.multiplierFilter.includeUnknown) continue;
+        if (!filters.multiplierFilter.includeUnknown) {
+          excluded.push({ name: rawName, reason: 'multiplier (unknown)' });
+          continue;
+        }
       } else {
         if (
           filters.multiplierFilter.minMultiplier !== undefined &&
           multiplier < filters.multiplierFilter.minMultiplier
         ) {
+          excluded.push({ name: rawName, reason: `multiplier (${multiplier}x < ${filters.multiplierFilter.minMultiplier}x)` });
           continue;
         }
         if (
           filters.multiplierFilter.maxMultiplier !== undefined &&
           multiplier > filters.multiplierFilter.maxMultiplier
         ) {
+          excluded.push({ name: rawName, reason: `multiplier (${multiplier}x > ${filters.multiplierFilter.maxMultiplier}x)` });
           continue;
         }
       }
@@ -95,17 +111,21 @@ export function filterNodes(
     // 5. Region detection & filter
     const region = node.meta?.detectedRegion ?? detectNodeRegion(rawName);
     if (excludeRegionsSet.size > 0 && region && excludeRegionsSet.has(region.toUpperCase())) {
+      excluded.push({ name: rawName, reason: `exclude-region (${region})` });
       continue;
     }
     if (includeRegionsSet.size > 0 && (!region || !includeRegionsSet.has(region.toUpperCase()))) {
+      excluded.push({ name: rawName, reason: `include-region (${region ?? 'unknown'})` });
       continue;
     }
 
     // 6. Advanced regex
     if (advExcludeRe && advExcludeRe.test(rawName)) {
+      excluded.push({ name: rawName, reason: 'advanced-exclude-regex' });
       continue;
     }
     if (advIncludeRe && !advIncludeRe.test(rawName)) {
+      excluded.push({ name: rawName, reason: 'advanced-include-regex' });
       continue;
     }
 
@@ -125,5 +145,6 @@ export function filterNodes(
   return {
     surviving,
     filteredOutCount: nodes.length - surviving.length,
+    excluded,
   };
 }

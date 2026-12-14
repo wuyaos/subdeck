@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { TemplateIRv1Schema } from '../ir/schema';
+import { PlatformFilterSchema, TemplateIRv1Schema } from '../ir/schema';
 import { DiagnosticSchema } from './diagnostics';
 import { ProxyNodeSchema, ProxyProtocolSchema } from './proxy-node';
 
@@ -269,8 +269,36 @@ export const QueryOverridesSchema = z.object({
   groupEmoji: z.boolean().optional(),
   full: z.boolean().optional(),
   ruleMirror: RuleMirrorSchema.optional(),
+  platform: PlatformFilterSchema.optional(),
 });
 export type QueryOverrides = z.infer<typeof QueryOverridesSchema>;
+
+export const SimulateRouteRequestSchema = z.object({
+  ir: TemplateIRv1Schema,
+  input: z.string().trim().min(1).max(512),
+  portId: z.string().default('main'),
+  platform: PlatformFilterSchema.default('all'),
+  processName: z.string().trim().max(256).optional(),
+  srcIp: z.string().trim().max(64).optional(),
+  dstPort: z.number().int().min(1).max(65535).optional(),
+});
+export type SimulateRouteRequest = z.infer<typeof SimulateRouteRequestSchema>;
+
+export const SimulateRouteResponseSchema = z.object({
+  matched: z.boolean(),
+  portId: z.string(),
+  platform: PlatformFilterSchema,
+  matchSource: z.enum(['custom-rule', 'ruleset', 'port-direct-proxy', 'port-bypass', 'final']),
+  ruleId: z.string().optional(),
+  ruleSetId: z.string().optional(),
+  ruleSetName: z.string().optional(),
+  matchedLine: z.string(),
+  targetKind: z.enum(['builtin', 'group']),
+  targetId: z.string(),
+  targetName: z.string(),
+  notes: z.array(z.string()).default([]),
+});
+export type SimulateRouteResponse = z.infer<typeof SimulateRouteResponseSchema>;
 
 export const ProfileSummaryDtoSchema = z.object({
   id: z.string(),

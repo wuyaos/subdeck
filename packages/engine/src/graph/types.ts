@@ -4,6 +4,7 @@ import type {
   CompileStats,
   CustomRule,
   Diagnostic,
+  PlatformFilter,
   ProxyGroupSpec,
   ProxyNode,
   RuleMirror,
@@ -35,6 +36,7 @@ export interface ResolvedGroup {
 export interface ResolvedCompilePlan {
   ir: TemplateIRv1;
   mode: 'validate' | 'preview' | 'distribute';
+  platform?: PlatformFilter;
   publicBaseUrl?: string;
   ruleMirror?: RuleMirror;
   ruleMirrorProxyPrefix?: string | null;

@@ -1,33 +1,53 @@
 import type { Diagnostic, NodePipeline, ProxyNode } from '@subdeck/shared';
 import { deduplicateNodes } from './dedup';
 import { detectNodeRegion, evaluateEmojiTag } from './emoji';
-import { filterNodes } from './filter';
+import { detectMultiplier, filterNodes, type FilteredNodeEntry } from './filter';
 import {
   applyFlagFronting,
   applySourcePrefix,
   applyStringReplacements,
+  buildCleanBadgeName,
   disambiguateNodeNames,
+  extractLineTags,
   insertEmojiAfterPrefix,
   normalizeNodeWhitespace,
   splitSourcePrefix,
   stripOldEmojis,
 } from './rename';
 
+export interface PipelineRenameEntry {
+  nodeId: string;
+  originalName: string;
+  finalName: string;
+  sourceName: string;
+  region?: string;
+}
+
 export interface PipelineRunResult {
   nodes: ProxyNode[];
   inputNodeCount: number;
   filteredOutCount: number;
   dedupedCount: number;
+  excludedNodes: FilteredNodeEntry[];
+  renamePreview: PipelineRenameEntry[];
   diagnostics: Diagnostic[];
 }
+
+const DEFAULT_CLEAN_BADGES_CONFIG: NonNullable<NodePipeline['rename']['cleanBadges']> = {
+  sourceLayout: 'flag_first',
+  autoHideSingleSource: true,
+  preserveManualName: true,
+  showMultiplier: true,
+  hideOneXMultiplier: true,
+  extractLineTags: true,
+  maxUnlockBadges: 4,
+};
 
 /**
  * Execute the canonical 5-stage node processing pipeline:
  *  Stage A: `exclude_remarks` + visual filters (BEFORE `[source]` prefix!)
  *  Stage B: Deduplication
- *  Stage C: Optional `[source]` prefixing (`prefixTag || sourceName`)
- *  Stage D: Flag-fronting (`rename=`) preserving `[source]` prefix & collapsing spaces
- *  Stage E: Emoji tagging (364 rules + custom) + string replacements + whitespace + unique name disambiguation
+ *  Stage C..E: Classic rename OR Clean-Badges / Custom stable-slot rename
  */
 export function runNodePipeline(
   inputNodes: readonly ProxyNode[],
@@ -37,7 +57,7 @@ export function runNodePipeline(
   const inputNodeCount = inputNodes.length;
 
   // Stage A: Exclude remarks + visual filters (pre-source-prefix)
-  const { surviving, filteredOutCount } = filterNodes(inputNodes, pipeline.filters);
+  const { surviving, filteredOutCount, excluded } = filterNodes(inputNodes, pipeline.filters);
 
   // Stage B: Dedup
   const { nodes: dedupedNodes, dedupedCount } = deduplicateNodes(surviving, pipeline.dedup);
@@ -52,43 +72,97 @@ export function runNodePipeline(
     });
   }
 
-  // Stage C, D, E: Prefix -> Flag-fronting -> Emoji tagging -> Replacements -> Whitespace
+  const preset = pipeline.rename.preset ?? 'classic';
+  const cleanCfg = {
+    ...DEFAULT_CLEAN_BADGES_CONFIG,
+    ...(pipeline.rename.cleanBadges ?? {}),
+  };
+
+  // Count distinct non-manual sources for autoHideSingleSource
+  const distinctSources = new Set(
+    dedupedNodes
+      .filter((n) => !n.meta?.isManual)
+      .map((n) => (n.meta?.prefixTag || n.meta?.sourceName || n.meta?.sourceId || '').trim())
+      .filter(Boolean),
+  );
+  const isSingleSource = distinctSources.size <= 1;
+
+  // Stable slot counters keyed by (sourceId, region)
+  const slotCounters = new Map<string, number>();
+
   const renamedNames: string[] = [];
   const processedNodes: ProxyNode[] = [];
+  const originalNames: string[] = [];
 
   for (const node of dedupedNodes) {
-    // Stage C: Source prefixing
-    let name = applySourcePrefix(node.name, node.meta, pipeline.rename.sourcePrefix);
+    originalNames.push(node.name);
+    let name: string;
+    let detectedRegion = node.meta?.detectedRegion ?? detectNodeRegion(node.name);
 
-    // Optional removeOldEmoji before fronting/tagging
-    if (pipeline.rename.emojiTagging.enabled && pipeline.rename.emojiTagging.removeOldEmoji) {
-      name = stripOldEmojis(name);
-    }
+    if (preset === 'clean_badges' || preset === 'custom') {
+      const sourceKey = node.meta?.sourceId ?? 'default';
+      const sourceLabel = (node.meta?.prefixTag || node.meta?.sourceName || '').trim() || undefined;
+      const regionKey = (detectedRegion ?? 'OTHER').toUpperCase();
+      const slotKey = `${sourceKey}::${regionKey}`;
+      const slotIndex = (slotCounters.get(slotKey) ?? 0) + 1;
+      slotCounters.set(slotKey, slotIndex);
 
-    // Stage D: Flag-fronting
-    if (pipeline.rename.flagFronting) {
-      name = applyFlagFronting(name);
-    }
+      const matchedEmoji = pipeline.rename.emojiTagging.enabled
+        ? evaluateEmojiTag(node.name, pipeline.rename.emojiTagging)
+        : undefined;
+      const multiplier = node.meta?.detectedMultiplier ?? detectMultiplier(node.name);
+      const lineTags = extractLineTags(node.name);
 
-    // Stage E: Emoji tagging (evaluated against node body so [Source] doesn't pollute matching)
-    let detectedRegion = node.meta?.detectedRegion;
-    if (pipeline.rename.emojiTagging.enabled) {
-      const { body } = splitSourcePrefix(name);
-      const matchedEmoji = evaluateEmojiTag(body, pipeline.rename.emojiTagging);
-      if (matchedEmoji) {
-        name = insertEmojiAfterPrefix(name, matchedEmoji);
+      name = buildCleanBadgeName({
+        rawName: node.name,
+        regionCode: detectedRegion,
+        flagEmoji: matchedEmoji ?? undefined,
+        sourceLabel,
+        slotIndex,
+        multiplier,
+        lineTags,
+        isManual: Boolean(node.meta?.isManual),
+        config: cleanCfg,
+        isSingleSource,
+        preset,
+      });
+
+      if (pipeline.rename.replacements.length > 0) {
+        name = applyStringReplacements(name, pipeline.rename.replacements);
       }
-      detectedRegion = detectNodeRegion(body) ?? detectedRegion;
-    }
+      if (pipeline.rename.normalizeWhitespace) {
+        name = normalizeNodeWhitespace(name);
+      }
+    } else {
+      // Classic Stage C: Source prefixing
+      name = applySourcePrefix(node.name, node.meta, pipeline.rename.sourcePrefix);
 
-    // Custom string replacements
-    if (pipeline.rename.replacements.length > 0) {
-      name = applyStringReplacements(name, pipeline.rename.replacements);
-    }
+      if (pipeline.rename.emojiTagging.enabled && pipeline.rename.emojiTagging.removeOldEmoji) {
+        name = stripOldEmojis(name);
+      }
 
-    // Normalize whitespace
-    if (pipeline.rename.normalizeWhitespace) {
-      name = normalizeNodeWhitespace(name);
+      // Stage D: Flag-fronting
+      if (pipeline.rename.flagFronting) {
+        name = applyFlagFronting(name);
+      }
+
+      // Stage E: Emoji tagging
+      if (pipeline.rename.emojiTagging.enabled) {
+        const { body } = splitSourcePrefix(name);
+        const matchedEmoji = evaluateEmojiTag(body, pipeline.rename.emojiTagging);
+        if (matchedEmoji) {
+          name = insertEmojiAfterPrefix(name, matchedEmoji);
+        }
+        detectedRegion = detectNodeRegion(body) ?? detectedRegion;
+      }
+
+      if (pipeline.rename.replacements.length > 0) {
+        name = applyStringReplacements(name, pipeline.rename.replacements);
+      }
+
+      if (pipeline.rename.normalizeWhitespace) {
+        name = normalizeNodeWhitespace(name);
+      }
     }
 
     renamedNames.push(name);
@@ -116,11 +190,21 @@ export function runNodePipeline(
     name: finalNames[idx]!,
   }));
 
+  const renamePreview: PipelineRenameEntry[] = finalNodes.map((node, idx) => ({
+    nodeId: node.id,
+    originalName: originalNames[idx]!,
+    finalName: node.name,
+    sourceName: node.meta?.sourceName ?? 'default',
+    region: node.meta?.detectedRegion,
+  }));
+
   return {
     nodes: finalNodes,
     inputNodeCount,
     filteredOutCount,
     dedupedCount,
+    excludedNodes: excluded,
+    renamePreview,
     diagnostics,
   };
 }

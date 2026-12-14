@@ -16,6 +16,7 @@
   },
   "dependencies": {
     "@subdeck/shared": "workspace:*",
+    "ipaddr.js": "^2.5.0",
     "yaml": "^2.7.1"
   },
   "devDependencies": {

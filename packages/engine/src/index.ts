@@ -31,15 +31,43 @@ export {
   type ParseSourceMeta,
 } from './parsers/index';
 
-export { runNodePipeline, type PipelineRunResult } from './pipeline/run-pipeline';
+export { runNodePipeline, type PipelineRunResult, type PipelineRenameEntry } from './pipeline/run-pipeline';
 export { matchBuiltinEmoji, detectNodeRegion, flagEmojiToIso2 } from './pipeline/emoji';
-export { detectMultiplier, filterNodes, toJsFlagRegex } from './pipeline/filter';
+export { detectMultiplier, filterNodes, toJsFlagRegex, type FilteredNodeEntry } from './pipeline/filter';
 export {
   applyFlagFronting,
   applySourcePrefix,
+  buildCleanBadgeName,
   disambiguateNodeNames,
+  extractLineTags,
   insertEmojiAfterPrefix,
+  iso2ToFlagEmoji,
+  regionCodeToLabel,
+  sanitizeP1NodeName,
+  type CleanBadgeNameInput,
 } from './pipeline/rename';
+
+export {
+  ANDROID_PKG_RE,
+  detectPlatformFromUserAgent,
+  expandCustomRuleValues,
+  getCustomRulePorts,
+  hasActiveProcessRules,
+  inferDefaultPlatforms,
+  isAndroidPackageName,
+  isProcessRuleType,
+  resolveEffectivePlatform,
+  resolvePortCustomRuleTarget,
+  ruleAppliesToPlatform,
+  ruleAppliesToPort,
+} from './rules/custom-rules';
+export {
+  clashYamlToCustomRules,
+  customRulesToClashYaml,
+  type CustomRulesYamlParseResult,
+  type YamlParseError,
+} from './rules/custom-rules-yaml';
+export { simulateRoute, type RouteSimulationInput } from './rules/route-simulator';
 
 export { resolveTemplateGraph } from './graph/resolve';
 export { buildClientViewSnapshot } from './graph/client-view';
