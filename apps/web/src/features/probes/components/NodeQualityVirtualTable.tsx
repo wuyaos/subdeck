@@ -1,25 +1,32 @@
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { CheckCircle2, Search, ShieldAlert, XCircle } from 'lucide-react';
-import { useRef } from 'react';
-import { Badge, Card, Input, Select } from '@/components/ui/Primitives';
+import { useMemo, useRef } from 'react';
+import { Badge, Button, Card, Input, Select } from '@/components/ui/Primitives';
 import type { NodeQualityFilter } from '../hooks/useNodeQualityFilter';
+import { deriveBadgeFilterOptionGroups } from '../lib/catalog-options';
+import { NODE_QUALITY_SORT_OPTIONS, type NodeQualitySortMode } from '../lib/node-quality-sort';
 
 export interface NodeQualityVirtualTableProps {
   filter: NodeQualityFilter;
   totalNodes: number;
   selectedNodeIds: Set<string>;
+  onSelectAllFiltered: () => void;
+  onClearSelection: () => void;
   onToggleSelect: (nodeId: string) => void;
 }
 
-/** 筛选栏 + 虚拟化节点表（同一 Card 内，保证与 v2 版布局一致）。 */
+/** 筛选/排序栏 + 虚拟化节点表（同一 Card 内，保证与 v2 版布局一致）。 */
 export function NodeQualityVirtualTable({
   filter,
   totalNodes,
   selectedNodeIds,
+  onSelectAllFiltered,
+  onClearSelection,
   onToggleSelect,
 }: NodeQualityVirtualTableProps) {
   const parentRef = useRef<HTMLDivElement>(null);
   const { filteredNodes, regions } = filter;
+  const badgeGroups = useMemo(() => deriveBadgeFilterOptionGroups(), []);
 
   const rowVirtualizer = useVirtualizer({
     count: filteredNodes.length,
@@ -58,13 +65,26 @@ export function NodeQualityVirtualTable({
           className="h-8 w-auto text-xs"
         >
           <option value="ALL">全部解锁</option>
-          <option value="openai">OpenAI / GPT</option>
-          <option value="claude">Claude</option>
-          <option value="gemini">Gemini</option>
-          <option value="netflix">Netflix</option>
-          <option value="disney">Disney+</option>
-          <option value="youtube">YouTube</option>
-          <option value="CF_DRIFT">CF 双位置漂移</option>
+          {badgeGroups.map((g) => (
+            <optgroup key={g.dimensionId} label={g.dimensionLabel}>
+              {g.options.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </optgroup>
+          ))}
+        </Select>
+        <Select
+          value={filter.sortMode}
+          onChange={(e) => filter.setSortMode(e.target.value as NodeQualitySortMode)}
+          className="h-8 w-auto text-xs"
+        >
+          {NODE_QUALITY_SORT_OPTIONS.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
         </Select>
         <button
           type="button"
@@ -88,8 +108,24 @@ export function NodeQualityVirtualTable({
         >
           仅家宽/原生
         </button>
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={filteredNodes.length === 0}
+          onClick={onSelectAllFiltered}
+        >
+          全选当前筛选结果 ({filteredNodes.length})
+        </Button>
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={selectedNodeIds.size === 0}
+          onClick={onClearSelection}
+        >
+          清空选择
+        </Button>
         <span className="text-xs text-slate-400">
-          显示 {filteredNodes.length} / {totalNodes}
+          显示 {filteredNodes.length} / {totalNodes} · 已选 {selectedNodeIds.size}
         </span>
       </div>
 

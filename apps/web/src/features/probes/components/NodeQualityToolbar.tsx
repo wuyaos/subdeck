@@ -1,13 +1,12 @@
-import type { ProbePluginInfo } from '@subdeck/shared';
-import { Activity, Gauge, Play, RefreshCw, Settings2 } from 'lucide-react';
+import { Activity, CalendarClock, Gauge, Play, RefreshCw, Settings2, Square } from 'lucide-react';
 import { Badge, Button, Card } from '@/components/ui/Primitives';
 import type { ProbeProgress } from '../hooks/useProbeStream';
+import { PluginCatalogPicker } from './PluginCatalogPicker';
 
 export interface NodeQualityToolbarProps {
   coreAvailable: boolean;
   probing: boolean;
   progress: ProbeProgress | null;
-  plugins: ProbePluginInfo[];
   activePluginIds: string[];
   selectedCount: number;
   totalNodes: number;
@@ -16,15 +15,16 @@ export interface NodeQualityToolbarProps {
   onTogglePlugin: (pluginId: string) => void;
   onSpeedTest: () => void;
   onRunProbe: () => void;
+  onStopProbe: () => void;
+  onOpenSchedule: () => void;
   onRefresh: () => void;
 }
 
-/** 顶部操作栏：内核状态、检测项抽屉、体检按钮与 SSE 实时进度条。 */
+/** 顶部操作栏：内核状态、检测项抽屉、定时/告警入口、体检/停止按钮与 SSE 实时进度条。 */
 export function NodeQualityToolbar({
   coreAvailable,
   probing,
   progress,
-  plugins,
   activePluginIds,
   selectedCount,
   totalNodes,
@@ -33,6 +33,8 @@ export function NodeQualityToolbar({
   onTogglePlugin,
   onSpeedTest,
   onRunProbe,
+  onStopProbe,
+  onOpenSchedule,
   onRefresh,
 }: NodeQualityToolbarProps) {
   return (
@@ -54,6 +56,10 @@ export function NodeQualityToolbar({
             <Settings2 className="h-3.5 w-3.5" />
             检测项 ({activePluginIds.length})
           </Button>
+          <Button size="sm" variant="outline" onClick={onOpenSchedule}>
+            <CalendarClock className="h-3.5 w-3.5" />
+            定时与告警设置
+          </Button>
           <Button
             size="sm"
             variant="outline"
@@ -72,6 +78,12 @@ export function NodeQualityToolbar({
             <Play className="h-3.5 w-3.5" />
             {selectedCount > 0 ? `体检选中 (${selectedCount})` : '一键全量体检'}
           </Button>
+          {probing && (
+            <Button size="sm" variant="danger" onClick={onStopProbe}>
+              <Square className="h-3.5 w-3.5" />
+              停止检测
+            </Button>
+          )}
           <Button size="sm" variant="outline" onClick={onRefresh}>
             <RefreshCw className="h-3.5 w-3.5" />
           </Button>
@@ -80,24 +92,8 @@ export function NodeQualityToolbar({
 
       {/* Plugin Config Drawer */}
       {configOpen && (
-        <div className="mt-3 flex flex-wrap gap-1.5 border-t border-slate-100 pt-3 dark:border-slate-800">
-          {plugins.map((p) => {
-            const active = activePluginIds.includes(p.id);
-            return (
-              <button
-                key={p.id}
-                type="button"
-                onClick={() => onTogglePlugin(p.id)}
-                className={`cursor-pointer rounded-lg border px-2.5 py-1 text-xs transition-colors ${
-                  active
-                    ? 'border-indigo-500 bg-indigo-600 text-white'
-                    : 'border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
-                }`}
-              >
-                {p.name} ({p.badge})
-              </button>
-            );
-          })}
+        <div className="mt-3 border-t border-slate-100 pt-3 dark:border-slate-800">
+          <PluginCatalogPicker selectedIds={activePluginIds} onToggle={onTogglePlugin} />
         </div>
       )}
 

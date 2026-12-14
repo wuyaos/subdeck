@@ -47,6 +47,21 @@ function normalizeRow(row: unknown[]): unknown[] {
 }
 
 /**
+ * Idempotent column migrations for pre-existing local databases. `INITIAL_SCHEMA_SQL` is
+ * all `CREATE TABLE IF NOT EXISTS`, so columns added in later releases never appear on old
+ * files — add them here with `ALTER TABLE`, swallowing only the "duplicate column" error.
+ */
+function applyLocalColumnMigrations(sqlite: DatabaseSync): void {
+  try {
+    sqlite.exec(
+      "ALTER TABLE `profiles` ADD COLUMN `default_platform` text DEFAULT 'auto' NOT NULL;",
+    );
+  } catch (err) {
+    if (!(err instanceof Error && /duplicate column name/i.test(err.message))) throw err;
+  }
+}
+
+/**
  * Creates a local SQLite runtime backed by Node's built-in `node:sqlite` (`DatabaseSync`)
  * and `drizzle-orm/sqlite-proxy`. Zero native C++ addons required.
  */
@@ -67,6 +82,8 @@ export function createLocalDbRuntime(options: LocalDbOptions): DbRuntime {
   if (options.autoMigrate !== false) {
     sqlite.exec(INITIAL_SCHEMA_SQL);
   }
+
+  applyLocalColumnMigrations(sqlite);
 
   const db = drizzle(
     async (sql, params, method) => {

@@ -181,6 +181,7 @@ export async function restoreFullBackup(
         tokenEnc: await encryptAesGcm(prof.token, deps.appSecret),
         tokenPrefix: prof.token.slice(0, 8),
         defaultTarget: prof.defaultTarget,
+        defaultPlatform: prof.defaultPlatform,
         queryOverridesJson: JSON.stringify(prof.queryOverrides),
         enabled: prof.enabled ? 1 : 0,
         autoSyncOnFetch: prof.autoSyncOnFetch ? 1 : 0,

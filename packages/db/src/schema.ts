@@ -125,6 +125,7 @@ export const profiles = sqliteTable(
     tokenEnc: text('token_enc').notNull(),
     tokenPrefix: text('token_prefix').notNull(),
     defaultTarget: text('default_target').notNull().default('auto'),
+    defaultPlatform: text('default_platform').notNull().default('auto'),
     queryOverridesJson: text('query_overrides_json').notNull().default('{}'),
     enabled: integer('enabled').notNull().default(1),
     autoSyncOnFetch: integer('auto_sync_on_fetch').notNull().default(0),

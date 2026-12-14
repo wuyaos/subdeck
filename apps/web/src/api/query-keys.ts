@@ -42,6 +42,11 @@ export const queryKeys = {
     health: () => ['probe-health'] as const,
   },
 
+  settings: {
+    /** 定时体检 / 告警配置（GET/PUT /api/settings/probe）；键为 ['system-settings'] 的子前缀。 */
+    probe: () => ['system-settings', 'probe'] as const,
+  },
+
   system: {
     health: () => ['system-health'] as const,
     settings: () => ['system-settings'] as const,

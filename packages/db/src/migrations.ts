@@ -106,6 +106,7 @@ CREATE TABLE IF NOT EXISTS \`profiles\` (
   \`token_enc\` text NOT NULL,
   \`token_prefix\` text NOT NULL,
   \`default_target\` text DEFAULT 'auto' NOT NULL,
+  \`default_platform\` text DEFAULT 'auto' NOT NULL,
   \`query_overrides_json\` text DEFAULT '{}' NOT NULL,
   \`enabled\` integer DEFAULT 1 NOT NULL,
   \`auto_sync_on_fetch\` integer DEFAULT 0 NOT NULL,

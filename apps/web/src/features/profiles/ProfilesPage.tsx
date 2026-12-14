@@ -39,6 +39,14 @@ import {
 import { useToast } from '@/components/ui/Toast';
 import { getClientSchemeUrl, launchClient, type SupportedClient } from '@/lib/client-launcher';
 import { copyToClipboard, formatRelativeTime, TARGET_FORMAT_META } from '@/lib/format';
+import { PlatformBadge } from './PlatformBadge';
+import { PlatformRoleSelector } from './PlatformRoleSelector';
+import {
+  buildProfileFormState,
+  buildProfilePayload,
+  createEmptyProfileForm,
+  type ProfileFormState,
+} from './profile-form';
 
 const TARGET_FORMATS: TargetFormat[] = [
   'mihomo',
@@ -75,7 +83,7 @@ export function ProfilesPage({
   const [editModalOpen, setEditModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [modalMode, setModalMode] = useState<'create' | 'edit' | 'clone'>('create');
-  const [form, setForm] = useState({
+  const [form, setForm] = useState<ProfileFormState>({
     name: '',
     description: '',
     templateId: '',
@@ -83,6 +91,7 @@ export function ProfilesPage({
     includeAllManualNodes: true,
     manualNodeIds: [] as string[],
     defaultTarget: 'auto' as ProfileTarget,
+    defaultPlatform: 'auto',
     ipv6: '' as '' | 'true' | 'false',
     threshold: '',
     groupEmoji: '' as '' | 'true' | 'false',
@@ -120,23 +129,7 @@ export function ProfilesPage({
 
   const saveMutation = useMutation({
     mutationFn: async () => {
-      const queryOverrides = {
-        ...(form.ipv6 !== '' ? { ipv6: form.ipv6 === 'true' } : {}),
-        ...(form.threshold !== '' ? { threshold: Math.max(0, Number(form.threshold) || 0) } : {}),
-        ...(form.groupEmoji !== '' ? { groupEmoji: form.groupEmoji === 'true' } : {}),
-      };
-      const payload = {
-        name: form.name.trim(),
-        description: form.description,
-        templateId: form.templateId,
-        sourceIds: form.sourceIds,
-        includeAllManualNodes: form.includeAllManualNodes,
-        manualNodeIds: form.includeAllManualNodes ? [] : form.manualNodeIds,
-        defaultTarget: form.defaultTarget,
-        queryOverrides,
-        enabled: form.enabled,
-        autoSyncOnFetch: form.autoSyncOnFetch,
-      };
+      const payload = buildProfilePayload(form);
       if (editingId) {
         return api.updateProfile(editingId, payload);
       }
@@ -176,43 +169,15 @@ export function ProfilesPage({
     setModalMode('create');
     const defaultTpl = templates.find((t) => !t.isBuiltin) ?? templates[0];
     setForm({
-      name: '',
-      description: '',
+      ...createEmptyProfileForm(),
       templateId: defaultTpl?.id ?? '',
       sourceIds: sources.filter((s) => s.enabled).map((s) => s.id),
-      includeAllManualNodes: true,
-      manualNodeIds: [],
-      defaultTarget: 'auto',
-      ipv6: '',
-      threshold: '',
-      groupEmoji: '',
-      enabled: true,
-      autoSyncOnFetch: false,
     });
     setEditModalOpen(true);
   };
 
-  const buildFormFromProfile = (p: ProfileSummaryDto, nameOverride?: string) => ({
-    name: nameOverride ?? p.name,
-    description: p.description,
-    templateId: p.templateId,
-    sourceIds: [...p.sourceIds],
-    includeAllManualNodes: p.includeAllManualNodes,
-    manualNodeIds: [...p.manualNodeIds],
-    defaultTarget: p.defaultTarget,
-    ipv6: (p.queryOverrides.ipv6 === undefined ? '' : p.queryOverrides.ipv6 ? 'true' : 'false') as
-      | ''
-      | 'true'
-      | 'false',
-    threshold: p.queryOverrides.threshold === undefined ? '' : String(p.queryOverrides.threshold),
-    groupEmoji: (p.queryOverrides.groupEmoji === undefined
-      ? ''
-      : p.queryOverrides.groupEmoji
-        ? 'true'
-        : 'false') as '' | 'true' | 'false',
-    enabled: p.enabled,
-    autoSyncOnFetch: p.autoSyncOnFetch,
-  });
+  const buildFormFromProfile = (p: ProfileSummaryDto, nameOverride?: string) =>
+    buildProfileFormState(p, nameOverride);
 
   const openEdit = (p: ProfileSummaryDto) => {
     setEditingId(p.id);
@@ -318,6 +283,7 @@ export function ProfilesPage({
                           ? 'UA 自动识别'
                           : (TARGET_FORMAT_META[p.defaultTarget]?.shortLabel ?? p.defaultTarget)}
                       </Badge>
+                      <PlatformBadge platform={p.defaultPlatform} />
                       {p.description && (
                         <p
                           className="min-w-0 flex-1 truncate text-xs text-slate-500 dark:text-slate-400"
@@ -499,6 +465,13 @@ export function ProfilesPage({
             </FieldLabel>
           </div>
 
+          <FieldLabel label="默认下发平台" hint="链接未带 platform 参数时按此默认值下发">
+            <PlatformRoleSelector
+              value={form.defaultPlatform}
+              onChange={(v) => setForm((p) => ({ ...p, defaultPlatform: v }))}
+            />
+          </FieldLabel>
+
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <FieldLabel label="绑定策略模板">
               <Select
@@ -659,6 +632,9 @@ export function ProfilesPage({
       >
         {linksModalProfile && (
           <div className="space-y-4">
+            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+              链接不带 platform 参数时按此处默认值下发
+            </p>
             {/* Auto UA link */}
             <div className="rounded-xl border border-indigo-200 bg-indigo-50/60 p-3.5 dark:border-indigo-900/60 dark:bg-indigo-950/40">
               <div className="flex items-center justify-between gap-2">

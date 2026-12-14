@@ -448,6 +448,33 @@ describe('@subdeck/db repositories', () => {
       expect(await listProfileIdsByTemplate(rt, 'zz')).toEqual([]);
     });
 
+    it('persists defaultPlatform: auto fallback, explicit write, and update that keeps unspecified value', async () => {
+      const rt = open();
+      await insertTemplate(rt, tpl('t1'));
+
+      // 缺省行为：未传时落到列默认 'auto'
+      await insertProfile(rt, profile('pd1', 't1'));
+      expect((await getProfileById(rt, 'pd1'))?.defaultPlatform).toBe('auto');
+
+      // 显式写入持久化
+      await insertProfile(rt, profile('pd2', 't1', { defaultPlatform: 'router' }));
+      expect((await getProfileById(rt, 'pd2'))?.defaultPlatform).toBe('router');
+
+      // update 未传该字段时保持原值
+      await updateProfile(rt, 'pd2', { name: 'renamed' });
+      const renamed = await getProfileById(rt, 'pd2');
+      expect(renamed?.name).toBe('renamed');
+      expect(renamed?.defaultPlatform).toBe('router');
+
+      // update 显式改值生效
+      await updateProfile(rt, 'pd2', { defaultPlatform: 'all' });
+      expect((await getProfileById(rt, 'pd2'))?.defaultPlatform).toBe('all');
+
+      // 行↔DTO 映射一致性
+      const all = await listAllProfiles(rt);
+      expect(all.map((r) => r.defaultPlatform)).toEqual(['auto', 'all']);
+    });
+
     it('updateProfile rewrites reference json without touching other columns (delete-cleanup pattern)', async () => {
       const rt = open();
       await insertTemplate(rt, tpl('t1'));

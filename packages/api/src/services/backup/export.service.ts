@@ -1,3 +1,4 @@
+import type { PlatformRole } from '@subdeck/shared';
 import { decryptAesGcm, encryptBackupEnvelope } from '@subdeck/shared/crypto';
 import { TemplateIRv1Schema } from '@subdeck/shared/ir';
 import type {
@@ -122,6 +123,7 @@ export async function exportFullBackup(
       manualNodeIds: parseJsonArray<string>(row.manualNodeIdsJson),
       token: await decryptAesGcm(row.tokenEnc, deps.appSecret),
       defaultTarget: row.defaultTarget as ProfileTarget,
+      defaultPlatform: row.defaultPlatform as PlatformRole,
       queryOverrides: parseJsonObject<QueryOverrides>(row.queryOverridesJson, {}),
       enabled: row.enabled === 1,
       autoSyncOnFetch: row.autoSyncOnFetch === 1,

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { PlatformRoleSchema } from '../catalog/platforms';
 import { PlatformFilterSchema, TemplateIRv1Schema } from '../ir/schema';
 import { NodeHealthDtoSchema } from '../schemas/probe.schema';
 import { DiagnosticSchema } from './diagnostics';
@@ -356,6 +357,7 @@ export const ProfileSummaryDtoSchema = z.object({
   manualNodeIds: z.array(z.string()),
   tokenPrefix: z.string(),
   defaultTarget: ProfileTargetSchema,
+  defaultPlatform: PlatformRoleSchema,
   queryOverrides: QueryOverridesSchema,
   enabled: z.boolean(),
   autoSyncOnFetch: z.boolean(),
@@ -381,6 +383,7 @@ export const CreateProfileRequestSchema = z.object({
   includeAllManualNodes: z.boolean().default(true),
   manualNodeIds: z.array(z.string()).default([]),
   defaultTarget: ProfileTargetSchema.default('auto'),
+  defaultPlatform: PlatformRoleSchema.optional(),
   queryOverrides: QueryOverridesSchema.default({}),
   enabled: z.boolean().default(true),
   autoSyncOnFetch: z.boolean().default(false),
@@ -658,6 +661,7 @@ export const BackupProfileRecordSchema = z.object({
   manualNodeIds: z.array(z.string()).default([]),
   token: z.string().min(1),
   defaultTarget: ProfileTargetSchema.default('auto'),
+  defaultPlatform: PlatformRoleSchema.default('auto'),
   queryOverrides: QueryOverridesSchema.default({}),
   enabled: z.boolean().default(true),
   autoSyncOnFetch: z.boolean().default(false),

@@ -4,6 +4,7 @@ import {
   normalizeTargetAlias,
   resolveEffectivePlatform,
 } from '@subdeck/engine';
+import type { PlatformRole } from '@subdeck/shared';
 import { sha256Hex } from '@subdeck/shared/crypto';
 import { TemplateIRv1Schema } from '@subdeck/shared/ir';
 import type { QueryOverrides, TargetFormat } from '@subdeck/shared/models';
@@ -33,6 +34,7 @@ import {
   parsePlatformQuery,
   toBase64Utf8Web,
 } from './params';
+import { resolveProfilePlatform } from './profile-platform';
 
 /** GET/HEAD /sub/:token — full subscription delivery pipeline. */
 export async function handleSubRequest(c: Context<AppHonoEnv>, deps: AppDeps): Promise<Response> {
@@ -79,7 +81,12 @@ export async function handleSubRequest(c: Context<AppHonoEnv>, deps: AppDeps): P
   const fullParam = parseBoolQuery(c.req.query('full'));
   const mirrorParam = parseMirrorQuery(c.req.query('mirror'));
   const platformParam = parsePlatformQuery(c.req.query('platform'));
-  const effectivePlatform = resolveEffectivePlatform(platformParam ?? baseOverrides.platform, ua);
+  const requestedPlatform = resolveProfilePlatform({
+    queryParam: platformParam,
+    profileDefault: profile.defaultPlatform as PlatformRole | undefined,
+    overridePlatform: baseOverrides.platform,
+  });
+  const effectivePlatform = resolveEffectivePlatform(requestedPlatform, ua);
 
   const mergedOverrides: QueryOverrides = {
     ...baseOverrides,

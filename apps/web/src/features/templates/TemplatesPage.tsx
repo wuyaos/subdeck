@@ -43,8 +43,8 @@ import {
 import { useToast } from '@/components/ui/Toast';
 import { downloadTextFile } from '@/lib/format';
 import { DnsTab } from './DnsTab';
-import { NodePipelineTab } from './NodePipelineTab';
 import { OverridesTab } from './OverridesTab';
+import { NodePipelineTab } from './pipeline-sandbox';
 import { useUndoableTemplate } from './routing/useUndoableTemplate';
 import { StrategyRoutingTab } from './StrategyRoutingTab';
 

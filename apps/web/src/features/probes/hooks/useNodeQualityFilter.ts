@@ -1,5 +1,7 @@
 import type { NodeHealthListResponse } from '@subdeck/shared';
 import { useMemo, useState } from 'react';
+import { matchesBadgeFilter } from '../lib/catalog-options';
+import { type NodeQualitySortMode, sortNodeQualityRows } from '../lib/node-quality-sort';
 
 export type NodeQualityRow = NodeHealthListResponse['nodes'][number];
 
@@ -9,18 +11,39 @@ export interface NodeQualityFilterCriteria {
   onlyAlive: boolean;
   onlyResidential: boolean;
   badgeFilter: string;
+  sortMode: NodeQualitySortMode;
 }
 
+export interface NodeQualityFilter extends NodeQualityFilterCriteria {
+  setSearch: (v: string) => void;
+  setRegionFilter: (v: string) => void;
+  setBadgeFilter: (v: string) => void;
+  setOnlyAlive: (updater: (prev: boolean) => boolean) => void;
+  setOnlyResidential: (updater: (prev: boolean) => boolean) => void;
+  setSortMode: (v: NodeQualitySortMode) => void;
+  regions: string[];
+  filteredNodes: NodeQualityRow[];
+}
+
+export const DEFAULT_FILTER_CRITERIA: NodeQualityFilterCriteria = {
+  search: '',
+  regionFilter: 'ALL',
+  badgeFilter: 'ALL',
+  onlyAlive: false,
+  onlyResidential: false,
+  sortMode: 'default',
+};
+
 /**
- * 纯过滤谓词，与 v2 `NodeQualityExplorer` 内联实现逐条等价。
- * 阶段三的四维排序在本函数之上扩展，不要改动既有分支语义。
+ * 纯函数过滤 + 排序（排序委托 lib/node-quality-sort，离线/无数据行在各排序模式置底）。
+ * `criteria.badgeFilter` 取目录派生 value（插件 id 或 `CF_DRIFT`）。
  */
 export function filterNodes(
   allNodes: readonly NodeQualityRow[],
   c: NodeQualityFilterCriteria,
 ): NodeQualityRow[] {
   const q = c.search.trim().toLowerCase();
-  return allNodes.filter((n) => {
+  const filtered = allNodes.filter((n) => {
     if (
       q &&
       !n.name.toLowerCase().includes(q) &&
@@ -33,23 +56,20 @@ export function filterNodes(
     if (c.onlyAlive && !n.health?.alive) return false;
     if (c.onlyResidential && n.health?.ispType !== 'residential' && !n.health?.isNativeIp)
       return false;
-    if (c.badgeFilter !== 'ALL') {
-      if (c.badgeFilter === 'CF_DRIFT') {
-        if (n.health?.cfStatus !== 'ok_drift') return false;
-      } else if (!n.health?.checks?.[c.badgeFilter]?.ok) {
-        return false;
-      }
-    }
+    if (c.badgeFilter !== 'ALL' && !matchesBadgeFilter(n.health, c.badgeFilter)) return false;
     return true;
   });
+  return sortNodeQualityRows(filtered, c.sortMode);
 }
 
-export function useNodeQualityFilter(allNodes: readonly NodeQualityRow[]) {
+/** 筛选/排序状态 hook：状态与派生结果均在内部 memo 化。 */
+export function useNodeQualityFilter(allNodes: readonly NodeQualityRow[]): NodeQualityFilter {
   const [search, setSearch] = useState('');
   const [regionFilter, setRegionFilter] = useState('ALL');
   const [onlyAlive, setOnlyAlive] = useState(false);
   const [onlyResidential, setOnlyResidential] = useState(false);
   const [badgeFilter, setBadgeFilter] = useState('ALL');
+  const [sortMode, setSortMode] = useState<NodeQualitySortMode>('default');
 
   const regions = useMemo(() => {
     const set = new Set<string>();
@@ -58,11 +78,6 @@ export function useNodeQualityFilter(allNodes: readonly NodeQualityRow[]) {
     }
     return [...set].sort();
   }, [allNodes]);
-
-  const filteredNodes = useMemo(
-    () => filterNodes(allNodes, { search, regionFilter, onlyAlive, onlyResidential, badgeFilter }),
-    [allNodes, search, regionFilter, onlyAlive, onlyResidential, badgeFilter],
-  );
 
   return {
     search,
@@ -75,9 +90,20 @@ export function useNodeQualityFilter(allNodes: readonly NodeQualityRow[]) {
     setOnlyResidential,
     badgeFilter,
     setBadgeFilter,
+    sortMode,
+    setSortMode,
     regions,
-    filteredNodes,
+    filteredNodes: useMemo(
+      () =>
+        filterNodes(allNodes, {
+          search,
+          regionFilter,
+          onlyAlive,
+          onlyResidential,
+          badgeFilter,
+          sortMode,
+        }),
+      [allNodes, search, regionFilter, onlyAlive, onlyResidential, badgeFilter, sortMode],
+    ),
   };
 }
-
-export type NodeQualityFilter = ReturnType<typeof useNodeQualityFilter>;

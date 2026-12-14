@@ -1,5 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { api } from '@/api/client';
 import { queryKeys } from '@/api/query-keys';
 import { parseProbeStreamEvent, streamSse } from '@/api/sse-client';
 import { useToast } from '@/components/ui/Toast';
@@ -17,21 +18,79 @@ export interface ProbeProgress {
   current?: string;
 }
 
+/** stop() 发出显式中止后，等待服务端落库并回发 done 帧的最长时间（超时本地断流兜底）。 */
+const ABORT_GRACE_MS = 15_000;
+
 /**
  * `POST /api/probes/run` 的流式体检：持有 probing / progress 状态，逐帧消费 SSE，
  * 结束后失效 `probe-health`。
  *
  * 帧判型用 `data.type ?? event`（见 `parseProbeStreamEvent`），服务端 `error` 帧
  * 因此能真正弹出 toast；`done` 帧沿用既有的 `alive !== undefined && total !== undefined` 判定。
+ *
+ * stop() 的契约 C1 时序：先 POST /api/probes/abort（服务端把当前任务标记为显式中止，
+ * 编排器立刻结束并**落库已产出的部分结果**），随后保持 SSE 打开等待 `done{aborted:true}`
+ * 帧拿到精确的保留条数；若服务端迟迟不收尾，超时后本地 AbortController 兜底断流。
+ * 单纯断流（不调 abort）服务端会视为断连且不落库，因此顺序不可颠倒。
  */
 export function useProbeStream() {
   const qc = useQueryClient();
   const toast = useToast();
   const [probing, setProbing] = useState(false);
   const [progress, setProgress] = useState<ProbeProgress | null>(null);
+  const controllerRef = useRef<AbortController | null>(null);
+  const stoppedRef = useRef(false);
+  const graceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(
+    () => () => {
+      // 组件卸载：先显式中止（让服务端落库），再断流。
+      const controller = controllerRef.current;
+      if (controller && !stoppedRef.current) {
+        void api.abortProbeRun().catch(() => undefined);
+        stoppedRef.current = true;
+        controller.abort();
+      }
+      if (graceTimerRef.current !== null) clearTimeout(graceTimerRef.current);
+    },
+    [],
+  );
+
+  const stop = useCallback(async () => {
+    const controller = controllerRef.current;
+    if (!controller) return;
+    try {
+      const res = await api.abortProbeRun();
+      if (res.aborted) {
+        toast.info('正在停止检测', '服务端正在保存已产出的部分结果…');
+        stoppedRef.current = true;
+        // 不立即断流：等服务端 done{aborted:true} 帧（内含保留条数），超时再兜底断开。
+        if (graceTimerRef.current === null) {
+          graceTimerRef.current = setTimeout(() => {
+            stoppedRef.current = true;
+            controller.abort();
+            toast.warn('已停止检测', '服务端收尾较慢，结果保存完成后可刷新查看');
+          }, ABORT_GRACE_MS);
+        }
+      } else {
+        toast.info('当前没有进行中的检测任务');
+      }
+    } catch (err) {
+      // abort 请求本身失败：只能本地断流（服务端将视为断连、不落库）。
+      stoppedRef.current = true;
+      controller.abort();
+      toast.error(
+        '停止检测失败',
+        `已断开连接，本次结果不会保存：${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
+  }, [toast]);
 
   const runProbe = async (opts: ProbeRunOptions, pluginIds: string[], totalNodes: number) => {
     if (probing) return;
+    const controller = new AbortController();
+    controllerRef.current = controller;
+    stoppedRef.current = false;
     setProbing(true);
     setProgress({ completed: 0, total: opts.nodeIds?.length ?? totalNodes, alive: 0 });
 
@@ -45,6 +104,7 @@ export function useProbeStream() {
             pluginIds,
             speedTest: Boolean(opts.speedTest),
           },
+          signal: controller.signal,
         },
         (frame) => {
           const ev = parseProbeStreamEvent(frame);
@@ -64,6 +124,13 @@ export function useProbeStream() {
             );
           } else if (ev.message && ev.type === 'error') {
             toast.error('体检异常', ev.message);
+          } else if (ev.aborted) {
+            // 显式中止的收尾帧：total 即服务端本次落库的条数。
+            if (graceTimerRef.current !== null) {
+              clearTimeout(graceTimerRef.current);
+              graceTimerRef.current = null;
+            }
+            toast.success('已停止检测', `已保留 ${ev.total ?? 0} 条结果`);
           } else if (ev.alive !== undefined && ev.total !== undefined) {
             if (ev.skippedDirtyWrite) {
               toast.warn('存活率低于 10%，已跳过覆盖历史体检数据', `存活 ${ev.alive}/${ev.total}`);
@@ -75,12 +142,23 @@ export function useProbeStream() {
       );
       await qc.invalidateQueries({ queryKey: queryKeys.probes.health() });
     } catch (err) {
-      toast.error('体检启动失败', err instanceof Error ? err.message : String(err));
+      if (stoppedRef.current || (err instanceof Error && err.name === 'AbortError')) {
+        // 主动停止 / 兜底断流：不算失败；结果若已落库，失效缓存让其回显。
+        await qc.invalidateQueries({ queryKey: queryKeys.probes.health() }).catch(() => undefined);
+      } else {
+        toast.error('体检启动失败', err instanceof Error ? err.message : String(err));
+      }
     } finally {
+      if (graceTimerRef.current !== null) {
+        clearTimeout(graceTimerRef.current);
+        graceTimerRef.current = null;
+      }
+      controllerRef.current = null;
+      stoppedRef.current = false;
       setProbing(false);
       setProgress(null);
     }
   };
 
-  return { probing, progress, runProbe };
+  return { probing, progress, runProbe, stop };
 }

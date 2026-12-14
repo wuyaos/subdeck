@@ -1,4 +1,5 @@
 import type { ProfileRow } from '@subdeck/db';
+import type { PlatformRole } from '@subdeck/shared';
 import {
   decryptAesGcm,
   encryptAesGcm,
@@ -43,6 +44,7 @@ function toProfileSummary(row: ProfileRow, templateName?: string): ProfileSummar
     manualNodeIds: parseJsonArray<string>(row.manualNodeIdsJson),
     tokenPrefix: row.tokenPrefix,
     defaultTarget: row.defaultTarget as ProfileTarget,
+    defaultPlatform: row.defaultPlatform as PlatformRole,
     queryOverrides: parseJsonObject<QueryOverrides>(row.queryOverridesJson, {}),
     enabled: row.enabled === 1,
     autoSyncOnFetch: row.autoSyncOnFetch === 1,
@@ -111,6 +113,7 @@ export async function createProfile(
     tokenEnc,
     tokenPrefix,
     defaultTarget: body.defaultTarget,
+    defaultPlatform: body.defaultPlatform ?? 'auto',
     queryOverridesJson: JSON.stringify(body.queryOverrides),
     enabled: body.enabled ? 1 : 0,
     autoSyncOnFetch: body.autoSyncOnFetch ? 1 : 0,
@@ -185,6 +188,7 @@ export async function updateProfile(
         ? JSON.stringify(body.manualNodeIds)
         : existing.manualNodeIdsJson,
     defaultTarget: body.defaultTarget ?? existing.defaultTarget,
+    defaultPlatform: body.defaultPlatform ?? existing.defaultPlatform,
     queryOverridesJson:
       body.queryOverrides !== undefined
         ? JSON.stringify(body.queryOverrides)
