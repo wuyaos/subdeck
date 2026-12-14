@@ -257,11 +257,13 @@ export function createManagedCoreProbeAdapter(): ProbeAdapter {
         }
 
         const serializedProxies = buildTempMihomoProxies(taggedNodes);
+        const serializedByName = new Map(serializedProxies.map((p) => [String(p.name), p]));
         for (let i = 0; i < batch.length; i++) {
           const dialerName = getDialerName(batch[i]!.node);
           const mappedDialer = dialerName ? nameToTaggedName.get(dialerName) : undefined;
-          if (mappedDialer && serializedProxies[i]) {
-            serializedProxies[i]!['dialer-proxy'] = mappedDialer;
+          const targetProxy = serializedByName.get(`p_${i}`);
+          if (mappedDialer && targetProxy && serializedByName.has(mappedDialer)) {
+            targetProxy['dialer-proxy'] = mappedDialer;
           }
         }
         const validProxyNames = new Set(serializedProxies.map((p) => String(p.name)));

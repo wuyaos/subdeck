@@ -24,7 +24,7 @@ function SortableGroupItem({
   id: string;
   disabled: boolean;
   className: string;
-  children: ReactNode;
+  children: (dragHandleProps: Record<string, unknown>) => ReactNode;
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id,
@@ -36,15 +36,8 @@ function SortableGroupItem({
     opacity: isDragging ? 0.65 : 1,
   };
   return (
-    <div
-      ref={setNodeRef}
-      id={`editor-group-${id}`}
-      style={style}
-      className={className}
-      {...attributes}
-      {...listeners}
-    >
-      {children}
+    <div ref={setNodeRef} id={`editor-group-${id}`} style={style} className={className}>
+      {children({ ...attributes, ...listeners })}
     </div>
   );
 }
@@ -762,6 +755,8 @@ export function StrategyRoutingTab({
                               : 'border-slate-200 bg-slate-50/50 dark:border-slate-800 dark:bg-slate-800/35'
                         }`}
                       >
+                        {(dragHandleProps) => (
+                        <>
                         {/* Compact Group Header Row */}
                         <div
                           onClick={() => {
@@ -771,7 +766,11 @@ export function StrategyRoutingTab({
                           className="flex cursor-pointer flex-wrap items-center justify-between gap-2 px-3 py-2"
                         >
                           <div className="flex min-w-0 items-center gap-2">
-                            {!readOnly && <GripVertical className="h-3.5 w-3.5 shrink-0 cursor-grab text-slate-300 hover:text-slate-500 dark:text-slate-600" />}
+                            {!readOnly && (
+                              <span {...dragHandleProps} onClick={(e) => e.stopPropagation()} className="inline-flex cursor-grab active:cursor-grabbing">
+                                <GripVertical className="h-3.5 w-3.5 shrink-0 text-slate-300 hover:text-slate-500 dark:text-slate-600" />
+                              </span>
+                            )}
                             {isOpen ? (
                               <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
                             ) : (
@@ -1146,6 +1145,8 @@ export function StrategyRoutingTab({
                               )}
                             </div>
                           </div>
+                        )}
+                        </>
                         )}
                       </SortableGroupItem>
                     );
