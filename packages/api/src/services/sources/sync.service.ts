@@ -4,6 +4,7 @@ import { decryptAesGcm, encryptAesGcm, generateUuid, sha256Hex } from '@subdeck/
 import type { SourceSyncResult, SubscriptionUserinfo } from '@subdeck/shared/models';
 import { ApiError } from '../../middleware/error';
 import type { AppDeps } from '../../types';
+import { scheduleAlertEvaluation } from '../alerts/dispatch';
 import { createAuditLogStatement } from '../audit';
 import { resolveStore } from '../store';
 import { fetchUpstreamSubscription } from './upstream';
@@ -249,7 +250,10 @@ export async function syncSourceById(deps: AppDeps, id: string): Promise<SourceS
   if (!existing) {
     throw new ApiError(404, 'Source not found', 'NOT_FOUND');
   }
-  return syncSource(deps, id);
+  const result = await syncSource(deps, id);
+  // 同步完成后评估到期/流量告警；后台执行，不影响响应。
+  scheduleAlertEvaluation(deps, 'subscription_sync');
+  return result;
 }
 
 export async function syncSourcesWithConcurrency(
@@ -273,6 +277,8 @@ export async function syncSourcesWithConcurrency(
 
   const workers = Array.from({ length: Math.min(concurrency, sourceIds.length) }, () => worker());
   await Promise.all(workers);
+  // 批量同步完成后评估告警（syncAllEnabledSources 亦经此路径）；后台执行。
+  scheduleAlertEvaluation(deps, 'subscription_sync');
   return results;
 }
 

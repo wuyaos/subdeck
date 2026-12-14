@@ -6,7 +6,7 @@ import { readSessionUser } from '../middleware/auth';
 import { ApiError, parseJsonBody } from '../middleware/error';
 import { listNodeHealth } from '../services/probes/health-view';
 import { handleProbeRun } from '../services/probes/run';
-import { isProbeRunning, upsertNodeHealthBatch } from '../services/probes/store';
+import { abortActiveRun, isProbeRunning, upsertNodeHealthBatch } from '../services/probes/store';
 import type { AppDeps, AppHonoEnv } from '../types';
 
 async function resolveExpectedIngestToken(
@@ -35,6 +35,12 @@ export function createProbesRoutes(deps: AppDeps): Hono<AppHonoEnv> {
   router.get('/health', async (c) => c.json(await listNodeHealth(deps)));
 
   router.post('/run', (c) => handleProbeRun(c, deps));
+
+  /**
+   * 显式中止当前活动体检（契约 C1）。显式中止时适配器以部分结果 resolve，
+   * 编排器照常落库并发 `done` 帧（`aborted: true`）；无活动任务时 `aborted: false`。
+   */
+  router.post('/abort', (c) => c.json({ ok: true, aborted: abortActiveRun(deps.probeAdapter) }));
 
   router.post('/ingest', async (c) => {
     const sessionUser = c.get('user') ?? (await readSessionUser(c, deps));

@@ -49,13 +49,19 @@ export function useProbeStream() {
         (frame) => {
           const ev = parseProbeStreamEvent(frame);
           if (!ev) return;
-          if (ev.type === 'progress') {
+          if (ev.type === 'progress' || ev.type === 'liveness') {
+            // 两阶段口径：Pass 2 帧的 completed 是工作量（终值 = total + aliveTotal），
+            // 分母随 phase 切换，避免进度显示越过 100% 后又回退。
             setProgress({
               completed: ev.completed ?? 0,
-              total: ev.total ?? 0,
+              total: ev.phase === 2 ? (ev.total ?? 0) + (ev.aliveTotal ?? 0) : (ev.total ?? 0),
               alive: ev.aliveCount ?? 0,
               current: ev.nodeName,
             });
+          } else if (ev.type === 'start' && ev.phase === 2) {
+            setProgress((prev) =>
+              prev ? { ...prev, total: (ev.total ?? 0) + (ev.aliveTotal ?? 0) } : prev,
+            );
           } else if (ev.message && ev.type === 'error') {
             toast.error('体检异常', ev.message);
           } else if (ev.alive !== undefined && ev.total !== undefined) {

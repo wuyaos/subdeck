@@ -32,7 +32,9 @@ export function buildTempMihomoProxies(nodes: readonly ProxyNode[]): Record<stri
   const ir = createDefaultTemplateIR({
     clientBase: {
       fullConfig: false,
-      mixedPort: 0,
+      // IR schema 要求 mixedPort ≥ 1024；探测只用编译出的 proxies 数组，
+      // 顶层 mixed-port 会被 buildProbeRunConfig 覆盖，这里取 schema 默认值占位。
+      mixedPort: 7890,
       allowLan: false,
       unifiedDelay: true,
       tcpConcurrent: true,

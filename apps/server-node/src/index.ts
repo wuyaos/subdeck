@@ -4,12 +4,19 @@ import { fileURLToPath } from 'node:url';
 import { serve } from '@hono/node-server';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { createApp, runScheduledHealthProbe } from '@subdeck/api';
-import { seedBuiltinTemplates } from '@subdeck/db';
+import {
+  getProbeConfig,
+  getSystemSetting,
+  PROBE_CONFIG_KEY,
+  saveProbeConfig,
+  seedBuiltinTemplates,
+} from '@subdeck/db';
 import { createLocalDbRuntime } from '@subdeck/db/local';
 import { createManagedCoreProbeAdapter } from '@subdeck/engine-adapters';
 import { generateRandomToken } from '@subdeck/shared/crypto';
 import { Cron } from 'croner';
 import { ProxyAgent, fetch as undiciFetch } from 'undici';
+import { createProbeScheduler } from './scheduler';
 
 function resolveAppSecret(dbPath: string): string {
   const envSecret = process.env.APP_SECRET?.trim();
@@ -91,6 +98,31 @@ function createProxyFetchFactory(): (proxyUrl: string) => typeof fetch {
   };
 }
 
+async function resolveStartupProbeConfig(
+  dbRuntime: ReturnType<typeof createLocalDbRuntime>,
+): Promise<{ config: Awaited<ReturnType<typeof getProbeConfig>>; seededFromEnv: boolean }> {
+  const existingRow = await getSystemSetting(dbRuntime, PROBE_CONFIG_KEY);
+  const config = await getProbeConfig(dbRuntime);
+  if (existingRow) return { config, seededFromEnv: false };
+
+  // 库中尚无记录：用 PROBE_CRON env 播种（'off'/'false' → enabled=false，否则为 cron 表达式）。
+  const envExpr = process.env.PROBE_CRON?.trim();
+  if (envExpr === 'off' || envExpr === 'false') {
+    config.enabled = false;
+  } else if (envExpr) {
+    try {
+      new Cron(envExpr, { paused: true });
+      config.cron = envExpr;
+    } catch {
+      console.warn(
+        `[subdeck] PROBE_CRON "${envExpr}" is not a valid croner expression; keeping default schedule.`,
+      );
+    }
+  }
+  await dbRuntime.runBatch([saveProbeConfig(dbRuntime, config)]);
+  return { config, seededFromEnv: true };
+}
+
 async function main(): Promise<void> {
   const port = Number(process.env.PORT || '3000');
   const hostname = process.env.HOST || '0.0.0.0';
@@ -101,14 +133,28 @@ async function main(): Promise<void> {
   await seedBuiltinTemplates(dbRuntime);
 
   const probeAdapter = createManagedCoreProbeAdapter();
+  const proxyFetchFactory = createProxyFetchFactory();
+  const probeScheduler = createProbeScheduler({
+    isCoreAvailable: () => probeAdapter.getStatus().available,
+    runNow: () =>
+      runScheduledHealthProbe({
+        dbRuntime,
+        appSecret,
+        createProxyFetch: proxyFetchFactory,
+        probeAdapter,
+      }),
+  });
+  const { config: startupProbeConfig, seededFromEnv } = await resolveStartupProbeConfig(dbRuntime);
+
   const app = createApp({
     dbRuntime,
     appSecret,
     probeIngestToken: process.env.PROBE_INGEST_TOKEN?.trim() || undefined,
     runtime: typeof (globalThis as { Bun?: unknown }).Bun !== 'undefined' ? 'bun' : 'node',
     version: process.env.npm_package_version ?? '0.1.0',
-    createProxyFetch: createProxyFetchFactory(),
+    createProxyFetch: proxyFetchFactory,
     probeAdapter,
+    probeScheduler,
     publicBaseUrl: process.env.PUBLIC_BASE_URL?.trim() || undefined,
     waitUntil(promise) {
       promise.catch((err) => {
@@ -147,32 +193,16 @@ async function main(): Promise<void> {
     },
   );
 
-  const probeCronExpr = process.env.PROBE_CRON?.trim() || '0 */6 * * *';
-  const probeCronJob =
-    probeCronExpr !== 'off' && probeCronExpr !== 'false' && probeAdapter.getStatus().available
-      ? new Cron(probeCronExpr, { protect: true }, async () => {
-          try {
-            const summary = await runScheduledHealthProbe({
-              dbRuntime,
-              appSecret,
-              createProxyFetch: createProxyFetchFactory(),
-              probeAdapter,
-            });
-            if (summary.skippedBusy) {
-              console.log('[subdeck] scheduled probe skipped: another probe run is in progress');
-              return;
-            }
-            console.log(
-              `[subdeck] scheduled probe finished: ${summary.alive}/${summary.total} alive` +
-                (summary.skippedDirtyWrite ? ' (skipped dirty write)' : ''),
-            );
-          } catch (err) {
-            console.error('[subdeck] scheduled probe error:', err);
-          }
-        })
-      : null;
+  // 持久化配置驱动定时任务（env 仅用于首次播种，之后以库内配置为准、可经 PUT 热更新）。
+  probeScheduler.start(startupProbeConfig);
+  if (seededFromEnv) {
+    console.log(
+      `[subdeck] seeded probe config from PROBE_CRON env: enabled=${startupProbeConfig.enabled} cron="${startupProbeConfig.cron}"`,
+    );
+  }
+
   const shutdown = () => {
-    probeCronJob?.stop();
+    probeScheduler.stop();
     server.close(() => {
       dbRuntime.close?.();
       process.exit(0);

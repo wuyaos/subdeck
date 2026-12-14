@@ -60,8 +60,18 @@ export function shouldSkipDirtyHealthWrite(items: readonly NodeHealthDto[]): boo
 }
 
 /**
+ * Exponential moving average applied in-place by SQLite on conflict (SQLite & D1 compatible).
+ * - Insert (first sighting): the adapter's DTO value wins — alive starts at 100, dead at 0.
+ * - Conflict: `new = round(old * 0.8 + alive ? 20 : 0)`, clamped to [0, 100] by construction
+ *   (old ≤ 100 → old*0.8 ≤ 80, plus at most 20). Rounded half-away-from-zero via ROUND();
+ *   CAST to INTEGER because ROUND() returns a REAL in SQLite.
+ */
+const UPTIME_SCORE_EMA_SQL = sql`CAST(ROUND(${nodeHealth.uptimeScore} * 0.8 + CASE WHEN excluded.alive = 1 THEN 20 ELSE 0 END) AS INTEGER)`;
+
+/**
  * Upsert one node. `alive`/`cnRedirect`/`checksJson`/`checkedAt` always follow the new
  * probe; the richer `NULL`-able facts use `COALESCE` so a failed lookup never erases a previous value.
+ * `uptimeScore` follows the in-place EMA above instead of the incoming DTO value.
  */
 export function upsertNodeHealth(runtime: DbRuntime, item: NodeHealthDto): DbStatement {
   return runtime.db
@@ -88,7 +98,7 @@ export function upsertNodeHealth(runtime: DbRuntime, item: NodeHealthDto): DbSta
       set: {
         alive: sql`excluded.alive`,
         latencyMs: sql`excluded.latency_ms`,
-        uptimeScore: sql`excluded.uptime_score`,
+        uptimeScore: UPTIME_SCORE_EMA_SQL,
         exitIp: sql`COALESCE(excluded.exit_ip, ${nodeHealth.exitIp})`,
         exitRegion: sql`COALESCE(excluded.exit_region, ${nodeHealth.exitRegion})`,
         cfStatus: sql`COALESCE(excluded.cf_status, ${nodeHealth.cfStatus})`,

@@ -78,16 +78,22 @@ export type ProbeRunRequest = z.infer<typeof ProbeRunRequestSchema>;
 /**
  * `POST /api/probes/run` 的 SSE 帧。
  * 服务端通过 SSE `event:` 字段携带帧类型，`data:` 内的 `type` 可省略；
- * `done` 帧携带 `alive` / `skippedDirtyWrite`，`error` 帧携带 `message`。
+ * `done` 帧携带 `alive` / `skippedDirtyWrite`，显式中止时额外带 `aborted: true`；`error` 帧携带 `message`。
+ * 两阶段探测（Phase 2）：`phase: 1` 为零端口测活，`phase: 2` 为存活节点绑端口深测。
  */
 export const ProbeStreamEventSchema = z.object({
   type: z.enum(['start', 'liveness', 'progress', 'done', 'error']).optional(),
   stage: z.enum(['liveness', 'plugins', 'saving']).optional(),
+  phase: z.union([z.literal(1), z.literal(2)]).optional(),
   completed: z.number().int().nonnegative().optional(),
   total: z.number().int().nonnegative().optional(),
   aliveCount: z.number().int().nonnegative().optional(),
+  /** Pass 1 结束后确定的存活节点总数（Pass 2 帧携带）。 */
+  aliveTotal: z.number().int().nonnegative().optional(),
   alive: z.number().int().nonnegative().optional(),
   skippedDirtyWrite: z.boolean().optional(),
+  /** 仅 `done` 帧：本次运行由 `POST /api/probes/abort` 显式中止，结果为已产出的部分数据。 */
+  aborted: z.boolean().optional(),
   nodeName: z.string().optional(),
   result: NodeHealthSchema.optional(),
   message: z.string().optional(),
@@ -111,5 +117,13 @@ export const ProbeConfigSchema = z.object({
   alertOnExpiryDays: z.number().int().min(0).max(365).default(3),
   alertOnTrafficPercent: z.number().int().min(1).max(100).default(90),
   alertOnDegradation: z.boolean().default(true),
+  /** 主力节点池中存活黄金节点数跌破该值即视为降级。 */
+  minSurvivingNodes: z.number().int().min(0).max(50).default(2),
+  /** 同类告警冷却时长（默认 24 小时），状态存 `system_settings.alert_cooldown_state`。 */
+  cooldownMs: z
+    .number()
+    .int()
+    .min(0)
+    .default(24 * 60 * 60 * 1000),
 });
 export type ProbeConfig = z.infer<typeof ProbeConfigSchema>;

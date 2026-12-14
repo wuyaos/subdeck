@@ -15,6 +15,45 @@ import type { ProbeAdapter } from '../../types';
 
 const activeProbeAdapters = new WeakSet<ProbeAdapter>();
 
+/**
+ * 编排器侧的“当前活动运行”注册表，供 `POST /api/probes/abort` 显式中止。
+ * - 显式中止（端点触发）：`explicit = true`，runProbe 会以部分结果 resolve，
+ *   编排器照常落库并发 `done` 帧（`aborted: true`）。
+ * - 客户端断开（SSE onAbort）：不经注册表，`explicit` 保持 false，维持现状（不落库不发帧）。
+ * 以 adapter 为键（与 probe 锁同粒度：全局同时至多一个活动运行）。
+ */
+interface ActiveProbeRun {
+  abort: AbortController;
+  explicit: boolean;
+}
+const activeRuns = new Map<ProbeAdapter, ActiveProbeRun>();
+
+export function registerActiveRun(adapter: ProbeAdapter, abort: AbortController): void {
+  activeRuns.set(adapter, { abort, explicit: false });
+}
+
+export function unregisterActiveRun(adapter: ProbeAdapter): void {
+  activeRuns.delete(adapter);
+}
+
+/** 显式中止当前活动运行；无活动任务时返回 false（响应 `aborted: false`）。 */
+export function abortActiveRun(adapter: ProbeAdapter | undefined): boolean {
+  if (!adapter) return false;
+  const run = activeRuns.get(adapter);
+  if (!run) return false;
+  run.explicit = true;
+  run.abort.abort();
+  return true;
+}
+
+/**
+ * 读取并清除“显式中止”标记（仅在 `abortCtrl.signal.aborted` 为真时调用才有意义）。
+ * 返回 true 表示本次 abort 来自 `POST /api/probes/abort`，结果应照常落库并标注 aborted。
+ */
+export function consumeExplicitAbort(adapter: ProbeAdapter): boolean {
+  return activeRuns.get(adapter)?.explicit ?? false;
+}
+
 export function isProbeRunning(adapter: ProbeAdapter | undefined): boolean {
   return Boolean(adapter && activeProbeAdapters.has(adapter));
 }

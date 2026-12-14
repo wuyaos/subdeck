@@ -500,7 +500,8 @@ describe('@subdeck/db repositories', () => {
       expect((await loadNodeHealthMap(rt)).get('k1')).toMatchObject({
         alive: false,
         latencyMs: null,
-        uptimeScore: 60,
+        // Phase 2 起冲突时为原地 EMA：首插 100（活），第二次（死）→ round(100*0.8+0) = 80；DTO 的 60 不生效。
+        uptimeScore: 80,
         exitIp: '1.1.1.1',
         exitRegion: 'JP',
         cfStatus: 'ok_same',

@@ -4,10 +4,18 @@ import type { Context } from 'hono';
 import { streamSSE } from 'hono/streaming';
 import { ApiError, parseJsonBody } from '../../middleware/error';
 import type { AppDeps, AppHonoEnv, ProbeTargetItem } from '../../types';
+import { scheduleAlertEvaluation } from '../alerts/dispatch';
 import { gatherNodesForCompile } from '../compile';
 import { resolveStore } from './../store';
 import { createDbIpCachePort } from './ip-cache';
-import { releaseProbeLock, tryAcquireProbeLock, upsertNodeHealthBatch } from './store';
+import {
+  consumeExplicitAbort,
+  registerActiveRun,
+  releaseProbeLock,
+  tryAcquireProbeLock,
+  unregisterActiveRun,
+  upsertNodeHealthBatch,
+} from './store';
 import { attachRelayDialersForProbing, dedupeProbeTargets } from './targets';
 
 /**
@@ -33,6 +41,7 @@ export async function handleProbeRun(c: Context<AppHonoEnv>, deps: AppDeps): Pro
   let pluginIds: string[] = [];
   try {
     const store = resolveStore(deps);
+    const probeConfig = await store.settings.getProbeConfig();
     const enabledSources = await store.sources.listEnabledSourceIds();
     const targetSourceIds =
       body.sourceIds && body.sourceIds.length > 0
@@ -64,7 +73,13 @@ export async function handleProbeRun(c: Context<AppHonoEnv>, deps: AppDeps): Pro
       dedupeProbeTargets(candidates),
     );
     pluginIds =
-      body.pluginIds && body.pluginIds.length > 0 ? body.pluginIds : [...DEFAULT_PROBE_PLUGIN_IDS];
+      body.pluginIds && body.pluginIds.length > 0
+        ? body.pluginIds
+        : [
+            ...(probeConfig.enabledPlugins.length > 0
+              ? probeConfig.enabledPlugins
+              : DEFAULT_PROBE_PLUGIN_IDS),
+          ];
   } catch (err) {
     releaseProbeLock(adapter);
     throw err;
@@ -72,6 +87,7 @@ export async function handleProbeRun(c: Context<AppHonoEnv>, deps: AppDeps): Pro
 
   return streamSSE(c, async (stream) => {
     const abortCtrl = new AbortController();
+    registerActiveRun(adapter, abortCtrl);
     stream.onAbort(() => {
       abortCtrl.abort();
     });
@@ -101,7 +117,10 @@ export async function handleProbeRun(c: Context<AppHonoEnv>, deps: AppDeps): Pro
         },
       });
 
-      if (abortCtrl.signal.aborted) {
+      // 契约 C1：显式中止（POST /api/probes/abort）时适配器以已收集的部分结果 resolve ——
+      // 照常落库并发 `done` 帧（aborted: true）；客户端断开导致的 abort 维持现状（不落库不发帧）。
+      const explicitAbort = abortCtrl.signal.aborted && consumeExplicitAbort(adapter);
+      if (abortCtrl.signal.aborted && !explicitAbort) {
         return;
       }
 
@@ -114,8 +133,12 @@ export async function handleProbeRun(c: Context<AppHonoEnv>, deps: AppDeps): Pro
           total: results.length,
           alive: aliveCount,
           skippedDirtyWrite,
+          ...(explicitAbort ? { aborted: true } : {}),
         }),
       });
+
+      // 手动体检 done（含显式中止且有部分结果）后评估告警；后台执行，不影响 SSE 收尾。
+      scheduleAlertEvaluation(deps, 'manual_probe');
     } catch (err) {
       if (!abortCtrl.signal.aborted) {
         await stream.writeSSE({
@@ -126,6 +149,7 @@ export async function handleProbeRun(c: Context<AppHonoEnv>, deps: AppDeps): Pro
         });
       }
     } finally {
+      unregisterActiveRun(adapter);
       releaseProbeLock(adapter);
     }
   });

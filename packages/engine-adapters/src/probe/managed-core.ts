@@ -1,14 +1,5 @@
-import type { ChildProcess } from 'node:child_process';
-import type { NodeHealthDto } from '@subdeck/shared/models';
+import type { TempMihomoRunConfig } from './core-runner/config-builder';
 import {
-  buildListeners,
-  buildProbeRunConfig,
-  buildTempMihomoProxies,
-  tagBatchNodes,
-  wireDialerProxies,
-} from './core-runner/config-builder';
-import {
-  CONTROLLER_READY_TIMEOUT_MS,
   createProbeRunDir,
   discoverMihomoBinary,
   sigtermChild,
@@ -17,178 +8,93 @@ import {
   waitForController,
   writeProbeConfig,
 } from './core-runner/mihomo-process';
-import { allocateFreePorts } from './core-runner/port-allocator';
-import {
-  checkLiveness,
-  createListenerProxyFetch,
-  makeDeadHealth,
-  measureThroughputKbps,
-  runUnlockPlugins,
-} from './node-checks';
-import { shuffleBySubnet24 } from './node-ordering';
-import { PROBE_PLUGINS } from './plugins/registry';
-import type { ManagedProbeAdapter, ManagedProbeRunInput, ProbeProgressEvent } from './types';
-
-/** Hard ceiling on concurrent nodes per Mihomo batch (listeners + controller port). */
-const MAX_BATCH_SIZE = 48;
+import { allocateFreePorts, releasePorts } from './core-runner/port-allocator';
+import { runTwoPassProbe } from './scheduler/two-pass-runner';
+import type { TwoPassRunnerDeps } from './scheduler/types';
+import type { ManagedProbeAdapter, ManagedProbeRunInput } from './types';
 
 /**
- * Local probe adapter: spawns a temporary Mihomo with one loopback listener per node,
- * runs liveness + unlock plugins + IP purity, then tears everything down.
+ * Controller `/delay` timeout ceiling passed as the mihomo handshake budget and
+ * used as the HTTP request deadline for the liveness probe itself.
+ */
+const DELAY_HTTP_TIMEOUT_MS = 10000;
+
+/**
+ * Production wiring of the two-pass runner: real temp Mihomo child processes,
+ * OS port allocation and external-controller REST calls. Tests inject fakes
+ * over the same `TwoPassRunnerDeps` interface (no real Mihomo, no network).
+ */
+function createDefaultRunnerDeps(): TwoPassRunnerDeps {
+  return {
+    allocatePorts: (count) => allocateFreePorts(count),
+    releasePorts: (ports) => releasePorts(ports),
+    createRunDir: () => createProbeRunDir(),
+    writeConfig: (runDir: string, cfg: TempMihomoRunConfig) => writeProbeConfig(runDir, cfg),
+    spawnMihomo: (corePath: string, runDir: string, cfgPath: string) =>
+      spawnMihomo(corePath, runDir, cfgPath),
+    sigtermChild: (child) => sigtermChild(child),
+    stopChildAndCleanup: (child, runDir) => stopChildAndCleanup(child, runDir),
+    waitForController: (ctrlUrl, secret, timeoutMs, signal) =>
+      waitForController(ctrlUrl, secret, timeoutMs, signal),
+    fetchDelay: (ctrlUrl, secret, proxyName, timeoutMs, signal) =>
+      fetchDelay(ctrlUrl, secret, proxyName, timeoutMs, signal),
+    now: () => Date.now(),
+  };
+}
+
+/**
+ * Controller REST liveness: `GET /proxies/{name}/delay?url=gstatic_204&timeout=`.
+ * Returns the measured delay in ms, or null when the request fails, the answer
+ * is non-2xx (proxy handshake timeout) or `delay <= 0`. Aborting the signal
+ * also yields null — the caller re-checks the signal before judging a node.
+ */
+async function fetchDelay(
+  ctrlUrl: string,
+  secret: string,
+  proxyName: string,
+  timeoutMs: number,
+  signal?: AbortSignal,
+): Promise<number | null> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), DELAY_HTTP_TIMEOUT_MS);
+  const onOuterAbort = (): void => controller.abort();
+  signal?.addEventListener('abort', onOuterAbort, { once: true });
+  try {
+    const url = `${ctrlUrl}/proxies/${encodeURIComponent(proxyName)}/delay?url=gstatic_204&timeout=${timeoutMs}`;
+    const res = await fetch(url, {
+      headers: { Authorization: `Bearer ${secret}` },
+      signal: controller.signal,
+    });
+    if (!res.ok) return null;
+    const json = (await res.json()) as { delay?: unknown };
+    const delay = typeof json.delay === 'number' ? json.delay : null;
+    return delay !== null && delay > 0 ? delay : null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', onOuterAbort);
+  }
+}
+
+/**
+ * Managed probe adapter: two-pass probing inside temp Mihomo child processes.
+ * Public surface (`createManagedCoreProbeAdapter`, `runProbe(input)` signature,
+ * `getStatus`) must stay stable — apps/server-node wires it by structure.
  */
 export function createManagedCoreProbeAdapter(): ManagedProbeAdapter {
+  const runnerDeps = createDefaultRunnerDeps();
   return {
-    getStatus() {
-      const corePath = discoverMihomoBinary();
-      return { available: Boolean(corePath), corePath };
-    },
-
-    async runProbe(input: ManagedProbeRunInput): Promise<NodeHealthDto[]> {
+    async runProbe(input: ManagedProbeRunInput) {
       const corePath = discoverMihomoBinary();
       if (!corePath) {
-        throw new Error('Mihomo binary not found');
+        throw new Error('Mihomo binary not found; probing is unavailable');
       }
-
-      const ordered = shuffleBySubnet24(input.nodes);
-      if (ordered.length === 0) return [];
-
-      const batchSize = Math.min(MAX_BATCH_SIZE, Math.max(1, input.concurrency));
-      const selectedPlugins = PROBE_PLUGINS.filter((p) => input.pluginIds.includes(p.id));
-      const results: NodeHealthDto[] = [];
-      let completed = 0;
-      let aliveCount = 0;
-
-      const emit = (event: ProbeProgressEvent) => input.onProgress?.(event);
-      const progress = (
-        stage: 'liveness' | 'plugins',
-        nodeName: string,
-        result: NodeHealthDto,
-      ): ProbeProgressEvent => ({
-        type: 'progress',
-        stage,
-        completed,
-        total: ordered.length,
-        aliveCount,
-        nodeName,
-        result,
-      });
-
-      for (let offset = 0; offset < ordered.length; offset += batchSize) {
-        if (input.signal?.aborted) break;
-        const batch = ordered.slice(offset, offset + batchSize);
-        const ports = await allocateFreePorts(batch.length + 1);
-        const ctrlPort = ports[0]!;
-        const listenerPorts = ports.slice(1);
-        const secret = `probe-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-
-        const taggedNodes = tagBatchNodes(batch);
-        const serializedProxies = buildTempMihomoProxies(taggedNodes);
-        wireDialerProxies(serializedProxies, batch);
-        const validProxyNames = new Set(serializedProxies.map((p) => String(p.name)));
-        const listeners = buildListeners(batch.length, listenerPorts, validProxyNames);
-        const cfg = buildProbeRunConfig({
-          ctrlPort,
-          secret,
-          proxies: serializedProxies,
-          listeners,
-        });
-
-        const runDir = createProbeRunDir();
-        const cfgPath = writeProbeConfig(runDir, cfg);
-
-        let child: ChildProcess | null = null;
-        const onAbort = () => sigtermChild(child);
-        input.signal?.addEventListener('abort', onAbort, { once: true });
-        try {
-          if (input.signal?.aborted) break;
-          child = spawnMihomo(corePath, runDir, cfgPath);
-
-          const ctrlUrl = `http://127.0.0.1:${ctrlPort}`;
-          await waitForController(ctrlUrl, secret, CONTROLLER_READY_TIMEOUT_MS, input.signal);
-
-          // Stage 1 + Stage 2 per node in parallel within this batch
-          await Promise.all(
-            batch.map(async (item, idx) => {
-              if (input.signal?.aborted) return;
-              const pName = `p_${idx}`;
-              const now = Date.now();
-              if (!validProxyNames.has(pName)) {
-                const dead = makeDeadHealth(item.dedupKey, now);
-                results.push(dead);
-                completed += 1;
-                emit(progress('liveness', item.node.name, dead));
-                return;
-              }
-
-              // Stage 1: Mihomo /delay liveness check
-              const latencyMs = await checkLiveness(
-                ctrlUrl,
-                secret,
-                pName,
-                input.timeoutMs,
-                input.signal,
-              );
-
-              if (input.signal?.aborted) return;
-              if (latencyMs === null) {
-                const dead = makeDeadHealth(item.dedupKey, now);
-                results.push(dead);
-                completed += 1;
-                emit(progress('liveness', item.node.name, dead));
-                return;
-              }
-
-              aliveCount += 1;
-
-              // Stage 2: Concurrent plugin checks over dedicated loopback listener
-              const { proxyFetch, close } = createListenerProxyFetch(listenerPorts[idx]!);
-
-              try {
-                const outcome = await runUnlockPlugins({
-                  plugins: selectedPlugins,
-                  proxyFetch,
-                  timeoutMs: input.timeoutMs,
-                  node: item.node,
-                  ipCache: input.ipCache,
-                });
-
-                // Optional on-demand speed test
-                const speedKbps = input.speedTest
-                  ? await measureThroughputKbps(proxyFetch, input.speedTestDownloadMb ?? 5)
-                  : null;
-
-                const health: NodeHealthDto = {
-                  dedupKey: item.dedupKey,
-                  alive: true,
-                  latencyMs,
-                  uptimeScore: 100,
-                  exitIp: outcome.exitIp,
-                  exitRegion: outcome.exitRegion,
-                  cfStatus: outcome.cfStatus,
-                  cfRegion: outcome.cfRegion,
-                  cnRedirect: outcome.cnRedirect,
-                  ispType: outcome.ispType,
-                  isNativeIp: outcome.isNativeIp,
-                  fraudScore: outcome.fraudScore,
-                  speedKbps,
-                  checks: outcome.checks,
-                  checkedAt: Date.now(),
-                };
-                results.push(health);
-                completed += 1;
-                emit(progress('plugins', item.node.name, health));
-              } finally {
-                await close();
-              }
-            }),
-          );
-        } finally {
-          input.signal?.removeEventListener('abort', onAbort);
-          await stopChildAndCleanup(child, runDir);
-        }
-      }
-
-      return results;
+      return runTwoPassProbe(input, runnerDeps, corePath);
+    },
+    getStatus() {
+      const corePath = discoverMihomoBinary();
+      return { available: corePath !== null, corePath };
     },
   };
 }

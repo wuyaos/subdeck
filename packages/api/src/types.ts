@@ -1,12 +1,19 @@
 import type { DbRuntime, SubDeckStore } from '@subdeck/db';
+import type { ProbeConfig } from '@subdeck/shared';
 import type { IspType, NodeHealthDto, ProxyNode, RuntimeKind } from '@subdeck/shared/models';
+
+export type { ProbeConfig };
 
 export interface ProbeProgressEvent {
   type: 'start' | 'liveness' | 'progress' | 'done' | 'error';
   stage?: 'liveness' | 'plugins' | 'saving';
+  /** 两阶段探测：1 = 零端口测活，2 = 存活节点绑端口深测（与 shared ProbeStreamEventSchema 同步）。 */
+  phase?: 1 | 2;
   completed?: number;
   total?: number;
   aliveCount?: number;
+  /** Pass 1 结束后确定的存活节点总数（Pass 2 帧携带）。 */
+  aliveTotal?: number;
   nodeName?: string;
   result?: NodeHealthDto;
   message?: string;
@@ -65,6 +72,20 @@ export interface RulesetCache {
   set(key: string, entry: RulesetCacheEntry, ttlSec: number): Promise<void> | void;
 }
 
+/** 告警事件与 Webhook 测试响应：单一事实源在 `@subdeck/shared` 的 `alert.schema.ts`。 */
+export type { AlertEvent, TestWebhookResponse } from '@subdeck/shared';
+
+/**
+ * Host-provided scheduler bridge for the persisted probe config. Implemented by
+ * `apps/server-node` (`createProbeScheduler`); `server-cf` omits it.
+ */
+export interface ProbeSchedulerPort {
+  /** 热应用新配置（停掉旧 Cron、按需新建）；返回下次执行时间（epoch ms，未启用为 null）。 */
+  apply(config: ProbeConfig): { nextRunAt: number | null };
+  nextRunAt(): number | null;
+  isActive(): boolean;
+}
+
 export interface AppDeps {
   dbRuntime: DbRuntime;
   appSecret: string;
@@ -77,6 +98,10 @@ export interface AppDeps {
   rulesetCache?: RulesetCache;
   publicBaseUrl?: string;
   waitUntil?: (promise: Promise<unknown>) => void;
+  /** 定时任务桥接（server-node 实现）；不传时 GET /api/settings/probe 用 paused Cron 预览 nextRunAt。 */
+  probeScheduler?: ProbeSchedulerPort;
+  /** ProbeConfig 落库后的即时回调（server-node scheduler 借此热更新）；不传则只依赖 probeScheduler。 */
+  onProbeConfigChanged?: (config: ProbeConfig) => void;
   /**
    * Repository facade derived by `createApp` from `dbRuntime`. Optional so hosts can
    * pass plain `AppDeps`; services fall back to a stateless derivation via `resolveStore`.

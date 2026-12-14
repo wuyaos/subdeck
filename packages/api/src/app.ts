@@ -8,6 +8,7 @@ import { createManualNodesRoutes } from './routes/manual-nodes.routes';
 import { createProbesRoutes } from './routes/probes.routes';
 import { createProfilesRoutes } from './routes/profiles.routes';
 import { createRulesetRoutes } from './routes/ruleset.routes';
+import { createSettingsRoutes } from './routes/settings.routes';
 import { createSourcesRoutes } from './routes/sources.routes';
 import { createSubRoutes } from './routes/sub.routes';
 import { createSystemRoutes } from './routes/system.routes';
@@ -27,6 +28,10 @@ export function createApp(deps: AppDeps): Hono<AppHonoEnv> {
   // Public auth & health endpoints (password endpoint protects itself)
   app.route('/api/auth', createAuthRoutes(deps));
   app.route('/api/system', createSystemRoutes(deps));
+
+  app.use('/api/settings', requireAuth);
+  app.use('/api/settings/*', requireAuth);
+  app.route('/api/settings', createSettingsRoutes(deps));
 
   // Protected admin API routes
   app.use('/api/sources', requireAuth);
@@ -54,6 +59,7 @@ export function createApp(deps: AppDeps): Hono<AppHonoEnv> {
   app.use('/api/probes/plugins', requireAuth);
   app.use('/api/probes/health', requireAuth);
   app.use('/api/probes/run', requireAuth);
+  app.use('/api/probes/abort', requireAuth);
   app.route('/api/probes', createProbesRoutes(deps));
 
   return app;

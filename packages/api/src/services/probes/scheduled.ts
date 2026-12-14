@@ -1,15 +1,46 @@
-import { sources } from '@subdeck/db';
-import { DEFAULT_PROBE_PLUGIN_IDS } from '@subdeck/shared';
-import { eq } from 'drizzle-orm';
+import { getProbePluginCatalogEntry } from '@subdeck/shared';
 import type { AppDeps } from '../../types';
+import { scheduleAlertEvaluation } from '../alerts/dispatch';
 import { gatherNodesForCompile } from '../compile';
+import { resolveStore } from '../store';
 import { createDbIpCachePort } from './ip-cache';
 import { releaseProbeLock, tryAcquireProbeLock, upsertNodeHealthBatch } from './store';
 import { attachRelayDialersForProbing, dedupeProbeTargets } from './targets';
 
+/**
+ * 定时任务所需的最小依赖集（server-cf 不接 scheduler，但 index.ts 导出的函数签名需保持
+ * 对部分依赖宿主友好，与改动前的 Pick 风格一致）。
+ */
+export type ScheduledProbeDeps = Pick<
+  AppDeps,
+  | 'dbRuntime'
+  | 'appSecret'
+  | 'createProxyFetch'
+  | 'probeAdapter'
+  | 'fetchFn'
+  | 'waitUntil'
+  | 'store'
+>;
+
+export interface ScheduledProbeRunResult {
+  total: number;
+  alive: number;
+  skippedDirtyWrite: boolean;
+  skippedBusy?: boolean;
+  /** 持久化 ProbeConfig.enabled = false 时的跳过原因。 */
+  skippedDisabled?: boolean;
+}
+
+/**
+ * 定时体检入口（由宿主 scheduler 的 Cron 触发）。
+ * - 行为由持久化 ProbeConfig 驱动：enabled / enabledPlugins（dimensions 子集过滤）/
+ *   concurrency / timeoutMs。
+ * - 红线：定时任务严禁带宽测速 —— `speedTest` 硬编码 false，不受任何配置或请求影响。
+ * - 结束后触发告警评估（后台，失败只记日志）。
+ */
 export async function runScheduledHealthProbe(
-  deps: Pick<AppDeps, 'dbRuntime' | 'appSecret' | 'createProxyFetch' | 'probeAdapter'>,
-): Promise<{ total: number; alive: number; skippedDirtyWrite: boolean; skippedBusy?: boolean }> {
+  deps: ScheduledProbeDeps,
+): Promise<ScheduledProbeRunResult> {
   if (!deps.probeAdapter || !deps.probeAdapter.getStatus().available) {
     return { total: 0, alive: 0, skippedDirtyWrite: false };
   }
@@ -19,14 +50,13 @@ export async function runScheduledHealthProbe(
   }
 
   try {
-    const enabledSources = await deps.dbRuntime.db
-      .select({ id: sources.id })
-      .from(sources)
-      .where(eq(sources.enabled, 1));
-    const targetSourceIds = enabledSources.map((s) => s.id);
-    if (targetSourceIds.length === 0) {
-      return { total: 0, alive: 0, skippedDirtyWrite: false };
+    const store = resolveStore(deps);
+    const config = await store.settings.getProbeConfig();
+    if (!config.enabled) {
+      return { total: 0, alive: 0, skippedDirtyWrite: false, skippedDisabled: true };
     }
+
+    const targetSourceIds = (await store.sources.listEnabledSourceIds()).map((s) => s.id);
 
     const gathered = await gatherNodesForCompile(deps as AppDeps, {
       sourceIds: targetSourceIds,
@@ -43,11 +73,23 @@ export async function runScheduledHealthProbe(
       return { total: 0, alive: 0, skippedDirtyWrite: false };
     }
 
+    // dimensions 非空时只保留这些维度的插件（空数组语义 = 全部维度，即不过滤）。目录条目的
+    // category 即维度 id（ProbeCategorySchema ≡ ProbeDimensionIdSchema）。
+    const pluginIds = [...config.enabledPlugins];
+    const dimensionFilter =
+      config.dimensions && config.dimensions.length > 0 ? new Set(config.dimensions) : null;
+    const effectivePluginIds = dimensionFilter
+      ? pluginIds.filter((id) => {
+          const entry = getProbePluginCatalogEntry(id);
+          return entry ? dimensionFilter.has(entry.category) : false;
+        })
+      : pluginIds;
+
     const results = await deps.probeAdapter.runProbe({
       nodes: targetList,
-      pluginIds: [...DEFAULT_PROBE_PLUGIN_IDS],
-      concurrency: 8,
-      timeoutMs: 8000,
+      pluginIds: effectivePluginIds,
+      concurrency: config.concurrency,
+      timeoutMs: config.timeoutMs,
       speedTest: false,
       speedTestDownloadMb: 5,
       ipCache: createDbIpCachePort(deps.dbRuntime),
@@ -55,6 +97,8 @@ export async function runScheduledHealthProbe(
 
     const aliveCount = results.filter((r) => r.alive).length;
     const { skippedDirtyWrite } = await upsertNodeHealthBatch(deps.dbRuntime, results);
+
+    scheduleAlertEvaluation(deps as AppDeps, 'scheduled_probe');
 
     return { total: results.length, alive: aliveCount, skippedDirtyWrite };
   } finally {

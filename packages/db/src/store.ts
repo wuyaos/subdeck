@@ -27,9 +27,13 @@ import {
 } from './repositories/profiles.repo';
 import {
   deleteAllSystemSettings,
+  getAlertCooldownState,
+  getProbeConfig,
   getSystemSetting,
   insertSystemSetting,
   listAllSystemSettings,
+  saveAlertCooldownState,
+  saveProbeConfig,
   updateSystemSetting,
 } from './repositories/settings.repo';
 import {
@@ -138,9 +142,13 @@ export const profilesRepo = {
 };
 export const settingsRepo = {
   deleteAllSystemSettings,
+  getAlertCooldownState,
+  getProbeConfig,
   getSystemSetting,
   insertSystemSetting,
   listAllSystemSettings,
+  saveAlertCooldownState,
+  saveProbeConfig,
   updateSystemSetting,
 };
 export const sourcesRepo = {

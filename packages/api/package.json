@@ -18,6 +18,7 @@
     "@subdeck/db": "workspace:*",
     "@subdeck/engine": "workspace:*",
     "@subdeck/shared": "workspace:*",
+    "croner": "11.1.0",
     "drizzle-orm": "^0.41.0",
     "hono": "^4.7.10",
     "yaml": "^2.7.1",

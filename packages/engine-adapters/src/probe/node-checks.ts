@@ -31,6 +31,35 @@ export function makeDeadHealth(dedupKey: string, now: number): NodeHealthDto {
   };
 }
 
+/**
+ * Pass 1（测活阶段）存活节点的临时 DTO：只含 alive / latencyMs / uptimeScore /
+ * checkedAt，其余字段留空（null 或空对象）。这些节点尚未插件深测，不能带着空
+ * 深测字段的 DTO 落库——只有 Pass 2 完成后的完整 DTO 才会进入最终结果集。
+ */
+export function makeTempAliveHealth(
+  dedupKey: string,
+  latencyMs: number,
+  now: number,
+): NodeHealthDto {
+  return {
+    dedupKey,
+    alive: true,
+    latencyMs,
+    uptimeScore: 100,
+    exitIp: null,
+    exitRegion: null,
+    cfStatus: null,
+    cfRegion: null,
+    cnRedirect: false,
+    ispType: null,
+    isNativeIp: null,
+    fraudScore: null,
+    speedKbps: null,
+    checks: {},
+    checkedAt: now,
+  };
+}
+
 /** Stage 1: Mihomo `/delay` liveness check; `null` means dead / unreachable. */
 export async function checkLiveness(
   ctrlUrl: string,

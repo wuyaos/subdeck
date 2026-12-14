@@ -22,6 +22,10 @@ export interface ProbeProgressEvent {
   completed?: number;
   total?: number;
   aliveCount?: number;
+  /** 两阶段探测：事件所属阶段（1=测活，2=插件深测），与 api 侧 ProbeProgressEvent 同步。 */
+  phase?: 1 | 2;
+  /** Pass 1 存活总数（进入 Pass 2 的节点数），Pass 2 帧携带。 */
+  aliveTotal?: number;
   nodeName?: string;
   result?: NodeHealthDto;
   message?: string;
