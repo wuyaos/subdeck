@@ -1,14 +1,14 @@
-import { useEffect, useState } from 'react';
-import { useMutation, useQuery } from '@tanstack/react-query';
-import { Play, Copy, Download, Code, GitBranch } from 'lucide-react';
 import type { PreviewTemplateResponse, TargetFormat } from '@subdeck/shared';
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { Code, Copy, Download, GitBranch, Play } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { api } from '@/api/client';
 import { queryKeys } from '@/api/query-keys';
-import { copyToClipboard, downloadTextFile, TARGET_FORMAT_META } from '@/lib/format';
-import { Badge, Button, Card, FieldLabel, Input, Select } from '@/components/ui/Primitives';
-import { useToast } from '@/components/ui/Toast';
 import { DiagnosticPanel } from '@/components/DiagnosticPanel';
 import { TopologyGraphView } from '@/components/TopologyGraph';
+import { Badge, Button, Card, FieldLabel, Input, Select } from '@/components/ui/Primitives';
+import { useToast } from '@/components/ui/Toast';
+import { copyToClipboard, downloadTextFile, TARGET_FORMAT_META } from '@/lib/format';
 
 const TARGETS: TargetFormat[] = [
   'mihomo',
@@ -38,7 +38,10 @@ export function PreviewPage({ initialProfileId }: { initialProfileId?: string | 
   const [previewResult, setPreviewResult] = useState<PreviewTemplateResponse | null>(null);
 
   const profilesQuery = useQuery({ queryKey: queryKeys.profiles.all(), queryFn: api.listProfiles });
-  const templatesQuery = useQuery({ queryKey: queryKeys.templates.all(), queryFn: api.listTemplates });
+  const templatesQuery = useQuery({
+    queryKey: queryKeys.templates.all(),
+    queryFn: api.listTemplates,
+  });
   const sourcesQuery = useQuery({ queryKey: queryKeys.sources.all(), queryFn: api.listSources });
 
   const profiles = profilesQuery.data ?? [];
@@ -91,7 +94,8 @@ export function PreviewPage({ initialProfileId }: { initialProfileId?: string | 
 
       if (!tplId) throw new Error('请选择一个策略模板');
       if (ipv6Override !== '') queryOverrides.ipv6 = ipv6Override === 'true';
-      if (thresholdOverride !== '') queryOverrides.threshold = Math.max(0, Number(thresholdOverride) || 0);
+      if (thresholdOverride !== '')
+        queryOverrides.threshold = Math.max(0, Number(thresholdOverride) || 0);
       if (groupEmojiOverride !== '') queryOverrides.groupEmoji = groupEmojiOverride === 'true';
 
       return api.previewTemplate(tplId, {
@@ -303,7 +307,8 @@ export function PreviewPage({ initialProfileId }: { initialProfileId?: string | 
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
-                  <Code className="h-3.5 w-3.5" /> 编译配置文件 ({TARGET_FORMAT_META[previewResult.target].shortLabel})
+                  <Code className="h-3.5 w-3.5" /> 编译配置文件 (
+                  {TARGET_FORMAT_META[previewResult.target].shortLabel})
                 </button>
                 <button
                   type="button"
@@ -337,7 +342,10 @@ export function PreviewPage({ initialProfileId }: { initialProfileId?: string | 
                     variant="outline"
                     onClick={() => {
                       const ext = TARGET_FORMAT_META[previewResult.target].ext;
-                      downloadTextFile(`subdeck-${previewResult.target}.${ext}`, previewResult.content);
+                      downloadTextFile(
+                        `subdeck-${previewResult.target}.${ext}`,
+                        previewResult.content,
+                      );
                     }}
                   >
                     <Download className="h-3 w-3" /> 下载文件

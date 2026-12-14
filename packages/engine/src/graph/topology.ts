@@ -1,9 +1,4 @@
-import type {
-  RuleSetBinding,
-  TopologyEdge,
-  TopologyGraph,
-  TopologyNode,
-} from '@subdeck/shared';
+import type { RuleSetBinding, TopologyEdge, TopologyGraph, TopologyNode } from '@subdeck/shared';
 import type { ResolvedGroup, ResolvedProxyNode } from './types';
 
 export function buildTopologyGraph(params: {
@@ -100,8 +95,7 @@ export function buildTopologyGraph(params: {
       kind: 'ruleset',
       label: rs.name,
     });
-    const targetId =
-      rs.target.kind === 'group' ? rs.target.groupId : `builtin:${rs.target.target}`;
+    const targetId = rs.target.kind === 'group' ? rs.target.groupId : `builtin:${rs.target.target}`;
     if (rs.target.kind === 'builtin') {
       usedBuiltins.add(rs.target.target);
     }

@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
 import type { TemplateIRv1 } from '@subdeck/shared';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 const MAX_HISTORY = 30;
 
@@ -26,20 +26,23 @@ export function useUndoableTemplate({
     setDirty(false);
   }, []);
 
-  const pushChange = useCallback((next: TemplateIRv1) => {
-    if (readOnly) {
-      onAttemptEditReadOnly?.(next);
-      return;
-    }
-    setIr((prev) => {
-      if (prev) {
-        setPast((p) => [...p.slice(-(MAX_HISTORY - 1)), prev]);
+  const pushChange = useCallback(
+    (next: TemplateIRv1) => {
+      if (readOnly) {
+        onAttemptEditReadOnly?.(next);
+        return;
       }
-      return next;
-    });
-    setFuture([]);
-    setDirty(true);
-  }, [readOnly, onAttemptEditReadOnly]);
+      setIr((prev) => {
+        if (prev) {
+          setPast((p) => [...p.slice(-(MAX_HISTORY - 1)), prev]);
+        }
+        return next;
+      });
+      setFuture([]);
+      setDirty(true);
+    },
+    [readOnly, onAttemptEditReadOnly],
+  );
 
   const undo = useCallback(() => {
     setPast((p) => {
@@ -72,7 +75,10 @@ export function useUndoableTemplate({
       const mod = e.ctrlKey || e.metaKey;
       if (!mod) return;
       const tag = (e.target as HTMLElement | null)?.tagName?.toLowerCase();
-      const inTextInput = tag === 'input' || tag === 'textarea' || (e.target as HTMLElement | null)?.isContentEditable;
+      const inTextInput =
+        tag === 'input' ||
+        tag === 'textarea' ||
+        (e.target as HTMLElement | null)?.isContentEditable;
 
       if (e.key.toLowerCase() === 's') {
         e.preventDefault();

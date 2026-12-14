@@ -1,6 +1,6 @@
-import { ProxyGroupSpecSchema, type ProxyGroupSpec, type TemplateIRv1 } from '../ir/schema';
-import { buildOpenClashPreset } from './openclash-base';
+import { type ProxyGroupSpec, ProxyGroupSpecSchema, type TemplateIRv1 } from '../ir/schema';
 import { qureIconUrl } from './icon-map';
+import { buildOpenClashPreset } from './openclash-base';
 
 const ROUTER_EXCLUDED_IDS = new Set([
   'oc-android-block',

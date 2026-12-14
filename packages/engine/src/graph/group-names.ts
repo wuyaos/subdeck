@@ -17,7 +17,10 @@ const FLAG_TO_CN: readonly [string, string][] = [
  * Strip spurious post-space ZWJ (`\s\u200D`) while preserving valid intra-emoji ZWJ like `👨‍💻`.
  */
 export function cleanGroupDisplayName(name: string): string {
-  return name.replace(/\s\u200D/g, ' ').replace(/\s{2,}/g, ' ').trim();
+  return name
+    .replace(/\s\u200D/g, ' ')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
 }
 
 /**

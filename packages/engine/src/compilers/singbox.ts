@@ -1,4 +1,10 @@
-import type { CustomRule, Diagnostic, PlatformFilter, ProxyProtocol, TargetRef } from '@subdeck/shared';
+import type {
+  CustomRule,
+  Diagnostic,
+  PlatformFilter,
+  ProxyProtocol,
+  TargetRef,
+} from '@subdeck/shared';
 import { convertClashRulesetToSingbox } from '../converters/clash-ruleset-to-singbox';
 import type { ResolvedCompilePlan, ResolvedGroup, ResolvedProxyNode } from '../graph/types';
 import {
@@ -236,7 +242,8 @@ function parseDnsServerSpec(
     const u = new URL(trimmed.includes('://') ? trimmed : `https://${trimmed}`);
     const host = u.hostname.replace(/^\[|\]$/g, '');
     const hostIsIp =
-      /^\d{1,3}(?:\.\d{1,3}){3}$/.test(host) || (host.includes(':') && /^[0-9a-fA-F:]+$/.test(host));
+      /^\d{1,3}(?:\.\d{1,3}){3}$/.test(host) ||
+      (host.includes(':') && /^[0-9a-fA-F:]+$/.test(host));
     const proto = u.protocol.replace(':', '').toLowerCase();
 
     if (proto === 'https' || proto === 'h3') {
@@ -490,7 +497,7 @@ export const singboxCompiler: CompilerPlugin = {
       const wasRewritten = finalUrl !== url;
       const resolvedDetour = wasRewritten
         ? 'direct'
-        : downloadDetour ?? (dnsProxyTag !== 'direct' ? dnsProxyTag : undefined);
+        : (downloadDetour ?? (dnsProxyTag !== 'direct' ? dnsProxyTag : undefined));
       routeRuleSetsMap.set(tag, {
         tag,
         type: 'remote',
@@ -600,10 +607,7 @@ export const singboxCompiler: CompilerPlugin = {
           inbounds.push({
             type: 'tun',
             tag: 'tun-in',
-            address: [
-              '172.19.0.1/30',
-              ...(ir.dns.ipv6 ? ['fdfe:dcba:9876::1/126'] : []),
-            ],
+            address: ['172.19.0.1/30', ...(ir.dns.ipv6 ? ['fdfe:dcba:9876::1/126'] : [])],
             auto_route: true,
             strict_route: true,
             stack: 'mixed',
@@ -741,7 +745,8 @@ export const singboxCompiler: CompilerPlugin = {
       // Top custom rules scoped to this secondary port
       for (const rule of customRules) {
         if (!rule.enabled || rule.position !== 'top') continue;
-        if (!ruleAppliesToPort(rule, binding.id) || !ruleAppliesToPlatform(rule, plan.platform)) continue;
+        if (!ruleAppliesToPort(rule, binding.id) || !ruleAppliesToPlatform(rule, plan.platform))
+          continue;
         const resolvedPortTarget = resolvePortCustomRuleTarget(rule, binding, ir.groups);
         const compiled = compileCustomRuleToSingbox(
           rule,
@@ -788,7 +793,8 @@ export const singboxCompiler: CompilerPlugin = {
       // Before-final custom rules scoped to this secondary port
       for (const rule of customRules) {
         if (!rule.enabled || rule.position !== 'before-final') continue;
-        if (!ruleAppliesToPort(rule, binding.id) || !ruleAppliesToPlatform(rule, plan.platform)) continue;
+        if (!ruleAppliesToPort(rule, binding.id) || !ruleAppliesToPlatform(rule, plan.platform))
+          continue;
         const resolvedPortTarget = resolvePortCustomRuleTarget(rule, binding, ir.groups);
         const compiled = compileCustomRuleToSingbox(
           rule,
@@ -812,7 +818,13 @@ export const singboxCompiler: CompilerPlugin = {
     for (const rule of customRules) {
       if (!rule.enabled || rule.position !== 'top') continue;
       if (!ruleAppliesToPort(rule, 'main') || !ruleAppliesToPlatform(rule, plan.platform)) continue;
-      const compiled = compileCustomRuleToSingbox(rule, groupById, ensureRemoteRuleSet, diagnostics, plan.platform);
+      const compiled = compileCustomRuleToSingbox(
+        rule,
+        groupById,
+        ensureRemoteRuleSet,
+        diagnostics,
+        plan.platform,
+      );
       if (compiled) routeRules.push(compiled);
     }
 
@@ -824,7 +836,9 @@ export const singboxCompiler: CompilerPlugin = {
       if (rs.catalogId === 'builtin-final' || rs.id === 'builtin-final') continue;
 
       const actionFields =
-        rs.category === 'adblock' && rs.target.kind === 'group' && isRejectGroup(groupById.get(rs.target.groupId))
+        rs.category === 'adblock' &&
+        rs.target.kind === 'group' &&
+        isRejectGroup(groupById.get(rs.target.groupId))
           ? { action: 'reject' }
           : buildActionForTarget(rs.target, groupById);
 
@@ -836,7 +850,11 @@ export const singboxCompiler: CompilerPlugin = {
         continue;
       }
 
-      if (rs.catalogId === 'acl-lan' || (rs.sources.builtinGeo?.kind === 'geoip' && rs.sources.builtinGeo.code.toUpperCase() === 'LAN')) {
+      if (
+        rs.catalogId === 'acl-lan' ||
+        (rs.sources.builtinGeo?.kind === 'geoip' &&
+          rs.sources.builtinGeo.code.toUpperCase() === 'LAN')
+      ) {
         routeRules.push({ ip_is_private: true, ...actionFields });
         continue;
       }
@@ -885,7 +903,13 @@ export const singboxCompiler: CompilerPlugin = {
     for (const rule of customRules) {
       if (!rule.enabled || rule.position !== 'before-final') continue;
       if (!ruleAppliesToPort(rule, 'main') || !ruleAppliesToPlatform(rule, plan.platform)) continue;
-      const compiled = compileCustomRuleToSingbox(rule, groupById, ensureRemoteRuleSet, diagnostics, plan.platform);
+      const compiled = compileCustomRuleToSingbox(
+        rule,
+        groupById,
+        ensureRemoteRuleSet,
+        diagnostics,
+        plan.platform,
+      );
       if (compiled) routeRules.push(compiled);
     }
 

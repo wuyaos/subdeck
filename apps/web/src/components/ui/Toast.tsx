@@ -1,5 +1,6 @@
-import React, { createContext, useCallback, useContext, useState } from 'react';
-import { CheckCircle2, AlertCircle, AlertTriangle, Info, X } from 'lucide-react';
+import { AlertCircle, AlertTriangle, CheckCircle2, Info, X } from 'lucide-react';
+import type React from 'react';
+import { createContext, useCallback, useContext, useState } from 'react';
 
 export type ToastType = 'success' | 'error' | 'warn' | 'info';
 
@@ -56,10 +57,8 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
               'border-emerald-200 bg-white text-slate-900 dark:border-emerald-800/70 dark:bg-slate-900 dark:text-slate-100',
             error:
               'border-rose-200 bg-white text-slate-900 dark:border-rose-800/70 dark:bg-slate-900 dark:text-slate-100',
-            warn:
-              'border-amber-200 bg-white text-slate-900 dark:border-amber-800/70 dark:bg-slate-900 dark:text-slate-100',
-            info:
-              'border-indigo-200 bg-white text-slate-900 dark:border-indigo-800/70 dark:bg-slate-900 dark:text-slate-100',
+            warn: 'border-amber-200 bg-white text-slate-900 dark:border-amber-800/70 dark:bg-slate-900 dark:text-slate-100',
+            info: 'border-indigo-200 bg-white text-slate-900 dark:border-indigo-800/70 dark:bg-slate-900 dark:text-slate-100',
           }[item.type];
           const Icon = {
             success: CheckCircle2,
@@ -81,9 +80,13 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
             >
               <Icon className={`mt-0.5 h-4 w-4 shrink-0 ${iconColor}`} />
               <div className="min-w-0 flex-1">
-                <p className="text-sm font-medium text-slate-900 dark:text-slate-100">{item.title}</p>
+                <p className="text-sm font-medium text-slate-900 dark:text-slate-100">
+                  {item.title}
+                </p>
                 {item.description && (
-                  <p className="mt-0.5 break-words text-xs text-slate-500 dark:text-slate-400">{item.description}</p>
+                  <p className="mt-0.5 break-words text-xs text-slate-500 dark:text-slate-400">
+                    {item.description}
+                  </p>
                 )}
               </div>
               <button

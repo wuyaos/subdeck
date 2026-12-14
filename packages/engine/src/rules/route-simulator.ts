@@ -133,11 +133,7 @@ export function isSafePublicHttpUrl(rawUrl: string): boolean {
   return true;
 }
 
-function matchSingleRuleLine(
-  type: string,
-  value: string,
-  q: ParsedQuery,
-): boolean {
+function matchSingleRuleLine(type: string, value: string, q: ParsedQuery): boolean {
   const t = type.trim().toUpperCase();
   const v = value.trim();
   const vLower = v.toLowerCase();
@@ -200,7 +196,10 @@ function matchRuleSetText(
   for (const rawLine of lines) {
     const trimmed = rawLine.trim();
     if (!trimmed || trimmed.startsWith('#') || trimmed.startsWith('payload:')) continue;
-    const cleaned = trimmed.replace(/^-\s*/, '').replace(/^['"]|['"]$/g, '').trim();
+    const cleaned = trimmed
+      .replace(/^-\s*/, '')
+      .replace(/^['"]|['"]$/g, '')
+      .trim();
     if (!cleaned) continue;
 
     if (behavior === 'domain') {
@@ -311,16 +310,29 @@ export function simulateRoute(req: RouteSimulationInput): SimulateRouteResponse 
       // 1. LAN bypass
       if (binding.bypassLanAndCn) {
         if (q.ip && isPrivateIp(q.ip)) {
-          return buildResult('port-bypass', { kind: 'builtin', target: 'DIRECT' }, 'GEOIP,LAN,DIRECT');
+          return buildResult(
+            'port-bypass',
+            { kind: 'builtin', target: 'DIRECT' },
+            'GEOIP,LAN,DIRECT',
+          );
         }
         const lanRs = ir.ruleSets.find((rs) => rs.id === 'acl-lan' || rs.catalogId === 'acl-lan');
         if (lanRs && contents[lanRs.id]) {
-          const hit = matchRuleSetText(contents[lanRs.id]!, lanRs.sources.mihomo?.behavior ?? 'classical', q);
+          const hit = matchRuleSetText(
+            contents[lanRs.id]!,
+            lanRs.sources.mihomo?.behavior ?? 'classical',
+            q,
+          );
           if (hit) {
-            return buildResult('port-bypass', { kind: 'builtin', target: 'DIRECT' }, `RULE-SET,${lanRs.id}: ${hit}`, {
-              ruleSetId: lanRs.id,
-              ruleSetName: lanRs.name,
-            });
+            return buildResult(
+              'port-bypass',
+              { kind: 'builtin', target: 'DIRECT' },
+              `RULE-SET,${lanRs.id}: ${hit}`,
+              {
+                ruleSetId: lanRs.id,
+                ruleSetName: lanRs.name,
+              },
+            );
           }
         }
       }
@@ -329,12 +341,9 @@ export function simulateRoute(req: RouteSimulationInput): SimulateRouteResponse 
       const topHit = matchCustomRuleList(ir.customRules, 'top', binding.id, platform, q);
       if (topHit) {
         const target = resolvePortCustomRuleTarget(topHit.rule, binding, ir.groups);
-        return buildResult(
-          'custom-rule',
-          target,
-          `${topHit.rule.type},${topHit.matchedValue}`,
-          { ruleId: topHit.rule.id },
-        );
+        return buildResult('custom-rule', target, `${topHit.rule.type},${topHit.matchedValue}`, {
+          ruleId: topHit.rule.id,
+        });
       }
 
       // 3. Port ruleMappings
@@ -342,7 +351,9 @@ export function simulateRoute(req: RouteSimulationInput): SimulateRouteResponse 
         for (const rsId of mapping.ruleSetIds) {
           const rs = ir.ruleSets.find((r) => r.id === rsId || r.catalogId === rsId);
           if (!rs) continue;
-          const text = contents[rs.id] ?? (rs.sources.inlineRules ? rs.sources.inlineRules.join('\n') : undefined);
+          const text =
+            contents[rs.id] ??
+            (rs.sources.inlineRules ? rs.sources.inlineRules.join('\n') : undefined);
           if (!text) continue;
           const hit = matchRuleSetText(text, rs.sources.mihomo?.behavior ?? 'classical', q);
           if (hit) {
@@ -359,12 +370,21 @@ export function simulateRoute(req: RouteSimulationInput): SimulateRouteResponse 
         for (const cnId of ['acl-china-domain', 'acl-china-ip']) {
           const rs = ir.ruleSets.find((r) => r.id === cnId || r.catalogId === cnId);
           if (rs && contents[rs.id]) {
-            const hit = matchRuleSetText(contents[rs.id]!, rs.sources.mihomo?.behavior ?? 'classical', q);
+            const hit = matchRuleSetText(
+              contents[rs.id]!,
+              rs.sources.mihomo?.behavior ?? 'classical',
+              q,
+            );
             if (hit) {
-              return buildResult('port-bypass', { kind: 'builtin', target: 'DIRECT' }, `RULE-SET,${rs.id}: ${hit}`, {
-                ruleSetId: rs.id,
-                ruleSetName: rs.name,
-              });
+              return buildResult(
+                'port-bypass',
+                { kind: 'builtin', target: 'DIRECT' },
+                `RULE-SET,${rs.id}: ${hit}`,
+                {
+                  ruleSetId: rs.id,
+                  ruleSetName: rs.name,
+                },
+              );
             }
           }
         }
@@ -374,12 +394,9 @@ export function simulateRoute(req: RouteSimulationInput): SimulateRouteResponse 
       const bfHit = matchCustomRuleList(ir.customRules, 'before-final', binding.id, platform, q);
       if (bfHit) {
         const target = resolvePortCustomRuleTarget(bfHit.rule, binding, ir.groups);
-        return buildResult(
-          'custom-rule',
-          target,
-          `${bfHit.rule.type},${bfHit.matchedValue}`,
-          { ruleId: bfHit.rule.id },
-        );
+        return buildResult('custom-rule', target, `${bfHit.rule.type},${bfHit.matchedValue}`, {
+          ruleId: bfHit.rule.id,
+        });
       }
 
       // 6. Port fallback
@@ -401,7 +418,10 @@ export function simulateRoute(req: RouteSimulationInput): SimulateRouteResponse 
   for (const rs of ir.ruleSets) {
     if (!rs.enabled) continue;
     if (rs.catalogId === 'builtin-final' || rs.id === 'builtin-final') continue;
-    if (rs.sources.builtinGeo?.kind === 'geoip' && rs.sources.builtinGeo.code.toUpperCase() === 'LAN') {
+    if (
+      rs.sources.builtinGeo?.kind === 'geoip' &&
+      rs.sources.builtinGeo.code.toUpperCase() === 'LAN'
+    ) {
       if (q.ip && isPrivateIp(q.ip)) {
         return buildResult('ruleset', rs.target, 'GEOIP,LAN', {
           ruleSetId: rs.id,
@@ -410,7 +430,8 @@ export function simulateRoute(req: RouteSimulationInput): SimulateRouteResponse 
       }
       continue;
     }
-    const text = contents[rs.id] ?? (rs.sources.inlineRules ? rs.sources.inlineRules.join('\n') : undefined);
+    const text =
+      contents[rs.id] ?? (rs.sources.inlineRules ? rs.sources.inlineRules.join('\n') : undefined);
     if (!text) continue;
     const hit = matchRuleSetText(text, rs.sources.mihomo?.behavior ?? 'classical', q);
     if (hit) {

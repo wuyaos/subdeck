@@ -1,9 +1,9 @@
+import { Check, Copy, ExternalLink, Info, Zap } from 'lucide-react';
 import { useState } from 'react';
-import { Copy, ExternalLink, Zap, Check, Info } from 'lucide-react';
-import { Badge, Button, Modal } from './ui/Primitives';
-import { copyToClipboard } from '@/lib/format';
-import { useToast } from './ui/Toast';
 import { CLIENT_REGISTRY, launchClient, type SupportedClient } from '@/lib/client-launcher';
+import { copyToClipboard } from '@/lib/format';
+import { Badge, Button, Modal } from './ui/Primitives';
+import { useToast } from './ui/Toast';
 
 export function ClientLaunchModal({
   open,
@@ -176,7 +176,8 @@ export function ClientLaunchModal({
         <div className="flex items-start gap-2 rounded-lg bg-slate-100/70 p-2.5 text-xs text-slate-500 dark:bg-slate-800/40 dark:text-slate-400">
           <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400 dark:text-slate-500" />
           <span>
-            提示: 点击“立即调起”后，浏览器会弹出打开本地应用的提示框。若本地未安装对应客户端，可直接复制上方原始订阅链接手动添加。
+            提示:
+            点击“立即调起”后，浏览器会弹出打开本地应用的提示框。若本地未安装对应客户端，可直接复制上方原始订阅链接手动添加。
           </span>
         </div>
       </div>

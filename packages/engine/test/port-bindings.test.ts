@@ -1,10 +1,10 @@
-import { describe, expect, it } from 'vitest';
-import yaml from 'yaml';
 import {
   OPENCLASH_GENERAL_TEMPLATE_IR,
   OPENCLASH_MULTIPORT_TEMPLATE_IR,
   type ProxyNode,
 } from '@subdeck/shared';
+import { describe, expect, it } from 'vitest';
+import yaml from 'yaml';
 import { compileTemplate } from '../src';
 
 const SAMPLE_NODES: ProxyNode[] = [
@@ -45,7 +45,10 @@ describe('Multi-Port Routing (portBindings) compilation', () => {
           target: { kind: 'group' as const, groupId: 'proxy' },
           bypassLanAndCn: true,
           ruleMappings: [
-            { ruleSetIds: ['oc-ai', '10ium-ai'], target: { kind: 'group' as const, groupId: 'ai' } },
+            {
+              ruleSetIds: ['oc-ai', '10ium-ai'],
+              target: { kind: 'group' as const, groupId: 'ai' },
+            },
           ],
         },
         {
@@ -123,13 +126,22 @@ describe('Multi-Port Routing (portBindings) compilation', () => {
     const parsed = JSON.parse(result.content) as Record<string, unknown>;
     const inbounds = parsed.inbounds as Array<Record<string, unknown>>;
     expect(inbounds.some((i) => i.tag === 'in-port-ai' && i.listen_port === 17890)).toBe(true);
-    expect(inbounds.some((i) => i.tag === 'in-port-direct-node' && i.listen_port === 27890 && i.type === 'socks')).toBe(true);
+    expect(
+      inbounds.some(
+        (i) => i.tag === 'in-port-direct-node' && i.listen_port === 27890 && i.type === 'socks',
+      ),
+    ).toBe(true);
 
-    const routeRules = (parsed.route as Record<string, unknown>).rules as Array<Record<string, unknown>>;
-    const directIdx = routeRules.findIndex((r) => Array.isArray(r.inbound) && r.inbound.includes('in-port-direct-node'));
+    const routeRules = (parsed.route as Record<string, unknown>).rules as Array<
+      Record<string, unknown>
+    >;
+    const directIdx = routeRules.findIndex(
+      (r) => Array.isArray(r.inbound) && r.inbound.includes('in-port-direct-node'),
+    );
     const privateIdx = routeRules.findIndex((r) => r.ip_is_private === true);
     const aiCnIdx = routeRules.findIndex(
-      (r) => Array.isArray(r.inbound) && r.inbound.includes('in-port-ai') && r.outbound === 'direct',
+      (r) =>
+        Array.isArray(r.inbound) && r.inbound.includes('in-port-ai') && r.outbound === 'direct',
     );
     expect(directIdx).toBeGreaterThan(-1);
     expect(directIdx).toBeLessThan(privateIdx);
@@ -155,7 +167,9 @@ describe('Multi-Port Routing (portBindings) compilation', () => {
     };
 
     const res = compileTemplate({ target: 'surge', mode: 'preview', ir, nodes: SAMPLE_NODES });
-    expect(res.diagnostics.some((d) => d.code === 'PORT_BINDINGS_UNSUPPORTED' && d.severity === 'info')).toBe(true);
+    expect(
+      res.diagnostics.some((d) => d.code === 'PORT_BINDINGS_UNSUPPORTED' && d.severity === 'info'),
+    ).toBe(true);
   });
 
   it('compiles a valid Mihomo JS override script (mihomo-js) with main(config), listeners, and sub-rules', () => {
@@ -189,7 +203,12 @@ describe('Multi-Port Routing (portBindings) compilation', () => {
       ],
     };
 
-    const result = compileTemplate({ target: 'mihomo-js', mode: 'preview', ir, nodes: SAMPLE_NODES });
+    const result = compileTemplate({
+      target: 'mihomo-js',
+      mode: 'preview',
+      ir,
+      nodes: SAMPLE_NODES,
+    });
     expect(result.content).toContain('function main(config)');
     expect(result.content).toContain('sub-port-ai');
     expect(result.content).toContain('27890');
@@ -207,13 +226,15 @@ describe('Multi-Port Routing (portBindings) compilation', () => {
     const out = mainFn(mockClientConfig);
 
     // Preserves client proxies without injecting SubDeck nodes
-    expect((out.proxies as Array<{ name: string }>)).toHaveLength(1);
+    expect(out.proxies as Array<{ name: string }>).toHaveLength(1);
     expect((out.proxies as Array<{ name: string }>)[0]?.name).toBe('🇯🇵 Client Node 01');
     expect(Array.isArray(out['proxy-groups'])).toBe(true);
     expect(Array.isArray(out.rules)).toBe(true);
     expect(Array.isArray(out.listeners)).toBe(true);
     expect((out.listeners as Array<{ port: number }>).map((l) => l.port)).toEqual([17890, 27890]);
-    expect((out['sub-rules'] as Record<string, string[]>)['sub-port-ai']).toContain('RULE-SET,oc-ai,AI,no-resolve');
+    expect((out['sub-rules'] as Record<string, string[]>)['sub-port-ai']).toContain(
+      'RULE-SET,oc-ai,AI,no-resolve',
+    );
   });
 
   it('compiles built-in OPENCLASH_MULTIPORT_TEMPLATE_IR (7890/17890/27890, no relayGroups) for Mihomo & mihomo-js', () => {

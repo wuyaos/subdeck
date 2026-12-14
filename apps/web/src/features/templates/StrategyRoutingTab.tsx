@@ -1,5 +1,15 @@
-import { useMemo, useState } from 'react';
 import { arrayMove } from '@dnd-kit/sortable';
+import type {
+  CustomRule,
+  CustomRuleType,
+  ProxyGroupSpec,
+  RelayGroupSpec,
+  RuleSetBinding,
+  SimulateRouteResponse,
+  TargetRef,
+  TemplateIRv1,
+} from '@subdeck/shared';
+import { type CatalogRuleSetEntry, RULESET_CATALOG } from '@subdeck/shared/presets';
 import { useQuery } from '@tanstack/react-query';
 import {
   AlertTriangle,
@@ -15,25 +25,9 @@ import {
   Search,
   Trash2,
 } from 'lucide-react';
-import type {
-  CustomRule,
-  CustomRuleType,
-  ProxyGroupSpec,
-  RelayGroupSpec,
-  RuleSetBinding,
-  SimulateRouteResponse,
-  TargetRef,
-  TemplateIRv1,
-} from '@subdeck/shared';
-import { RULESET_CATALOG, type CatalogRuleSetEntry } from '@subdeck/shared/presets';
+import { useMemo, useState } from 'react';
 import { api } from '@/api/client';
 import { queryKeys } from '@/api/query-keys';
-import {
-  detectGroupCycles,
-  expandIrGroupsWithRelays,
-  findGroupReferences,
-  removeAndReassignGroup,
-} from '@/lib/ir-utils';
 import {
   Badge,
   Button,
@@ -43,19 +37,25 @@ import {
   Select,
   Switch,
 } from '@/components/ui/Primitives';
+import {
+  detectGroupCycles,
+  expandIrGroupsWithRelays,
+  findGroupReferences,
+  removeAndReassignGroup,
+} from '@/lib/ir-utils';
 import { ClientVisualGraph } from './ClientVisualGraph';
 import { RelayGroupsSection } from './RelayGroupsSection';
 import { RuleCatalogModal } from './RuleCatalogModal';
-import { InlineRouteSimulator } from './routing/InlineRouteSimulator';
 import { CustomRulesDualEditor } from './routing/CustomRulesDualEditor';
+import { InlineRouteSimulator } from './routing/InlineRouteSimulator';
 import { PortBindingsSection } from './routing/PortBindingsSection';
 import { ProxyGroupListSection } from './routing/ProxyGroupListSection';
 import {
   buildTargetOptions,
   CATEGORY_LABELS,
-  computeRuleCountsByTarget,
   CUSTOM_RULE_PLACEHOLDERS,
   CUSTOM_RULE_TYPES,
+  computeRuleCountsByTarget,
   duplicateGroupSpec,
   getRelayExitGroupId,
   getSelectableGroupsWithRelays,
@@ -108,7 +108,9 @@ export function StrategyRoutingTab({
   // Catalog modal
   const [catalogModalOpen, setCatalogModalOpen] = useState(false);
   const [catalogDefaultTarget, setCatalogDefaultTarget] = useState<TargetRef>(
-    ir.groups[0] ? { kind: 'group', groupId: ir.groups[0].id } : { kind: 'builtin', target: 'DIRECT' },
+    ir.groups[0]
+      ? { kind: 'group', groupId: ir.groups[0].id }
+      : { kind: 'builtin', target: 'DIRECT' },
   );
 
   // Safe group delete modal
@@ -119,7 +121,10 @@ export function StrategyRoutingTab({
   const [dragRuleSetIdx, setDragRuleSetIdx] = useState<number | null>(null);
 
   const sourcesQuery = useQuery({ queryKey: queryKeys.sources.all(), queryFn: api.listSources });
-  const manualNodesQuery = useQuery({ queryKey: queryKeys.manualNodes.all(), queryFn: api.listManualNodes });
+  const manualNodesQuery = useQuery({
+    queryKey: queryKeys.manualNodes.all(),
+    queryFn: api.listManualNodes,
+  });
   const sources = sourcesQuery.data ?? [];
   const manualNodes = manualNodesQuery.data ?? [];
 
@@ -363,11 +368,7 @@ export function StrategyRoutingTab({
     setNewRuleValue('');
   };
 
-  const reorderCustomRule = (
-    position: 'top' | 'before-final',
-    ruleId: string,
-    delta: -1 | 1,
-  ) => {
+  const reorderCustomRule = (position: 'top' | 'before-final', ruleId: string, delta: -1 | 1) => {
     if (readOnly) return;
     const subset = ir.customRules.filter((r) => r.position === position);
     const other = ir.customRules.filter((r) => r.position !== position);
@@ -377,7 +378,10 @@ export function StrategyRoutingTab({
     const next = [...subset];
     const [item] = next.splice(idx, 1);
     next.splice(targetIdx, 0, item!);
-    onChange({ ...ir, customRules: position === 'top' ? [...next, ...other] : [...other, ...next] });
+    onChange({
+      ...ir,
+      customRules: position === 'top' ? [...next, ...other] : [...other, ...next],
+    });
   };
 
   const reorderRuleSet = (fromIdx: number, toIdx: number) => {
@@ -395,24 +399,34 @@ export function StrategyRoutingTab({
       setSelectedRelayId(id);
       setExpandedSections((prev) => ({ ...prev, relays: true }));
       window.setTimeout(() => {
-        document.getElementById(`editor-relay-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        document
+          .getElementById(`editor-relay-${id}`)
+          ?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       }, 40);
     } else {
       setSelectedItemKind('group');
       onSelectGroupId(id);
       setExpandedSections((prev) => ({ ...prev, groups: true }));
       window.setTimeout(() => {
-        document.getElementById(`editor-group-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        document
+          .getElementById(`editor-group-${id}`)
+          ?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       }, 40);
     }
   };
 
   const filteredNormalGroups = useMemo(
-    () => ir.groups.filter((g) => !q || g.name.toLowerCase().includes(q) || g.id.toLowerCase().includes(q)),
+    () =>
+      ir.groups.filter(
+        (g) => !q || g.name.toLowerCase().includes(q) || g.id.toLowerCase().includes(q),
+      ),
     [ir.groups, q],
   );
 
-  const topCustomRules = useMemo(() => ir.customRules.filter((r) => r.position === 'top'), [ir.customRules]);
+  const topCustomRules = useMemo(
+    () => ir.customRules.filter((r) => r.position === 'top'),
+    [ir.customRules],
+  );
   const beforeFinalCustomRules = useMemo(
     () => ir.customRules.filter((r) => r.position === 'before-final'),
     [ir.customRules],
@@ -460,7 +474,11 @@ export function StrategyRoutingTab({
           className="flex w-full cursor-pointer items-center justify-between text-left text-xs font-semibold text-slate-800 dark:text-slate-100"
         >
           <span className="flex items-center gap-2">
-            {dualRulesOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+            {dualRulesOpen ? (
+              <ChevronDown className="h-4 w-4" />
+            ) : (
+              <ChevronRight className="h-4 w-4" />
+            )}
             自定义规则双模编辑器（可视化多值气泡 ↔ Clash YAML · 支持多端口与跨端过滤）
             <Badge tone="indigo">{ir.customRules.length} 条</Badge>
           </span>
@@ -523,7 +541,9 @@ export function StrategyRoutingTab({
 
           <div className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1 dark:border-slate-700 dark:bg-slate-800">
             <Lock className="h-3 w-3 text-slate-500" />
-            <span className="text-[11px] font-medium text-slate-600 dark:text-slate-300">MATCH 兜底</span>
+            <span className="text-[11px] font-medium text-slate-600 dark:text-slate-300">
+              MATCH 兜底
+            </span>
             <Select
               disabled={readOnly}
               value={serializeTargetRef(ir.finalTarget)}
@@ -618,9 +638,7 @@ export function StrategyRoutingTab({
             <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5">
               <button
                 type="button"
-                onClick={() =>
-                  setExpandedSections((prev) => ({ ...prev, rules: !prev.rules }))
-                }
+                onClick={() => setExpandedSections((prev) => ({ ...prev, rules: !prev.rules }))}
                 className="flex min-w-0 cursor-pointer items-center gap-2 text-left"
               >
                 {expandedSections.rules ? (
@@ -753,7 +771,8 @@ export function StrategyRoutingTab({
                       <span>
                         示例:{' '}
                         <code className="rounded bg-white/80 px-1.5 py-0.5 font-mono text-indigo-700 dark:bg-slate-900 dark:text-indigo-300">
-                          {newRuleType},{CUSTOM_RULE_PLACEHOLDERS[newRuleType].replace(/^例如\s*/, '')}
+                          {newRuleType},
+                          {CUSTOM_RULE_PLACEHOLDERS[newRuleType].replace(/^例如\s*/, '')}
                         </code>{' '}
                         (置顶规则优先生效，垫底规则紧邻 MATCH 之前生效)
                       </span>
@@ -790,7 +809,9 @@ export function StrategyRoutingTab({
                         }`}
                       >
                         <div className="flex min-w-0 flex-1 items-center gap-2">
-                          <span className="w-6 font-mono text-[10px] text-slate-400">#{idx + 1}</span>
+                          <span className="w-6 font-mono text-[10px] text-slate-400">
+                            #{idx + 1}
+                          </span>
                           <Badge tone="amber">置顶</Badge>
                           <span className="truncate font-mono text-[11px] font-medium text-slate-800 dark:text-slate-200">
                             {label}
@@ -902,7 +923,9 @@ export function StrategyRoutingTab({
                           {!readOnly && (
                             <GripVertical className="h-3.5 w-3.5 shrink-0 cursor-grab text-slate-300 dark:text-slate-600" />
                           )}
-                          <span className="w-6 font-mono text-[10px] text-slate-400">#{globalIdx}</span>
+                          <span className="w-6 font-mono text-[10px] text-slate-400">
+                            #{globalIdx}
+                          </span>
                           <span className="truncate font-medium text-slate-800 dark:text-slate-200">
                             {rs.name}
                           </span>
@@ -1002,7 +1025,9 @@ export function StrategyRoutingTab({
                         className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50/60 px-2.5 py-1.5 text-xs dark:border-slate-800 dark:bg-slate-800/40"
                       >
                         <div className="flex min-w-0 flex-1 items-center gap-2">
-                          <span className="w-6 font-mono text-[10px] text-slate-400">#{globalIdx}</span>
+                          <span className="w-6 font-mono text-[10px] text-slate-400">
+                            #{globalIdx}
+                          </span>
                           <Badge tone="sky">垫底</Badge>
                           <span className="truncate font-mono text-[11px] font-medium text-slate-800 dark:text-slate-200">
                             {label}

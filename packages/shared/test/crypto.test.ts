@@ -1,7 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  MAX_PBKDF2_ITERATIONS,
-  SubDeckBackupEnvelopeSchema,
   decryptAesGcm,
   decryptBackupEnvelope,
   deriveAesGcmKey,
@@ -9,11 +7,13 @@ import {
   encryptBackupEnvelope,
   generateRandomToken,
   hashPassword,
+  MAX_PBKDF2_ITERATIONS,
+  SubDeckBackupEnvelopeSchema,
+  type SubDeckBackupPayloadV1,
   sha256Hex,
   signSessionToken,
   verifyPassword,
   verifySessionToken,
-  type SubDeckBackupPayloadV1,
 } from '../src/index';
 
 describe('Web Crypto AES-256-GCM', () => {
@@ -52,7 +52,9 @@ describe('Web Crypto PBKDF2-SHA256', () => {
 
     expect(await verifyPassword('CorrectHorseBatteryStaple!', hash)).toBe(true);
     expect(await verifyPassword('WrongPassword!', hash)).toBe(false);
-    expect(await verifyPassword('CorrectHorseBatteryStaple!', hash.replace('$100000$', '$100001$'))).toBe(false);
+    expect(
+      await verifyPassword('CorrectHorseBatteryStaple!', hash.replace('$100000$', '$100001$')),
+    ).toBe(false);
   });
 
   it('rejects iterations exceeding workerd limit of 100,000', async () => {
@@ -76,7 +78,9 @@ describe('Web Crypto HMAC-SHA256 Session & Random Tokens', () => {
     expect(await verifySessionToken(token, 'session-secret', now + 3600)).toBeNull();
 
     const [payloadB64, sigB64] = token.split('.');
-    expect(await verifySessionToken(`${payloadB64}x.${sigB64}`, 'session-secret', now + 100)).toBeNull();
+    expect(
+      await verifySessionToken(`${payloadB64}x.${sigB64}`, 'session-secret', now + 100),
+    ).toBeNull();
   });
 
   it('generates 32-byte CSPRNG base64url tokens and SHA-256 hex digests', async () => {

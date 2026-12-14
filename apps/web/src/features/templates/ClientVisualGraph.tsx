@@ -1,4 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
+import type {
+  ClientViewGroup,
+  ClientViewSnapshot,
+  Diagnostic,
+  TargetRef,
+  TemplateIRv1,
+} from '@subdeck/shared';
+import { useQuery } from '@tanstack/react-query';
 import {
   ArrowRight,
   ChevronDown,
@@ -16,19 +23,12 @@ import {
   Shield,
   Zap,
 } from 'lucide-react';
-import { useQuery } from '@tanstack/react-query';
-import type {
-  ClientViewGroup,
-  ClientViewSnapshot,
-  Diagnostic,
-  TargetRef,
-  TemplateIRv1,
-} from '@subdeck/shared';
+import { useEffect, useMemo, useState } from 'react';
 import { api } from '@/api/client';
 import { queryKeys } from '@/api/query-keys';
-import { buildLocalTopologyGraph } from '@/lib/ir-utils';
-import { Badge, Select } from '@/components/ui/Primitives';
 import { TopologyGraphView } from '@/components/TopologyGraph';
+import { Badge, Select } from '@/components/ui/Primitives';
+import { buildLocalTopologyGraph } from '@/lib/ir-utils';
 
 const TYPE_STYLE: Record<
   string,
@@ -183,7 +183,10 @@ export function ClientVisualGraph({
   const localTopology = useMemo(() => buildLocalTopologyGraph(ir), [ir]);
 
   const cycleDiagnostics = useMemo(
-    () => diagnostics.filter((d) => d.code === 'CHAIN_CYCLE_DETECTED' || d.code === 'CHAIN_CYCLE_BROKEN'),
+    () =>
+      diagnostics.filter(
+        (d) => d.code === 'CHAIN_CYCLE_DETECTED' || d.code === 'CHAIN_CYCLE_BROKEN',
+      ),
     [diagnostics],
   );
 
@@ -348,7 +351,8 @@ export function ClientVisualGraph({
             </div>
           ) : (
             clientView.groups.map((group) => {
-              const style = TYPE_STYLE[group.compiledType] ?? TYPE_STYLE[group.type] ?? TYPE_STYLE.select!;
+              const style =
+                TYPE_STYLE[group.compiledType] ?? TYPE_STYLE[group.type] ?? TYPE_STYLE.select!;
               const isExpanded = expandedCards.has(group.id);
               const editorKey = `${group.editorKind === 'group' ? 'group' : 'relay'}:${group.editorId}`;
               const isSelected = selectedEditorKey === editorKey;
@@ -387,7 +391,10 @@ export function ClientVisualGraph({
                     setDragOverGroupId(null);
                   }}
                   onClick={() =>
-                    onSelectEditorItem(group.editorKind === 'group' ? 'group' : 'relay', group.editorId)
+                    onSelectEditorItem(
+                      group.editorKind === 'group' ? 'group' : 'relay',
+                      group.editorId,
+                    )
                   }
                   className={`group cursor-pointer rounded-xl border border-l-4 p-2.5 transition-all ${
                     isRelayExit || isRelayEntry
@@ -420,7 +427,11 @@ export function ClientVisualGraph({
                         )}
                       </button>
 
-                      <ClientGroupIcon icon={group.icon} type={group.compiledType} editorKind={group.editorKind} />
+                      <ClientGroupIcon
+                        icon={group.icon}
+                        type={group.compiledType}
+                        editorKind={group.editorKind}
+                      />
 
                       <span className="truncate text-xs font-semibold text-slate-900 dark:text-slate-100">
                         {group.displayName}
@@ -559,7 +570,8 @@ export function ClientVisualGraph({
                     className="flex w-full cursor-pointer items-center justify-between px-3 py-2 text-left text-[11px] font-medium text-slate-600 dark:text-slate-300"
                   >
                     <span>
-                      已自动清理 / 折叠 ({clientView.prunedGroups.length} 个空组或已转换组，客户端不显示)
+                      已自动清理 / 折叠 ({clientView.prunedGroups.length}{' '}
+                      个空组或已转换组，客户端不显示)
                     </span>
                     {showPruned ? (
                       <ChevronDown className="h-3.5 w-3.5" />
@@ -573,11 +585,16 @@ export function ClientVisualGraph({
                         <div
                           key={pg.id}
                           onClick={() =>
-                            onSelectEditorItem(pg.editorKind === 'group' ? 'group' : 'relay', pg.editorId)
+                            onSelectEditorItem(
+                              pg.editorKind === 'group' ? 'group' : 'relay',
+                              pg.editorId,
+                            )
                           }
                           className="flex cursor-pointer items-center justify-between gap-2 rounded-lg px-2 py-1 text-[11px] hover:bg-white dark:hover:bg-slate-900"
                         >
-                          <span className="font-medium text-slate-700 dark:text-slate-200">{pg.name}</span>
+                          <span className="font-medium text-slate-700 dark:text-slate-200">
+                            {pg.name}
+                          </span>
                           <span className="truncate text-[10px] text-slate-500 dark:text-slate-400">
                             {pg.reason}
                           </span>

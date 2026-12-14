@@ -1,4 +1,3 @@
-import React, { useEffect, useState } from 'react';
 import type {
   ManualNodeDto,
   ProxyNode,
@@ -6,6 +5,8 @@ import type {
   SourceSummaryDto,
   TransportConfig,
 } from '@subdeck/shared';
+import type React from 'react';
+import { useEffect, useState } from 'react';
 import { Button, FieldLabel, Input, Modal, Select, Switch } from '@/components/ui/Primitives';
 
 const PROTOCOLS: Array<{ value: ProxyProtocol; label: string }> = [
@@ -100,16 +101,11 @@ function buildInitialState(editing?: ManualNodeDto | null): NodeFormState {
     realityPublicKey: tls?.reality?.publicKey ?? '',
     realityShortId: tls?.reality?.shortId ?? '',
     transportType: tr?.type ?? 'tcp',
-    transportPath:
-      tr && 'path' in tr && tr.path ? tr.path : '/',
+    transportPath: tr && 'path' in tr && tr.path ? tr.path : '/',
     transportHost:
-      tr && 'host' in tr
-        ? Array.isArray(tr.host)
-          ? tr.host.join(',')
-          : tr.host ?? ''
-        : '',
+      tr && 'host' in tr ? (Array.isArray(tr.host) ? tr.host.join(',') : (tr.host ?? '')) : '',
     grpcServiceName: tr?.type === 'grpc' ? tr.serviceName : '',
-    xhttpMode: tr?.type === 'xhttp' ? tr.mode ?? 'auto' : 'auto',
+    xhttpMode: tr?.type === 'xhttp' ? (tr.mode ?? 'auto') : 'auto',
     wgPrivateKey: wg?.privateKey ?? '',
     wgPublicKey: wg?.publicKey ?? '',
     wgPreSharedKey: wg?.preSharedKey ?? '',
@@ -177,7 +173,12 @@ export function ManualNodeModal({
         type: 'http',
         path: form.transportPath || '/',
         ...(form.transportHost
-          ? { host: form.transportHost.split(',').map((s) => s.trim()).filter(Boolean) }
+          ? {
+              host: form.transportHost
+                .split(',')
+                .map((s) => s.trim())
+                .filter(Boolean),
+            }
           : {}),
       };
     } else if (form.transportType === 'httpupgrade') {
@@ -236,8 +237,12 @@ export function ManualNodeModal({
         ? { uuid: form.uuid.trim() || undefined }
         : {}),
       ...(form.protocol === 'vless' && form.flow.trim() ? { flow: form.flow.trim() } : {}),
-      ...(form.protocol === 'vmess' ? { alterId: Number(form.alterId) || 0, cipher: form.cipher || 'auto' } : {}),
-      ...(form.protocol === 'ss' ? { cipher: form.cipher || 'aes-256-gcm', password: form.password } : {}),
+      ...(form.protocol === 'vmess'
+        ? { alterId: Number(form.alterId) || 0, cipher: form.cipher || 'auto' }
+        : {}),
+      ...(form.protocol === 'ss'
+        ? { cipher: form.cipher || 'aes-256-gcm', password: form.password }
+        : {}),
       ...(form.protocol === 'trojan' ||
       form.protocol === 'hysteria2' ||
       form.protocol === 'tuic' ||
@@ -389,10 +394,7 @@ export function ManualNodeModal({
             )}
             {form.protocol === 'tuic' && (
               <FieldLabel label="密码 (TUIC Password)">
-                <Input
-                  value={form.password}
-                  onChange={(e) => set('password', e.target.value)}
-                />
+                <Input value={form.password} onChange={(e) => set('password', e.target.value)} />
               </FieldLabel>
             )}
           </div>
@@ -416,10 +418,7 @@ export function ManualNodeModal({
             )}
             {(form.protocol === 'socks5' || form.protocol === 'http') && (
               <FieldLabel label="用户名 (可选)">
-                <Input
-                  value={form.username}
-                  onChange={(e) => set('username', e.target.value)}
-                />
+                <Input value={form.username} onChange={(e) => set('username', e.target.value)} />
               </FieldLabel>
             )}
             <FieldLabel label="密码">
@@ -435,16 +434,32 @@ export function ManualNodeModal({
         {form.protocol === 'hysteria2' && (
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <FieldLabel label="端口跳跃">
-              <Input value={form.ports} onChange={(e) => set('ports', e.target.value)} placeholder="20000-30000" />
+              <Input
+                value={form.ports}
+                onChange={(e) => set('ports', e.target.value)}
+                placeholder="20000-30000"
+              />
             </FieldLabel>
             <FieldLabel label="上行 Mbps">
-              <Input value={form.upMbps} onChange={(e) => set('upMbps', e.target.value)} placeholder="100" />
+              <Input
+                value={form.upMbps}
+                onChange={(e) => set('upMbps', e.target.value)}
+                placeholder="100"
+              />
             </FieldLabel>
             <FieldLabel label="下行 Mbps">
-              <Input value={form.downMbps} onChange={(e) => set('downMbps', e.target.value)} placeholder="200" />
+              <Input
+                value={form.downMbps}
+                onChange={(e) => set('downMbps', e.target.value)}
+                placeholder="200"
+              />
             </FieldLabel>
             <FieldLabel label="Obfs 类型">
-              <Input value={form.obfsType} onChange={(e) => set('obfsType', e.target.value)} placeholder="salamander" />
+              <Input
+                value={form.obfsType}
+                onChange={(e) => set('obfsType', e.target.value)}
+                placeholder="salamander"
+              />
             </FieldLabel>
           </div>
         )}
@@ -454,7 +469,9 @@ export function ManualNodeModal({
             <FieldLabel label="拥塞控制">
               <Select
                 value={form.congestionControl}
-                onChange={(e) => set('congestionControl', e.target.value as 'cubic' | 'new_reno' | 'bbr')}
+                onChange={(e) =>
+                  set('congestionControl', e.target.value as 'cubic' | 'new_reno' | 'bbr')
+                }
               >
                 <option value="bbr">BBR</option>
                 <option value="cubic">Cubic</option>
@@ -477,16 +494,32 @@ export function ManualNodeModal({
           <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-800/60">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <FieldLabel label="Private Key">
-                <Input value={form.wgPrivateKey} onChange={(e) => set('wgPrivateKey', e.target.value)} className="font-mono text-xs" />
+                <Input
+                  value={form.wgPrivateKey}
+                  onChange={(e) => set('wgPrivateKey', e.target.value)}
+                  className="font-mono text-xs"
+                />
               </FieldLabel>
               <FieldLabel label="Peer Public Key">
-                <Input value={form.wgPublicKey} onChange={(e) => set('wgPublicKey', e.target.value)} className="font-mono text-xs" />
+                <Input
+                  value={form.wgPublicKey}
+                  onChange={(e) => set('wgPublicKey', e.target.value)}
+                  className="font-mono text-xs"
+                />
               </FieldLabel>
               <FieldLabel label="Local IP">
-                <Input value={form.wgIp} onChange={(e) => set('wgIp', e.target.value)} placeholder="10.0.0.2/32" />
+                <Input
+                  value={form.wgIp}
+                  onChange={(e) => set('wgIp', e.target.value)}
+                  placeholder="10.0.0.2/32"
+                />
               </FieldLabel>
               <FieldLabel label="MTU">
-                <Input value={form.wgMtu} onChange={(e) => set('wgMtu', e.target.value)} placeholder="1280" />
+                <Input
+                  value={form.wgMtu}
+                  onChange={(e) => set('wgMtu', e.target.value)}
+                  placeholder="1280"
+                />
               </FieldLabel>
             </div>
           </div>
@@ -495,7 +528,9 @@ export function ManualNodeModal({
         {/* Transport */}
         {(form.protocol === 'vless' || form.protocol === 'vmess' || form.protocol === 'trojan') && (
           <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3 dark:border-slate-700 dark:bg-slate-800/60">
-            <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">传输层 (Transport)</p>
+            <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+              传输层 (Transport)
+            </p>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <FieldLabel label="传输协议">
                 <Select
@@ -557,8 +592,14 @@ export function ManualNodeModal({
         {form.protocol !== 'wireguard' && form.protocol !== 'ss' && (
           <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3 dark:border-slate-700 dark:bg-slate-800/60">
             <div className="flex items-center justify-between">
-              <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">TLS / Reality 安全设置</p>
-              <Switch checked={form.tlsEnabled} onChange={(v) => set('tlsEnabled', v)} label="启用 TLS" />
+              <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                TLS / Reality 安全设置
+              </p>
+              <Switch
+                checked={form.tlsEnabled}
+                onChange={(v) => set('tlsEnabled', v)}
+                label="启用 TLS"
+              />
             </div>
             {form.tlsEnabled && (
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">

@@ -73,7 +73,10 @@ export function filterPlanByProtocolMatrix(
 
   const membersByGroupId = new Map<string, ResolvedGroupMember[]>();
   const displayNames = new Map<string, string>();
-  const metaByGroupId = new Map<string, { editorKind?: 'group' | 'relay-entry' | 'relay-exit'; editorId?: string }>();
+  const metaByGroupId = new Map<
+    string,
+    { editorKind?: 'group' | 'relay-entry' | 'relay-exit'; editorId?: string }
+  >();
   const relayEntryToExitId = new Map<string, string>();
   for (const g of plan.groups) {
     displayNames.set(g.spec.id, g.displayName);

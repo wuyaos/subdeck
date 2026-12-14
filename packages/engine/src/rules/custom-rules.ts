@@ -118,7 +118,12 @@ export function ruleAppliesToPlatform(
 export function detectPlatformFromUserAgent(ua: string | null | undefined): PlatformFilter {
   if (!ua) return 'all';
   const lower = ua.toLowerCase();
-  if (lower.includes('openclash') || lower.includes('nikki') || lower.includes('shellclash') || lower.includes('shellcrash')) {
+  if (
+    lower.includes('openclash') ||
+    lower.includes('nikki') ||
+    lower.includes('shellclash') ||
+    lower.includes('shellcrash')
+  ) {
     return 'router';
   }
   if (
@@ -185,9 +190,7 @@ export function resolvePortCustomRuleTarget(
   const srcNameLower = (srcGroup?.plainName ?? srcGroup?.name ?? srcIdLower).toLowerCase();
 
   // Direct port-scoped group match (e.g. port-17890-ai for ai, port-17890-scraper-jp for scraper-jp)
-  const portScoped = groups.filter(
-    (g) => g.id.includes(portStr) || g.name.includes(portStr),
-  );
+  const portScoped = groups.filter((g) => g.id.includes(portStr) || g.name.includes(portStr));
 
   if (portScoped.length > 0) {
     const exactIdMatch = portScoped.find(

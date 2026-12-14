@@ -1,6 +1,6 @@
-import { useRef } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { CheckCircle2, Search, ShieldAlert, XCircle } from 'lucide-react';
+import { useRef } from 'react';
 import { Badge, Card, Input, Select } from '@/components/ui/Primitives';
 import type { NodeQualityFilter } from '../hooks/useNodeQualityFilter';
 

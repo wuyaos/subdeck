@@ -136,7 +136,12 @@ function parseTransportFromParams(params: URLSearchParams): TransportConfig | un
     };
   }
   if (rawType === 'http' || rawType === 'h2') {
-    const hosts = hostParam ? hostParam.split(',').map((s) => s.trim()).filter(Boolean) : undefined;
+    const hosts = hostParam
+      ? hostParam
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean)
+      : undefined;
     return {
       type: 'http',
       ...(hosts && hosts.length > 0 ? { host: hosts } : {}),
@@ -153,7 +158,10 @@ function parseTransportFromParams(params: URLSearchParams): TransportConfig | un
   if (rawType === 'xhttp' || rawType === 'splithttp') {
     const rawMode = params.get('mode')?.trim();
     const mode =
-      rawMode === 'auto' || rawMode === 'packet-up' || rawMode === 'stream-up' || rawMode === 'stream-one'
+      rawMode === 'auto' ||
+      rawMode === 'packet-up' ||
+      rawMode === 'stream-up' ||
+      rawMode === 'stream-one'
         ? rawMode
         : undefined;
     let extra: Record<string, unknown> | undefined;
@@ -179,7 +187,10 @@ function parseTransportFromParams(params: URLSearchParams): TransportConfig | un
   return { type: 'tcp' };
 }
 
-function parseTlsFromParams(params: URLSearchParams, defaultEnabled: boolean): TlsConfig | undefined {
+function parseTlsFromParams(
+  params: URLSearchParams,
+  defaultEnabled: boolean,
+): TlsConfig | undefined {
   const security = params.get('security')?.trim().toLowerCase();
   const enabled =
     security === 'none'
@@ -191,7 +202,10 @@ function parseTlsFromParams(params: URLSearchParams, defaultEnabled: boolean): T
   const serverName = params.get('sni') || params.get('peer') || undefined;
   const alpnRaw = params.get('alpn');
   const alpn = alpnRaw
-    ? alpnRaw.split(',').map((s) => s.trim()).filter(Boolean)
+    ? alpnRaw
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean)
     : undefined;
   const fingerprint = params.get('fp') || params.get('fingerprint') || undefined;
   const skipCertVerify =
@@ -201,9 +215,19 @@ function parseTlsFromParams(params: URLSearchParams, defaultEnabled: boolean): T
 
   const pbk = params.get('pbk') || undefined;
   const sid = params.get('sid') || undefined;
-  const reality = security === 'reality' || pbk ? { publicKey: pbk ?? '', ...(sid ? { shortId: sid } : {}) } : undefined;
+  const reality =
+    security === 'reality' || pbk
+      ? { publicKey: pbk ?? '', ...(sid ? { shortId: sid } : {}) }
+      : undefined;
 
-  if (!enabled && !serverName && !alpn && !fingerprint && skipCertVerify === undefined && !reality) {
+  if (
+    !enabled &&
+    !serverName &&
+    !alpn &&
+    !fingerprint &&
+    skipCertVerify === undefined &&
+    !reality
+  ) {
     return undefined;
   }
 
@@ -217,8 +241,14 @@ function parseTlsFromParams(params: URLSearchParams, defaultEnabled: boolean): T
   };
 }
 
-function parsePluginString(rawPlugin: string): { plugin: string; pluginOpts?: Record<string, unknown> } {
-  const parts = rawPlugin.split(';').map((s) => s.trim()).filter(Boolean);
+function parsePluginString(rawPlugin: string): {
+  plugin: string;
+  pluginOpts?: Record<string, unknown>;
+} {
+  const parts = rawPlugin
+    .split(';')
+    .map((s) => s.trim())
+    .filter(Boolean);
   const plugin = parts[0] ?? rawPlugin;
   const pluginOpts: Record<string, unknown> = {};
   for (let i = 1; i < parts.length; i += 1) {
@@ -272,7 +302,14 @@ function parseVmessUri(line: string, id: string): ProxyNode | null {
       } else if (net === 'h2' || net === 'http') {
         transport = {
           type: 'http',
-          ...(hostStr ? { host: hostStr.split(',').map((s) => s.trim()).filter(Boolean) } : {}),
+          ...(hostStr
+            ? {
+                host: hostStr
+                  .split(',')
+                  .map((s) => s.trim())
+                  .filter(Boolean),
+              }
+            : {}),
           ...(pathStr ? { path: pathStr } : {}),
         };
       } else if (net === 'httpupgrade') {
@@ -289,7 +326,10 @@ function parseVmessUri(line: string, id: string): ProxyNode | null {
       const sni = typeof obj.sni === 'string' && obj.sni ? obj.sni : hostStr;
       const alpn =
         typeof obj.alpn === 'string' && obj.alpn
-          ? obj.alpn.split(',').map((s) => s.trim()).filter(Boolean)
+          ? obj.alpn
+              .split(',')
+              .map((s) => s.trim())
+              .filter(Boolean)
           : undefined;
       const fp = typeof obj.fp === 'string' && obj.fp ? obj.fp : undefined;
       const skipCertVerify =
@@ -383,7 +423,9 @@ function parseSsUri(line: string, id: string): ProxyNode | null {
     server = hp.server;
     port = hp.port;
 
-    const decodedUser = userPart.includes(':') ? safeDecodeStrict(userPart) : decodeBase64Utf8(userPart);
+    const decodedUser = userPart.includes(':')
+      ? safeDecodeStrict(userPart)
+      : decodeBase64Utf8(userPart);
     if (!decodedUser || !decodedUser.includes(':')) return null;
     const colonIdx = decodedUser.indexOf(':');
     cipher = decodedUser.slice(0, colonIdx);
@@ -503,8 +545,12 @@ export function parseProxyUri(rawLine: string, nodeId: string): ProxyNode | null
     const password = safeDecodeStrict(parts.userinfo);
     const obfsType = parts.params.get('obfs');
     const obfsPass = parts.params.get('obfs-password') ?? undefined;
-    const upMbps = parseBandwidthMbps(parts.params.get('upmbps') ?? parts.params.get('up') ?? undefined);
-    const downMbps = parseBandwidthMbps(parts.params.get('downmbps') ?? parts.params.get('down') ?? undefined);
+    const upMbps = parseBandwidthMbps(
+      parts.params.get('upmbps') ?? parts.params.get('up') ?? undefined,
+    );
+    const downMbps = parseBandwidthMbps(
+      parts.params.get('downmbps') ?? parts.params.get('down') ?? undefined,
+    );
     const ports = parts.params.get('mport') || parts.params.get('ports') || undefined;
     const tls = parseTlsFromParams(parts.params, true);
 
@@ -516,7 +562,9 @@ export function parseProxyUri(rawLine: string, nodeId: string): ProxyNode | null
       port: parts.port,
       password,
       udp: true,
-      ...(obfsType && obfsType !== 'none' ? { obfs: { type: obfsType, ...(obfsPass ? { password: obfsPass } : {}) } } : {}),
+      ...(obfsType && obfsType !== 'none'
+        ? { obfs: { type: obfsType, ...(obfsPass ? { password: obfsPass } : {}) } }
+        : {}),
       ...(upMbps !== undefined ? { upMbps } : {}),
       ...(downMbps !== undefined ? { downMbps } : {}),
       ...(ports ? { ports } : {}),
@@ -530,10 +578,18 @@ export function parseProxyUri(rawLine: string, nodeId: string): ProxyNode | null
     const uuid = colonIdx >= 0 ? rawUser.slice(0, colonIdx) : rawUser;
     const password = colonIdx >= 0 ? rawUser.slice(colonIdx + 1) : '';
     if (!uuid) return null;
-    const ccRaw = (parts.params.get('congestion_control') || parts.params.get('congestion-controller') || 'bbr').toLowerCase();
+    const ccRaw = (
+      parts.params.get('congestion_control') ||
+      parts.params.get('congestion-controller') ||
+      'bbr'
+    ).toLowerCase();
     const congestionControl =
       ccRaw === 'cubic' || ccRaw === 'new_reno' || ccRaw === 'bbr' ? ccRaw : 'bbr';
-    const udpRelayRaw = (parts.params.get('udp_relay_mode') || parts.params.get('udp-relay-mode') || 'native').toLowerCase();
+    const udpRelayRaw = (
+      parts.params.get('udp_relay_mode') ||
+      parts.params.get('udp-relay-mode') ||
+      'native'
+    ).toLowerCase();
     const udpRelayMode = udpRelayRaw === 'quic' ? 'quic' : 'native';
     const tls = parseTlsFromParams(parts.params, true);
 
@@ -557,7 +613,10 @@ export function parseProxyUri(rawLine: string, nodeId: string): ProxyNode | null
     const publicKey = parts.params.get('publickey') || parts.params.get('publicKey') || '';
     const preSharedKey = parts.params.get('presharedkey') || parts.params.get('psk') || undefined;
     const rawAddress = parts.params.get('address') || parts.params.get('ip') || '10.0.0.2/32';
-    const addresses = rawAddress.split(',').map((s) => s.trim()).filter(Boolean);
+    const addresses = rawAddress
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
     const ip = addresses.find((a) => !a.includes(':')) ?? addresses[0] ?? '10.0.0.2/32';
     const ipv6 = addresses.find((a) => a.includes(':'));
     const reserved = parseWireGuardReserved(parts.params.get('reserved'));
@@ -590,7 +649,7 @@ export function parseProxyUri(rawLine: string, nodeId: string): ProxyNode | null
     if (parts.userinfo) {
       const decodedUser = parts.userinfo.includes(':')
         ? safeDecodeStrict(parts.userinfo)
-        : decodeBase64Utf8(parts.userinfo) ?? safeDecodeStrict(parts.userinfo);
+        : (decodeBase64Utf8(parts.userinfo) ?? safeDecodeStrict(parts.userinfo));
       const colonIdx = decodedUser.indexOf(':');
       if (colonIdx >= 0) {
         username = decodedUser.slice(0, colonIdx);
@@ -624,7 +683,10 @@ export function parseProxyUri(rawLine: string, nodeId: string): ProxyNode | null
         username = decodedUser;
       }
     }
-    const tls = scheme === 'https' ? parseTlsFromParams(parts.params, true) : parseTlsFromParams(parts.params, false);
+    const tls =
+      scheme === 'https'
+        ? parseTlsFromParams(parts.params, true)
+        : parseTlsFromParams(parts.params, false);
     return {
       id: nodeId,
       name: parts.name,

@@ -6,11 +6,11 @@ import {
   ProbePluginIdSchema,
 } from '../catalog/probe-plugins';
 
+export type { ProbeDimensionId, ProbePluginId } from '../catalog/probe-plugins';
 export {
   ProbeDimensionIdSchema,
   ProbePluginIdSchema,
 } from '../catalog/probe-plugins';
-export type { ProbeDimensionId, ProbePluginId } from '../catalog/probe-plugins';
 
 /** 既有命名：取值与 `PROBE_DIMENSIONS` 完全一致。 */
 export const ProbeCategorySchema = ProbeDimensionIdSchema;

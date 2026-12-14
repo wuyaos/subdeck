@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
 import type { ProxyNode } from '@subdeck/shared';
+import { describe, expect, it } from 'vitest';
 import { deduplicateNodes } from '../src/pipeline/dedup.js';
 
 function makeVlessWsNode(overrides: Partial<ProxyNode> = {}): ProxyNode {

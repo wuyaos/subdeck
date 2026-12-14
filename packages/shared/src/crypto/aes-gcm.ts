@@ -12,12 +12,17 @@ const AES_GCM_IV_BYTES = 12;
 
 export async function deriveAesGcmKey(secret: string | Uint8Array): Promise<WebCryptoKey> {
   const subtle = getSubtleCrypto();
-  const raw = typeof secret === 'string' ? utf8ToBytes(secret) : (new Uint8Array(secret) as Uint8Array<ArrayBuffer>);
+  const raw =
+    typeof secret === 'string'
+      ? utf8ToBytes(secret)
+      : (new Uint8Array(secret) as Uint8Array<ArrayBuffer>);
   const digest = await subtle.digest('SHA-256', raw);
   return subtle.importKey('raw', digest, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
 }
 
-async function resolveAesKey(secretOrKey: string | Uint8Array | WebCryptoKey): Promise<WebCryptoKey> {
+async function resolveAesKey(
+  secretOrKey: string | Uint8Array | WebCryptoKey,
+): Promise<WebCryptoKey> {
   if (typeof secretOrKey === 'string' || secretOrKey instanceof Uint8Array) {
     return deriveAesGcmKey(secretOrKey);
   }
@@ -31,11 +36,7 @@ export async function encryptAesGcm(
   const subtle = getSubtleCrypto();
   const key = await resolveAesKey(secretOrKey);
   const iv = globalThis.crypto.getRandomValues(new Uint8Array(new ArrayBuffer(AES_GCM_IV_BYTES)));
-  const encrypted = await subtle.encrypt(
-    { name: 'AES-GCM', iv },
-    key,
-    utf8ToBytes(plaintext),
-  );
+  const encrypted = await subtle.encrypt({ name: 'AES-GCM', iv }, key, utf8ToBytes(plaintext));
   return `${AES_GCM_PREFIX}:${base64UrlEncode(iv)}:${base64UrlEncode(new Uint8Array(encrypted))}`;
 }
 
@@ -54,10 +55,6 @@ export async function decryptAesGcm(
   const ciphertext = base64UrlDecode(parts[2]);
   const subtle = getSubtleCrypto();
   const key = await resolveAesKey(secretOrKey);
-  const decrypted = await subtle.decrypt(
-    { name: 'AES-GCM', iv },
-    key,
-    ciphertext,
-  );
+  const decrypted = await subtle.decrypt({ name: 'AES-GCM', iv }, key, ciphertext);
   return bytesToUtf8(new Uint8Array(decrypted));
 }

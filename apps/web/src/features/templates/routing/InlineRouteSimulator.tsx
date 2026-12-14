@@ -1,7 +1,7 @@
-import { useState } from 'react';
-import { useMutation } from '@tanstack/react-query';
-import { Play, Search, CheckCircle2, ArrowRight, X } from 'lucide-react';
 import type { PlatformFilter, SimulateRouteResponse, TemplateIRv1 } from '@subdeck/shared';
+import { useMutation } from '@tanstack/react-query';
+import { ArrowRight, CheckCircle2, Play, Search, X } from 'lucide-react';
+import { useState } from 'react';
 import { api } from '@/api/client';
 import { Badge, Button, Input, Select } from '@/components/ui/Primitives';
 
@@ -76,7 +76,12 @@ export function InlineRouteSimulator({
           <option value="mobile">移动端</option>
           <option value="all">全端</option>
         </Select>
-        <Button size="sm" onClick={handleRun} loading={simMutation.isPending} disabled={!input.trim()}>
+        <Button
+          size="sm"
+          onClick={handleRun}
+          loading={simMutation.isPending}
+          disabled={!input.trim()}
+        >
           <Play className="h-3.5 w-3.5" />
           检测命中
         </Button>
@@ -119,7 +124,15 @@ export function InlineRouteSimulator({
             {result.matchedLine}
           </code>
           <ArrowRight className="h-3.5 w-3.5 text-slate-400" />
-          <Badge tone={result.targetName === 'DIRECT' ? 'emerald' : result.targetName.includes('REJECT') ? 'rose' : 'indigo'}>
+          <Badge
+            tone={
+              result.targetName === 'DIRECT'
+                ? 'emerald'
+                : result.targetName.includes('REJECT')
+                  ? 'rose'
+                  : 'indigo'
+            }
+          >
             {result.targetName}
           </Badge>
         </div>

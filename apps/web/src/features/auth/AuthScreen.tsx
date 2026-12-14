@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
-import { ShieldCheck, Lock, KeyRound, ArrowRight, Sun, Moon } from 'lucide-react';
-import { api, ApiError } from '@/api/client';
+import { ArrowRight, KeyRound, Lock, Moon, ShieldCheck, Sun } from 'lucide-react';
+import type React from 'react';
+import { useState } from 'react';
+import { ApiError, api } from '@/api/client';
 import { Button, Card, FieldLabel, Input } from '@/components/ui/Primitives';
 import { useToast } from '@/components/ui/Toast';
 import { useI18n } from '@/lib/i18n';
@@ -43,7 +44,10 @@ export function AuthScreen({
     try {
       if (!initialized) {
         await api.setupAdmin({ username: username.trim() || 'admin', password });
-        toast.success(t('初始化完成', 'Setup complete'), t('欢迎使用 SubDeck 控制台', 'Welcome to SubDeck'));
+        toast.success(
+          t('初始化完成', 'Setup complete'),
+          t('欢迎使用 SubDeck 控制台', 'Welcome to SubDeck'),
+        );
       } else {
         await api.login({ username: username.trim(), password });
         toast.success(t('登录成功', 'Signed in'));
@@ -69,7 +73,11 @@ export function AuthScreen({
         aria-label={resolvedTheme === 'dark' ? '切换至浅色模式' : '切换至深色模式'}
         className="absolute top-4 right-4 inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200/80 bg-white/80 px-3 py-1.5 text-xs font-medium text-slate-600 shadow-xs backdrop-blur-sm transition-colors hover:bg-white hover:text-slate-900 dark:border-slate-800 dark:bg-slate-900/80 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-slate-100"
       >
-        {resolvedTheme === 'dark' ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
+        {resolvedTheme === 'dark' ? (
+          <Sun className="h-3.5 w-3.5" />
+        ) : (
+          <Moon className="h-3.5 w-3.5" />
+        )}
         <span>{resolvedTheme === 'dark' ? '浅色' : '深色'}</span>
       </button>
 
@@ -83,8 +91,14 @@ export function AuthScreen({
           </h1>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
             {initialized
-              ? t('订阅编排、链式代理与多客户端分发控制台', 'Subscription orchestration & multi-client distribution console')
-              : t('首次运行初始化向导 / 创建管理员账号', 'First-run setup wizard / Create admin account')}
+              ? t(
+                  '订阅编排、链式代理与多客户端分发控制台',
+                  'Subscription orchestration & multi-client distribution console',
+                )
+              : t(
+                  '首次运行初始化向导 / 创建管理员账号',
+                  'First-run setup wizard / Create admin account',
+                )}
           </p>
         </div>
 

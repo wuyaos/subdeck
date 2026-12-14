@@ -49,7 +49,11 @@ describe('Parsers: 9 Protocols, Roundtrip, Userinfo & UA Detection', () => {
     // Check Reality, XHTTP, SS2022, Hy2, TUIC, WG details
     expect(parsed.nodes[0]?.tls?.reality?.publicKey).toBe('PUBKEY123');
     expect(parsed.nodes[0]?.flow).toBe('xtls-rprx-vision');
-    expect(parsed.nodes[1]?.transport).toMatchObject({ type: 'xhttp', mode: 'packet-up', path: '/xhttp' });
+    expect(parsed.nodes[1]?.transport).toMatchObject({
+      type: 'xhttp',
+      mode: 'packet-up',
+      path: '/xhttp',
+    });
     expect(parsed.nodes[5]?.cipher).toBe('2022-blake3-aes-128-gcm');
     expect(parsed.nodes[6]?.obfs).toEqual({ type: 'salamander', password: 'obfspass' });
     expect(parsed.nodes[6]?.ports).toBe('20000-30000');
@@ -170,7 +174,9 @@ proxies:
   it('auto-parses subscription names and update intervals from headers and URLs', () => {
     expect(
       parseSubscriptionName(
-        { 'content-disposition': "attachment;filename*=UTF-8''%E8%B5%94%E9%92%B1%E6%9C%BA%E5%9C%BA" },
+        {
+          'content-disposition': "attachment;filename*=UTF-8''%E8%B5%94%E9%92%B1%E6%9C%BA%E5%9C%BA",
+        },
         'https://example.com/sub',
       ),
     ).toEqual({ name: '赔钱机场', source: 'content-disposition' });

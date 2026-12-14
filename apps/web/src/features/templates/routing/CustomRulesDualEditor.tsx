@@ -1,5 +1,9 @@
-import { useState } from 'react';
-import { Code2, LayoutGrid, Plus, Trash2, AlertTriangle, Sparkles } from 'lucide-react';
+import {
+  clashYamlToCustomRules,
+  customRulesToClashYaml,
+  inferDefaultPlatforms,
+  isProcessRuleType,
+} from '@subdeck/engine';
 import type {
   CustomRule,
   CustomRuleType,
@@ -8,14 +12,10 @@ import type {
   ProxyGroupSpec,
   TargetRef,
 } from '@subdeck/shared';
-import {
-  clashYamlToCustomRules,
-  customRulesToClashYaml,
-  inferDefaultPlatforms,
-  isProcessRuleType,
-} from '@subdeck/engine';
-import { Badge, Button, ChipInput, Input, Select } from '@/components/ui/Primitives';
+import { AlertTriangle, Code2, LayoutGrid, Plus, Sparkles, Trash2 } from 'lucide-react';
+import { useState } from 'react';
 import { LazyYamlEditor } from '@/components/ui/LazyYamlEditor';
+import { Badge, Button, ChipInput, Input, Select } from '@/components/ui/Primitives';
 
 const RULE_TYPES: CustomRuleType[] = [
   'DOMAIN-SUFFIX',
@@ -39,13 +39,55 @@ const PLATFORM_LABELS: Array<{ id: DevicePlatform; label: string }> = [
   { id: 'mobile', label: '手机' },
 ];
 
-const QUICK_CHIPS: Array<{ label: string; type: CustomRuleType; value: string; target: TargetRef; groupTitle: string }> = [
-  { label: 'Weixin.exe', type: 'PROCESS-NAME', value: 'Weixin.exe', target: { kind: 'builtin', target: 'DIRECT' }, groupTitle: '直连进程' },
-  { label: 'tailscaled.exe', type: 'PROCESS-NAME', value: 'tailscaled.exe', target: { kind: 'builtin', target: 'DIRECT' }, groupTitle: '直连进程' },
-  { label: 'node.exe', type: 'PROCESS-NAME', value: 'node.exe', target: { kind: 'group', groupId: 'ai' }, groupTitle: 'CLI Agent' },
-  { label: 'bigmodel.cn', type: 'DOMAIN-SUFFIX', value: 'bigmodel.cn', target: { kind: 'builtin', target: 'DIRECT' }, groupTitle: '国内 AI 直连' },
-  { label: 'llmapi.paratera.com', type: 'DOMAIN-SUFFIX', value: 'llmapi.paratera.com', target: { kind: 'builtin', target: 'DIRECT' }, groupTitle: '国内 AI 直连' },
-  { label: 'frp', type: 'DOMAIN-KEYWORD', value: 'frp', target: { kind: 'builtin', target: 'DIRECT' }, groupTitle: '内网穿透直连' },
+const QUICK_CHIPS: Array<{
+  label: string;
+  type: CustomRuleType;
+  value: string;
+  target: TargetRef;
+  groupTitle: string;
+}> = [
+  {
+    label: 'Weixin.exe',
+    type: 'PROCESS-NAME',
+    value: 'Weixin.exe',
+    target: { kind: 'builtin', target: 'DIRECT' },
+    groupTitle: '直连进程',
+  },
+  {
+    label: 'tailscaled.exe',
+    type: 'PROCESS-NAME',
+    value: 'tailscaled.exe',
+    target: { kind: 'builtin', target: 'DIRECT' },
+    groupTitle: '直连进程',
+  },
+  {
+    label: 'node.exe',
+    type: 'PROCESS-NAME',
+    value: 'node.exe',
+    target: { kind: 'group', groupId: 'ai' },
+    groupTitle: 'CLI Agent',
+  },
+  {
+    label: 'bigmodel.cn',
+    type: 'DOMAIN-SUFFIX',
+    value: 'bigmodel.cn',
+    target: { kind: 'builtin', target: 'DIRECT' },
+    groupTitle: '国内 AI 直连',
+  },
+  {
+    label: 'llmapi.paratera.com',
+    type: 'DOMAIN-SUFFIX',
+    value: 'llmapi.paratera.com',
+    target: { kind: 'builtin', target: 'DIRECT' },
+    groupTitle: '国内 AI 直连',
+  },
+  {
+    label: 'frp',
+    type: 'DOMAIN-KEYWORD',
+    value: 'frp',
+    target: { kind: 'builtin', target: 'DIRECT' },
+    groupTitle: '内网穿透直连',
+  },
 ];
 
 function encodeTarget(t: TargetRef): string {
@@ -249,12 +291,14 @@ export function CustomRulesDualEditor({
 
           {rules.length === 0 ? (
             <div className="rounded-xl border border-dashed border-slate-200 p-5 text-center text-xs text-slate-400 dark:border-slate-700">
-              暂无自定义规则，点击上方「添加规则」或「快捷添加」，或切换到 YAML 模式粘贴 Clash 规则。
+              暂无自定义规则，点击上方「添加规则」或「快捷添加」，或切换到 YAML 模式粘贴 Clash
+              规则。
             </div>
           ) : (
             <div className="space-y-2">
               {rules.map((rule) => {
-                const ruleValues = rule.values && rule.values.length > 0 ? rule.values : [rule.value];
+                const ruleValues =
+                  rule.values && rule.values.length > 0 ? rule.values : [rule.value];
                 const rulePorts = rule.ports && rule.ports.length > 0 ? rule.ports : ['main'];
                 const rulePlatforms = rule.platforms ?? [];
                 const isProc = isProcessRuleType(rule.type);
@@ -308,7 +352,9 @@ export function CustomRulesDualEditor({
                         <Select
                           value={encodeTarget(rule.target)}
                           disabled={readOnly}
-                          onChange={(e) => updateRule(rule.id, { target: decodeTarget(e.target.value) })}
+                          onChange={(e) =>
+                            updateRule(rule.id, { target: decodeTarget(e.target.value) })
+                          }
                           className="h-8 text-xs"
                         >
                           <option value="builtin:DIRECT">DIRECT（直连）</option>
@@ -338,7 +384,9 @@ export function CustomRulesDualEditor({
                       <Input
                         value={rule.groupTitle ?? ''}
                         disabled={readOnly}
-                        onChange={(e) => updateRule(rule.id, { groupTitle: e.target.value || undefined })}
+                        onChange={(e) =>
+                          updateRule(rule.id, { groupTitle: e.target.value || undefined })
+                        }
                         placeholder="分组标签（可选）"
                         className="h-6 w-28 text-[11px]"
                       />
@@ -396,7 +444,8 @@ export function CustomRulesDualEditor({
                     {routerProcWarn && (
                       <div className="mt-1.5 flex items-center gap-1 text-[11px] text-amber-600 dark:text-amber-400">
                         <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-                        软路由仅能匹配路由器本机进程，无法识别局域网设备进程（局域网分流请用 SRC-IP-CIDR）。
+                        软路由仅能匹配路由器本机进程，无法识别局域网设备进程（局域网分流请用
+                        SRC-IP-CIDR）。
                       </div>
                     )}
                   </div>

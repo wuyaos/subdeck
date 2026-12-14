@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react';
-import QRCode from 'qrcode';
 import { Copy, Download, Zap } from 'lucide-react';
-import { launchClient, getClientSchemeUrl } from '@/lib/client-launcher';
-import { Button, Modal } from './ui/Primitives';
+import QRCode from 'qrcode';
+import { useEffect, useState } from 'react';
+import { getClientSchemeUrl, launchClient } from '@/lib/client-launcher';
 import { copyToClipboard } from '@/lib/format';
+import { Button, Modal } from './ui/Primitives';
 import { useToast } from './ui/Toast';
 
 export function QrModal({
@@ -69,7 +69,9 @@ export function QrModal({
         )}
 
         <div className="w-full rounded-lg border border-slate-200 bg-slate-50 p-2.5 dark:border-slate-700 dark:bg-slate-950/60">
-          <p className="break-all font-mono text-[11px] text-slate-600 dark:text-slate-300">{url}</p>
+          <p className="break-all font-mono text-[11px] text-slate-600 dark:text-slate-300">
+            {url}
+          </p>
         </div>
 
         <div className="flex w-full flex-col gap-2">

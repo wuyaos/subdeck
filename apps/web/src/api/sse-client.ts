@@ -1,4 +1,4 @@
-import { ProbeStreamEventSchema, type ProbeStreamEvent } from '@subdeck/shared';
+import { type ProbeStreamEvent, ProbeStreamEventSchema } from '@subdeck/shared';
 
 /**
  * 一帧 SSE 消息（以空行 `\n\n` 分隔）。

@@ -19,17 +19,16 @@ export type SessionPayload = z.infer<typeof SessionPayloadSchema>;
 
 export async function deriveSessionHmacKey(secret: string | Uint8Array): Promise<WebCryptoKey> {
   const subtle = getSubtleCrypto();
-  const raw = typeof secret === 'string' ? utf8ToBytes(secret) : (new Uint8Array(secret) as Uint8Array<ArrayBuffer>);
-  return subtle.importKey(
-    'raw',
-    raw,
-    { name: 'HMAC', hash: 'SHA-256' },
-    false,
-    ['sign', 'verify'],
-  );
+  const raw =
+    typeof secret === 'string'
+      ? utf8ToBytes(secret)
+      : (new Uint8Array(secret) as Uint8Array<ArrayBuffer>);
+  return subtle.importKey('raw', raw, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify']);
 }
 
-async function resolveHmacKey(secretOrKey: string | Uint8Array | WebCryptoKey): Promise<WebCryptoKey> {
+async function resolveHmacKey(
+  secretOrKey: string | Uint8Array | WebCryptoKey,
+): Promise<WebCryptoKey> {
   if (typeof secretOrKey === 'string' || secretOrKey instanceof Uint8Array) {
     return deriveSessionHmacKey(secretOrKey);
   }

@@ -1,20 +1,21 @@
-import React, { useState } from 'react';
+import type { SystemHealthDto } from '@subdeck/shared';
 import {
-  LayoutDashboard,
   Database,
-  Layers,
-  Share2,
-  Settings,
-  Menu,
-  X,
-  LogOut,
   Languages,
+  Layers,
+  LayoutDashboard,
+  LogOut,
+  Menu,
+  Monitor,
+  Moon,
+  Settings,
+  Share2,
   Shield,
   Sun,
-  Moon,
-  Monitor,
+  X,
 } from 'lucide-react';
-import type { SystemHealthDto } from '@subdeck/shared';
+import type React from 'react';
+import { useState } from 'react';
 import { useI18n } from '@/lib/i18n';
 import { useTheme } from '@/lib/theme';
 
@@ -95,7 +96,9 @@ export function AppShell({
             <Shield className="h-5 w-5" />
           </div>
           <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-bold text-slate-900 dark:text-slate-100">{brandingTitle}</p>
+            <p className="truncate text-sm font-bold text-slate-900 dark:text-slate-100">
+              {brandingTitle}
+            </p>
             <p className="truncate text-[11px] text-slate-400 dark:text-slate-500">
               {health ? `${health.runtime} | v${health.version}` : 'Subscription Engine'}
             </p>
@@ -129,7 +132,9 @@ export function AppShell({
               >
                 <Icon
                   className={`h-4 w-4 shrink-0 ${
-                    active ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-400 dark:text-slate-500'
+                    active
+                      ? 'text-indigo-600 dark:text-indigo-400'
+                      : 'text-slate-400 dark:text-slate-500'
                   }`}
                 />
                 <div className="min-w-0 flex-1">
@@ -216,7 +221,9 @@ export function AppShell({
             >
               <Menu className="h-4 w-4" />
             </button>
-            <span className="text-sm font-bold text-slate-900 dark:text-slate-100">{brandingTitle}</span>
+            <span className="text-sm font-bold text-slate-900 dark:text-slate-100">
+              {brandingTitle}
+            </span>
           </div>
           <div className="flex items-center gap-2">
             <span className="text-xs font-medium text-indigo-600 dark:text-indigo-400">
@@ -233,9 +240,7 @@ export function AppShell({
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-[1440px] flex-1 p-4 sm:p-6 lg:p-8">
-          {children}
-        </main>
+        <main className="mx-auto w-full max-w-[1440px] flex-1 p-4 sm:p-6 lg:p-8">{children}</main>
       </div>
     </div>
   );

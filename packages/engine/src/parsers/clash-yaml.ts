@@ -2,7 +2,9 @@ import type { ProxyNode, TlsConfig, TransportConfig } from '@subdeck/shared';
 import yaml from 'yaml';
 
 function asRecord(val: unknown): Record<string, unknown> | null {
-  return val && typeof val === 'object' && !Array.isArray(val) ? (val as Record<string, unknown>) : null;
+  return val && typeof val === 'object' && !Array.isArray(val)
+    ? (val as Record<string, unknown>)
+    : null;
 }
 
 function asString(val: unknown): string | undefined {
@@ -39,7 +41,10 @@ function parseStringArray(val: unknown): string[] | undefined {
     return list.length > 0 ? list : undefined;
   }
   if (typeof val === 'string' && val.trim()) {
-    return val.split(',').map((s) => s.trim()).filter(Boolean);
+    return val
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
   }
   return undefined;
 }
@@ -58,7 +63,8 @@ function parseClashTransport(raw: Record<string, unknown>): TransportConfig | un
         if (typeof v === 'string') headers[k] = v;
       }
     }
-    const maxEarlyData = typeof opts?.['max-early-data'] === 'number' ? opts['max-early-data'] : undefined;
+    const maxEarlyData =
+      typeof opts?.['max-early-data'] === 'number' ? opts['max-early-data'] : undefined;
     const earlyDataHeaderName = asString(opts?.['early-data-header-name']);
     return {
       type: 'ws',
@@ -105,7 +111,10 @@ function parseClashTransport(raw: Record<string, unknown>): TransportConfig | un
     const host = asString(opts?.host);
     const rawMode = asString(opts?.mode);
     const mode =
-      rawMode === 'auto' || rawMode === 'packet-up' || rawMode === 'stream-up' || rawMode === 'stream-one'
+      rawMode === 'auto' ||
+      rawMode === 'packet-up' ||
+      rawMode === 'stream-up' ||
+      rawMode === 'stream-one'
         ? rawMode
         : undefined;
     const extra = asRecord(opts?.extra) ?? undefined;
@@ -121,7 +130,10 @@ function parseClashTransport(raw: Record<string, unknown>): TransportConfig | un
   return { type: 'tcp' };
 }
 
-function parseClashTls(raw: Record<string, unknown>, defaultEnabled: boolean): TlsConfig | undefined {
+function parseClashTls(
+  raw: Record<string, unknown>,
+  defaultEnabled: boolean,
+): TlsConfig | undefined {
   const enabled = asBool(raw.tls) ?? defaultEnabled;
   const serverName = asString(raw.servername) ?? asString(raw.sni);
   const alpn = parseStringArray(raw.alpn);
@@ -132,7 +144,14 @@ function parseClashTls(raw: Record<string, unknown>, defaultEnabled: boolean): T
   const sid = asString(realityOpts?.['short-id']);
   const reality = pbk ? { publicKey: pbk, ...(sid ? { shortId: sid } : {}) } : undefined;
 
-  if (!enabled && !serverName && !alpn && !fingerprint && skipCertVerify === undefined && !reality) {
+  if (
+    !enabled &&
+    !serverName &&
+    !alpn &&
+    !fingerprint &&
+    skipCertVerify === undefined &&
+    !reality
+  ) {
     return undefined;
   }
 
@@ -278,7 +297,8 @@ export function parseClashYamlProxies(
       const obfsPassword = asString(item['obfs-password']);
       const upMbps = parseMbps(item.up);
       const downMbps = parseMbps(item.down);
-      const ports = asString(item.ports) ?? (typeof item.ports === 'number' ? String(item.ports) : undefined);
+      const ports =
+        asString(item.ports) ?? (typeof item.ports === 'number' ? String(item.ports) : undefined);
       const tls = parseClashTls(item, true);
       nodes.push({
         id: nodeId,
@@ -289,7 +309,9 @@ export function parseClashYamlProxies(
         password,
         ...(udp !== undefined ? { udp } : {}),
         ...(tfo !== undefined ? { tfo } : {}),
-        ...(obfsType ? { obfs: { type: obfsType, ...(obfsPassword ? { password: obfsPassword } : {}) } } : {}),
+        ...(obfsType
+          ? { obfs: { type: obfsType, ...(obfsPassword ? { password: obfsPassword } : {}) } }
+          : {}),
         ...(upMbps !== undefined ? { upMbps } : {}),
         ...(downMbps !== undefined ? { downMbps } : {}),
         ...(ports ? { ports } : {}),

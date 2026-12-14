@@ -1,4 +1,11 @@
-import { useMemo, useState } from 'react';
+import type {
+  CustomRule,
+  CustomRuleType,
+  RuleSetBinding,
+  TargetRef,
+  TemplateIRv1,
+} from '@subdeck/shared';
+import type { CatalogRuleSetEntry } from '@subdeck/shared/presets';
 import {
   ArrowDown,
   ArrowUp,
@@ -10,14 +17,7 @@ import {
   ShieldAlert,
   Trash2,
 } from 'lucide-react';
-import type {
-  CustomRule,
-  CustomRuleType,
-  RuleSetBinding,
-  TargetRef,
-  TemplateIRv1,
-} from '@subdeck/shared';
-import type { CatalogRuleSetEntry } from '@subdeck/shared/presets';
+import { useMemo, useState } from 'react';
 import { Badge, Button, Card, Input, Select, Switch } from '@/components/ui/Primitives';
 import {
   buildTargetOptions,
@@ -228,9 +228,7 @@ export function RuleOrderPanel({
                         onChange({
                           ...ir,
                           customRules: ir.customRules.map((r) =>
-                            r.id === rule.id
-                              ? { ...r, type: e.target.value as CustomRuleType }
-                              : r,
+                            r.id === rule.id ? { ...r, type: e.target.value as CustomRuleType } : r,
                           ),
                         })
                       }
@@ -284,9 +282,7 @@ export function RuleOrderPanel({
                         onChange({
                           ...ir,
                           customRules: ir.customRules.map((r) =>
-                            r.id === rule.id
-                              ? { ...r, target: parseTargetRef(e.target.value) }
-                              : r,
+                            r.id === rule.id ? { ...r, target: parseTargetRef(e.target.value) } : r,
                           ),
                         })
                       }
@@ -361,7 +357,8 @@ export function RuleOrderPanel({
             全局规则匹配顺序（自上而下依次命中）
           </h3>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            置顶自定义规则 → 服务规则集（支持拖拽排序）→ 兜底前自定义规则 → 最终兜底策略。新增规则默认插入顶部。
+            置顶自定义规则 → 服务规则集（支持拖拽排序）→ 兜底前自定义规则 →
+            最终兜底策略。新增规则默认插入顶部。
           </p>
         </div>
 
@@ -499,7 +496,8 @@ export function RuleOrderPanel({
       <div className="space-y-2">
         <div>
           <h4 className="text-xs font-semibold text-slate-800 dark:text-slate-200">
-            2. 服务规则集 ({ir.ruleSets.filter((r) => r.enabled).length}/{ir.ruleSets.length} 已启用)
+            2. 服务规则集 ({ir.ruleSets.filter((r) => r.enabled).length}/{ir.ruleSets.length}{' '}
+            已启用)
           </h4>
           <p className="text-[11px] text-slate-500 dark:text-slate-400">
             按顺序匹配服务规则集，可拖拽左侧手柄或使用置顶与上下箭头调整优先级

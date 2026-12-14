@@ -1,8 +1,4 @@
-import {
-  REGION_EMOJI_TABLE,
-  SPECIAL_EMOJI_RULES,
-  type NodePipeline,
-} from '@subdeck/shared';
+import { type NodePipeline, REGION_EMOJI_TABLE, SPECIAL_EMOJI_RULES } from '@subdeck/shared';
 
 interface CompiledRegion {
   readonly flag: string;

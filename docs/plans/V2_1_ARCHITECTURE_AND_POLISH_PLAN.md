@@ -26,13 +26,13 @@ SubDeck 必须同时支撑 **iStoreOS 容器生产环境（`node:24-alpine`）**
 
 ### 1.2 代码体积与模块职责硬指标
 
-| 模块层级 | 单文件目标行数 | 单文件硬上限 | 职责约束 | 
-| ----- | ----- | ----- | ----- | 
-| API 路由文件 (`routes/*.routes.ts`) | ≤ 150 行 | 200 行 | 仅做 Zod 入参校验、鉴权上下文提取与 HTTP/SSE 响应转换，业务逻辑一律下沉 `services/` | 
-| 业务服务与适配器 (`services/*.ts`, `probe/**/*.ts`) | ≤ 250 行 | 350 行 | 单一职责，外部副作用（时钟、进程、HTTP fetch、Webhook）支持参数注入以便单元测试 | 
-| 数据库存储 (`repositories/*.repo.ts`) | ≤ 220 行 | 320 行 | 按聚合根拆分 SQL / Drizzle 查询，顶层 `store.ts` 仅保留组合委托门面 | 
-| 前端视图组件 (`features/*/components/*.tsx`) | ≤ 220 行 | 300 行 | 纯展示与交互事件绑定，禁止在 JSX 组件内直接手写裸 `fetch`、SSE 流解析或复杂排序计算 | 
-| 前端业务 Hooks (`features/*/hooks/*.ts`) | ≤ 180 行 | 260 行 | 统一通过 `src/api/query-keys.ts` 与 `src/api/sse-client.ts` 管理服务端状态与流生命周期 | 
+| 模块层级                                            | 单文件目标行数 | 单文件硬上限 | 职责约束                                                                               |
+| --------------------------------------------------- | -------------- | ------------ | -------------------------------------------------------------------------------------- |
+| API 路由文件 (`routes/*.routes.ts`)                 | ≤ 150 行       | 200 行       | 仅做 Zod 入参校验、鉴权上下文提取与 HTTP/SSE 响应转换，业务逻辑一律下沉 `services/`    |
+| 业务服务与适配器 (`services/*.ts`, `probe/**/*.ts`) | ≤ 250 行       | 350 行       | 单一职责，外部副作用（时钟、进程、HTTP fetch、Webhook）支持参数注入以便单元测试        |
+| 数据库存储 (`repositories/*.repo.ts`)               | ≤ 220 行       | 320 行       | 按聚合根拆分 SQL / Drizzle 查询，顶层 `store.ts` 仅保留组合委托门面                    |
+| 前端视图组件 (`features/*/components/*.tsx`)        | ≤ 220 行       | 300 行       | 纯展示与交互事件绑定，禁止在 JSX 组件内直接手写裸 `fetch`、SSE 流解析或复杂排序计算    |
+| 前端业务 Hooks (`features/*/hooks/*.ts`)            | ≤ 180 行       | 260 行       | 统一通过 `src/api/query-keys.ts` 与 `src/api/sse-client.ts` 管理服务端状态与流生命周期 |
 
 ## 2. 标准化目录结构全景与迁移映射
 
@@ -268,29 +268,28 @@ subdeck/
 
 将分散在后端插件数组与前端下拉框中的元数据统一收敛至 `@subdeck/shared`：
 
-* **`probe-plugins.ts`**：导出 `PROBE_DIMENSIONS`（`ai`、`cf`、`ip_purity`、`streaming_global`、`streaming_regional`、`scrape`）与 `PROBE_PLUGIN_CATALOG` 只读数组，每项包含：
+- **`probe-plugins.ts`**：导出 `PROBE_DIMENSIONS`（`ai`、`cf`、`ip_purity`、`streaming_global`、`streaming_regional`、`scrape`）与 `PROBE_PLUGIN_CATALOG` 只读数组，每项包含：
+  - `id`（如 `'openai'`、`'claude'`、`'gemini'`、`'copilot'`、`'cf_trace'`、`'ip_purity'`、`'netflix'`、`'disney'`、`'youtube'`、`'tiktok'`、`'spotify'`、`'bilibili_hmt'`、`'bahamut'`、`'abema'`、`'dmm'`、`'x_twitter'`、`'tmdb'`，需与现有代码库实际已实现的插件 ID 完全对齐）
 
-  * `id`（如 `'openai'`、`'claude'`、`'gemini'`、`'copilot'`、`'cf_trace'`、`'ip_purity'`、`'netflix'`、`'disney'`、`'youtube'`、`'tiktok'`、`'spotify'`、`'bilibili_hmt'`、`'bahamut'`、`'abema'`、`'dmm'`、`'x_twitter'`、`'tmdb'`，需与现有代码库实际已实现的插件 ID 完全对齐）
+  - `dimension`（所属维度，供前端筛选器与设置抽屉分组展示）
 
-  * `dimension`（所属维度，供前端筛选器与设置抽屉分组展示）
+  - `label`（中文完整显示名，如 `'OpenAI / ChatGPT'`、`'Bilibili 港澳台'`）
 
-  * `label`（中文完整显示名，如 `'OpenAI / ChatGPT'`、`'Bilibili 港澳台'`）
+  - `shortBadge`（纯净命名默认短徽章，如 `'GPT⁺'`、`'Bili'`、`'Baha'`）
 
-  * `shortBadge`（纯净命名默认短徽章，如 `'GPT⁺'`、`'Bili'`、`'Baha'`）
+  - `onlyRegions`（可选限定地区数组，如 `['HK', 'MO', 'TW']` 或 `['JP']`）
 
-  * `onlyRegions`（可选限定地区数组，如 `['HK', 'MO', 'TW']` 或 `['JP']`）
+  - `defaultEnabled`（定时体检默认启用布尔值）
 
-  * `defaultEnabled`（定时体检默认启用布尔值）
-
-* **`platforms.ts`**：导出 `PLATFORM_ROLES` 只读数组与 `PlatformRoleSchema`（`'auto' | 'all' | 'router' | 'desktop' | 'mobile'`），附带每项的中文标题、适用客户端说明（如 `router` 对应 iStoreOS OpenClash / PassWall，自动剔除 `.exe` 与 Android 包名进程规则；`desktop` 对应 Windows / macOS Clash Party，保留桌面进程规则）。
+- **`platforms.ts`**：导出 `PLATFORM_ROLES` 只读数组与 `PlatformRoleSchema`（`'auto' | 'all' | 'router' | 'desktop' | 'mobile'`），附带每项的中文标题、适用客户端说明（如 `router` 对应 iStoreOS OpenClash / PassWall，自动剔除 `.exe` 与 Android 包名进程规则；`desktop` 对应 Windows / macOS Clash Party，保留桌面进程规则）。
 
 ### 3.4 跨运行时轻量结构化日志（`@subdeck/shared/src/utils/logger.ts`）
 
 实现零 `node:*` 依赖的 `createLogger(scope: string)`：
 
-* 输出统一带 ISO 时间戳、级别（`INFO` / `WARN` / `ERROR`）与模块作用域前缀（如 `[probe:pass1]`、`[probe:pass2]`、`[scheduler]`、`[notifier]`），附加结构化上下文字段。
+- 输出统一带 ISO 时间戳、级别（`INFO` / `WARN` / `ERROR`）与模块作用域前缀（如 `[probe:pass1]`、`[probe:pass2]`、`[scheduler]`、`[notifier]`），附加结构化上下文字段。
 
-* 替换 `packages/engine-adapters`、`packages/api`、`apps/server-node` 中散落的裸 `console.log`，确保在 iStoreOS Docker 容器日志面板中一眼定位批次耗时与异常原因。
+- 替换 `packages/engine-adapters`、`packages/api`、`apps/server-node` 中散落的裸 `console.log`，确保在 iStoreOS Docker 容器日志面板中一眼定位批次耗时与异常原因。
 
 ## 4. 三阶段分步实施细则
 
@@ -299,124 +298,106 @@ subdeck/
 **核心原则**：阶段一不改变任何既有 API 路径、数据库表结构与编译输出，仅完成工具链接入、单一事实源收敛与巨型文件拆分。
 
 1. **文档目录归档**：
+   - 创建 `docs/plans/` 与 `docs/architecture/`；
 
-   * 创建 `docs/plans/` 与 `docs/architecture/`；
-
-   * 将现有 `docs/AGENT_UPGRADE_PLAN.md`、`docs/AUDIT_FIX_PLAN.md` 移入 `docs/plans/`，编写简明清晰的 `docs/architecture/MONOREPO_BOUNDARIES.md`。
+   - 将现有 `docs/AGENT_UPGRADE_PLAN.md`、`docs/AUDIT_FIX_PLAN.md` 移入 `docs/plans/`，编写简明清晰的 `docs/architecture/MONOREPO_BOUNDARIES.md`。
 
 2. **接入 Biome 与架构断言单测**：
+   - 安装 `@biomejs/biome`，写入根目录 `biome.json`，在根 `package.json` 添加 `"lint": "biome lint ."` 与 `"format": "biome format --write ."`；
 
-   * 安装 `@biomejs/biome`，写入根目录 `biome.json`，在根 `package.json` 添加 `"lint": "biome lint ."` 与 `"format": "biome format --write ."`；
-
-   * 编写并通过 `packages/engine/src/__tests__/architecture.test.ts`。
+   - 编写并通过 `packages/engine/src/__tests__/architecture.test.ts`。
 
 3. **落盘 `@subdeck/shared` 字典与 Schema**：
-
-   * 创建 `catalog/probe-plugins.ts`、`catalog/platforms.ts`、`schemas/probe.schema.ts`、`schemas/alert.schema.ts`、`utils/logger.ts` 并从 `@subdeck/shared` 顶层统一导出。
+   - 创建 `catalog/probe-plugins.ts`、`catalog/platforms.ts`、`schemas/probe.schema.ts`、`schemas/alert.schema.ts`、`utils/logger.ts` 并从 `@subdeck/shared` 顶层统一导出。
 
 4. **拆分 `packages/db` 存储层**：
+   - 将 `packages/db/src/store.ts` 按聚合域拆分为 `repositories/sources.repo.ts`、`templates.repo.ts`、`profiles.repo.ts`、`health.repo.ts`、`settings.repo.ts`；
 
-   * 将 `packages/db/src/store.ts` 按聚合域拆分为 `repositories/sources.repo.ts`、`templates.repo.ts`、`profiles.repo.ts`、`health.repo.ts`、`settings.repo.ts`；
-
-   * `SubDeckStore` 保留原有全部 public 方法并委托对应 Repository 执行，确保上层调用零破坏。
+   - `SubDeckStore` 保留原有全部 public 方法并委托对应 Repository 执行，确保上层调用零破坏。
 
 5. **拆分 `packages/engine-adapters` 探测模块**：
+   - 拆出 `core-runner/port-allocator.ts`、`core-runner/config-builder.ts`、`core-runner/mihomo-process.ts`；
 
-   * 拆出 `core-runner/port-allocator.ts`、`core-runner/config-builder.ts`、`core-runner/mihomo-process.ts`；
-
-   * 将现有探测插件按 6 大维度归入 `plugins/{ai,cf,ip-purity,streaming-global,streaming-regional,scrape}/` 并由 `plugins/registry.ts` 统一导出。
+   - 将现有探测插件按 6 大维度归入 `plugins/{ai,cf,ip-purity,streaming-global,streaming-regional,scrape}/` 并由 `plugins/registry.ts` 统一导出。
 
 6. **规范化 `packages/api` 与 `apps/web` 基础层**：
+   - 将 `packages/api` 路由按资源域拆入 `routes/*.routes.ts`；
 
-   * 将 `packages/api` 路由按资源域拆入 `routes/*.routes.ts`；
+   - 在 `apps/web/src/api/` 创建 `query-keys.ts`（统一收敛 `sources`、`templates`、`profiles`、`probes`、`settings` 查询键）与 `sse-client.ts`（基于 `fetch` + `ReadableStream` + `AbortController` 的通用 SSE 读取器）；
 
-   * 在 `apps/web/src/api/` 创建 `query-keys.ts`（统一收敛 `sources`、`templates`、`profiles`、`probes`、`settings` 查询键）与 `sse-client.ts`（基于 `fetch` + `ReadableStream` + `AbortController` 的通用 SSE 读取器）；
-
-   * 将 `NodeQualityExplorer` 迁移重构至 `apps/web/src/features/probes/`，拆离状态 Hook 与视图组件，原引用处通过 `features/probes` Barrel 平滑接入。
+   - 将 `NodeQualityExplorer` 迁移重构至 `apps/web/src/features/probes/`，拆离状态 Hook 与视图组件，原引用处通过 `features/probes` Barrel 平滑接入。
 
 7. **阶段一提交与验收**：运行 `pnpm lint`、`pnpm -r exec tsc --noEmit`、`pnpm test`、`pnpm build` 全部通过后，提交 `refactor(v2.1): normalize monorepo folder structure, shared catalogs, and biome guardrails`。
 
 ### 阶段二：两阶段探测引擎与运维持久化增强（Backend Engine & Ops）
 
 1. **两阶段「先测活、再绑端口」探测调度器（`packages/engine-adapters/src/probe/scheduler/two-pass-runner.ts`）**：
+   - **Pass 1（零端口并发测活）**：
+     - 将待测节点按大组（默认每批 `120` 个节点）写入临时 Mihomo 配置，此时 `config-builder.ts` **不生成任何 `listeners` 本地代理端口**，仅启用 `external-controller` REST 接口；
 
-   * **Pass 1（零端口并发测活）**：
+     - 启动单个临时 `mihomo` 进程，通过并发池（受 `concurrency` 控制，测活阶段可适度放大至 `Math.min(concurrency * 2, 24)`）调用 `GET /proxies/{encodedName}/delay?url=https://cp.cloudflare.com/generate_204&timeout={timeoutMs}`；
 
-     * 将待测节点按大组（默认每批 `120` 个节点）写入临时 Mihomo 配置，此时 `config-builder.ts` **不生成任何 `listeners` 本地代理端口**，仅启用 `external-controller` REST 接口；
+     - 测活超时或失败的节点直接标记 `alive: false`、记录结果并立即通过 `onProgress` 发射 SSE 进度帧，无需进入 Pass 2。
 
-     * 启动单个临时 `mihomo` 进程，通过并发池（受 `concurrency` 控制，测活阶段可适度放大至 `Math.min(concurrency * 2, 24)`）调用 `GET /proxies/{encodedName}/delay?url=https://cp.cloudflare.com/generate_204&timeout={timeoutMs}`；
+   - **Pass 2（存活节点按需绑端口深测）**：
+     - 仅收集 Pass 1 中 `alive === true` 的节点，按小组（默认每批 `32` 个存活节点）通过 `port-allocator.ts` 分配本地 `127.0.0.1` 临时 HTTP `listeners` 端口（`port-allocator.ts` 维护本轮活跃端口 `Set` 并校验绑定成功后释放，杜绝并发端口碰撞）；
 
-     * 测活超时或失败的节点直接标记 `alive: false`、记录结果并立即通过 `onProgress` 发射 SSE 进度帧，无需进入 Pass 2。
+     - 并发执行用户启用的解锁插件与 IP 纯净度查询（命中 7 天未过期 `ip_cache` 直接复用，不重复消耗外部 API 配额；节点落地地区不在插件 `onlyRegions` 内时直接标记跳过，不发无效请求）；
 
-   * **Pass 2（存活节点按需绑端口深测）**：
-
-     * 仅收集 Pass 1 中 `alive === true` 的节点，按小组（默认每批 `32` 个存活节点）通过 `port-allocator.ts` 分配本地 `127.0.0.1` 临时 HTTP `listeners` 端口（`port-allocator.ts` 维护本轮活跃端口 `Set` 并校验绑定成功后释放，杜绝并发端口碰撞）；
-
-     * 并发执行用户启用的解锁插件与 IP 纯净度查询（命中 7 天未过期 `ip_cache` 直接复用，不重复消耗外部 API 配额；节点落地地区不在插件 `onlyRegions` 内时直接标记跳过，不发无效请求）；
-
-     * 若请求仅勾选基础测活或单独触发按需带宽测速（`includeSpeedTest: true`），同样复用存活节点通道并严格响应外部 `AbortSignal`，一旦前端取消立即终止 `mihomo` 子进程并清理临时工作目录。
+     - 若请求仅勾选基础测活或单独触发按需带宽测速（`includeSpeedTest: true`），同样复用存活节点通道并严格响应外部 `AbortSignal`，一旦前端取消立即终止 `mihomo` 子进程并清理临时工作目录。
 
 2. **`uptimeScore` 指数滑动平均评分（`packages/db/src/repositories/health.repo.ts`）**：
+   - 修改 `node_health` 表的 `ON CONFLICT(node_fingerprint) DO UPDATE` 更新表达式：
+     - 首次入库节点：存活初始 `100`，离线初始 `0`；
 
-   * 修改 `node_health` 表的 `ON CONFLICT(node_fingerprint) DO UPDATE` 更新表达式：
-
-     * 首次入库节点：存活初始 `100`，离线初始 `0`；
-
-     * 既有节点更新：按指数滑动平均 `newScore = Math.round(prevScore * 0.8 + (isAlive ? 20 : 0))`（在 SQL 层使用 `CAST(ROUND(COALESCE(node_health.uptime_score, ...) * 0.8 + ...) AS INTEGER)` 原地原子计算，兼容 SQLite 与 D1），使偶尔超时抖动的节点呈现 `80 -> 84 -> 67` 的真实稳定性梯度，为策略组黄金节点置顶提供可靠依据。
+     - 既有节点更新：按指数滑动平均 `newScore = Math.round(prevScore * 0.8 + (isAlive ? 20 : 0))`（在 SQL 层使用 `CAST(ROUND(COALESCE(node_health.uptime_score, ...) * 0.8 + ...) AS INTEGER)` 原地原子计算，兼容 SQLite 与 D1），使偶尔超时抖动的节点呈现 `80 -> 84 -> 67` 的真实稳定性梯度，为策略组黄金节点置顶提供可靠依据。
 
 3. **Web 体检策略持久化与 `croner` 热更新（`settings.repo.ts` + `settings.routes.ts` + `apps/server-node/src/scheduler.ts`）**：
+   - 在 `system_settings` 表中使用键 `'probe_config'` 存储 JSON（遵循 `ProbeConfigSchema`：`enabled: boolean`、`cron: string`、`concurrency: number`、`timeoutMs: number`、`enabledPlugins: ProbePluginId[]`、`alertWebhookUrl?: string`、`alertOnExpiryDays: number` 默认 `3`、`alertOnTrafficPercent: number` 默认 `90`、`alertOnDegradation: boolean` 默认 `true`）；
 
-   * 在 `system_settings` 表中使用键 `'probe_config'` 存储 JSON（遵循 `ProbeConfigSchema`：`enabled: boolean`、`cron: string`、`concurrency: number`、`timeoutMs: number`、`enabledPlugins: ProbePluginId[]`、`alertWebhookUrl?: string`、`alertOnExpiryDays: number` 默认 `3`、`alertOnTrafficPercent: number` 默认 `90`、`alertOnDegradation: boolean` 默认 `true`）；
-
-   * 新增 `GET /api/settings/probe`（若库中尚未配置，则以环境变量 `PROBE_CRON` 及 `PROBE_PLUGIN_CATALOG` 默认值初始化返回，并附带由 `croner` 计算出的 `nextRunAt` ISO 时间）与 `PUT /api/settings/probe`（校验 Cron 语法合法性，保存入库后调用注入的 `onScheduleReload(newConfig)` 回调即时重建内存中的 `Cron` 实例，无需重启 Docker 容器）。
+   - 新增 `GET /api/settings/probe`（若库中尚未配置，则以环境变量 `PROBE_CRON` 及 `PROBE_PLUGIN_CATALOG` 默认值初始化返回，并附带由 `croner` 计算出的 `nextRunAt` ISO 时间）与 `PUT /api/settings/probe`（校验 Cron 语法合法性，保存入库后调用注入的 `onScheduleReload(newConfig)` 回调即时重建内存中的 `Cron` 实例，无需重启 Docker 容器）。
 
 4. **轻量运维告警推送与去重抑制（`packages/api/src/services/notifier.service.ts`）**：
+   - 自适应三种主流通知格式：
+     - 若 URL 含 `api.telegram.org/bot`（支持从 URL query 提取 `chat_id`）发送标准 Telegram `sendMessage` JSON；
 
-   * 自适应三种主流通知格式：
+     - 若 URL 符合 Bark 格式（含 `/push` 或自定义 Bark 域名段）发送 `{ title, body, group: 'SubDeck' }`；
 
-     * 若 URL 含 `api.telegram.org/bot`（支持从 URL query 提取 `chat_id`）发送标准 Telegram `sendMessage` JSON；
+     - 其他通用 Webhook（飞书 / 钉钉 / 企业微信 / 自定义端点）发送标准兼容 JSON `{ msg_type: 'text', content: { text }, text, title, events }`。
 
-     * 若 URL 符合 Bark 格式（含 `/push` 或自定义 Bark 域名段）发送 `{ title, body, group: 'SubDeck' }`；
+   - 在定时订阅同步结束与定时健康体检结束时检测三类异常：
+     - 订阅源即将到期（`expireAt` 距离当前小于等于 `alertOnExpiryDays` 天）；
 
-     * 其他通用 Webhook（飞书 / 钉钉 / 企业微信 / 自定义端点）发送标准兼容 JSON `{ msg_type: 'text', content: { text }, text, title, events }`。
+     - 订阅源流量告急（已用流量占比大于等于 `alertOnTrafficPercent`%）；
 
-   * 在定时订阅同步结束与定时健康体检结束时检测三类异常：
+     - 模板主力质量驱动组（配置了 `requireChecks` / `requireAnyCheck` 的策略组，如 `AI`、`17890-AI`）满足条件的存活黄金节点数跌破 `minSurvivingNodes`（默认 `2`）触发降级。
 
-     * 订阅源即将到期（`expireAt` 距离当前小于等于 `alertOnExpiryDays` 天）；
-
-     * 订阅源流量告急（已用流量占比大于等于 `alertOnTrafficPercent`%）；
-
-     * 模板主力质量驱动组（配置了 `requireChecks` / `requireAnyCheck` 的策略组，如 `AI`、`17890-AI`）满足条件的存活黄金节点数跌破 `minSurvivingNodes`（默认 `2`）触发降级。
-
-   * 在 `system_settings` 的 `'alert_cooldown_state'` 中记录 `{ [alertKey]: lastSentEpochMs }`，同一告警键 24 小时内只推送一次；同时提供 `POST /api/settings/probe/test-webhook` 供前端一键测试连通性。
+   - 在 `system_settings` 的 `'alert_cooldown_state'` 中记录 `{ [alertKey]: lastSentEpochMs }`，同一告警键 24 小时内只推送一次；同时提供 `POST /api/settings/probe/test-webhook` 供前端一键测试连通性。
 
 5. **阶段二提交与验收**：补充 `two-pass-runner.test.ts`、`health.repo.test.ts`（验证多轮 EMA 衰减与恢复曲线）、`notifier.service.test.ts`（验证三类阈值与 24h 冷却抑制），全部单测通过后提交 `feat(probe): add two-pass liveness scheduler, EMA uptime score, persisted cron config, and webhook alerts`。
 
 ### 阶段三：前端交互打磨与可视化闭环（Frontend UX Polish）
 
 1. **节点流水线沙盒接入真实节点池与体检徽章（`apps/web/src/features/templates/`）**：
+   - 新增 `hooks/usePipelineSandbox.ts`：通过 `queryKeys` 读取已同步的真实订阅源与手动节点列表，以及最新 `node_health` 映射表（`Map<string, NodeHealthRecord>`）；
 
-   * 新增 `hooks/usePipelineSandbox.ts`：通过 `queryKeys` 读取已同步的真实订阅源与手动节点列表，以及最新 `node_health` 映射表（`Map<string, NodeHealthRecord>`）；
+   - 在 `NodePipelineTab.tsx` 沙盒预览区顶部新增分段切换器：`真实节点池（含体检徽章）` / `内置示例节点`（当系统已有真实节点时默认选中真实节点池，空库时自动回退示例节点）；
 
-   * 在 `NodePipelineTab.tsx` 沙盒预览区顶部新增分段切换器：`真实节点池（含体检徽章）` / `内置示例节点`（当系统已有真实节点时默认选中真实节点池，空库时自动回退示例节点）；
-
-   * 在真实节点模式下将 `nodeHealthMap` 传入 `runNodePipeline(nodes, pipeline, { nodeHealthMap })`，顶部统计条实时展示「原始节点总数 → 过滤去重后存活数 → 已注入解锁徽章节点数」，支持按订阅源或地区快速过滤预览列表，让 `clean_badges`（如 `🇯🇵 花云·日本 01 · 0.5x · IEPL · 家宽 · GPT⁺ NF`）所见即所得。
+   - 在真实节点模式下将 `nodeHealthMap` 传入 `runNodePipeline(nodes, pipeline, { nodeHealthMap })`，顶部统计条实时展示「原始节点总数 → 过滤去重后存活数 → 已注入解锁徽章节点数」，支持按订阅源或地区快速过滤预览列表，让 `clean_badges`（如 `🇯🇵 花云·日本 01 · 0.5x · IEPL · 家宽 · GPT⁺ NF`）所见即所得。
 
 2. **节点质量看板全功能闭环（`apps/web/src/features/probes/`）**：
+   - **动态插件筛选**：`NodeQualityToolbar.tsx` 直接遍历 `@subdeck/shared` 的 `PROBE_PLUGIN_CATALOG`（按 AI、流媒体、区域流媒体、社媒抓取、CF 风险分组）渲染筛选下拉框，彻底消除原先只写死 6 项的遗漏。
 
-   * **动态插件筛选**：`NodeQualityToolbar.tsx` 直接遍历 `@subdeck/shared` 的 `PROBE_PLUGIN_CATALOG`（按 AI、流媒体、区域流媒体、社媒抓取、CF 风险分组）渲染筛选下拉框，彻底消除原先只写死 6 项的遗漏。
+   - **四维排序与筛选全选**：`useNodeQualityFilter.ts` 支持 `默认顺序`、`延迟从低到高`、`风险分从低到高`、`解锁项从多到少`、`带宽从高到低`（离线或无数据项永远置底），并在工具栏提供 `全选当前筛选 (N)` 与 `清空选择` 按钮，方便一键筛选出特定地区家宽节点后批量触发按需测速或重测。
 
-   * **四维排序与筛选全选**：`useNodeQualityFilter.ts` 支持 `默认顺序`、`延迟从低到高`、`风险分从低到高`、`解锁项从多到少`、`带宽从高到低`（离线或无数据项永远置底），并在工具栏提供 `全选当前筛选 (N)` 与 `清空选择` 按钮，方便一键筛选出特定地区家宽节点后批量触发按需测速或重测。
+   - **一键中止检测**：`useProbeStream.ts` 持有当前探测请求的 `AbortController`；探测进行中工具栏展示醒目的 `停止检测` 按钮，点击后调用 `controller.abort()`，前端进度条平滑收尾并保留本轮已流入的节点体检结果，后端同步回收临时 `mihomo` 子进程。
 
-   * **一键中止检测**：`useProbeStream.ts` 持有当前探测请求的 `AbortController`；探测进行中工具栏展示醒目的 `停止检测` 按钮，点击后调用 `controller.abort()`，前端进度条平滑收尾并保留本轮已流入的节点体检结果，后端同步回收临时 `mihomo` 子进程。
-
-   * **体检定时与告警设置抽屉（`ProbeScheduleDrawer.tsx`）**：在质量看板右上角新增「定时与告警设置」按钮，可视化编辑定时开关、Cron 预设快捷芯片（`每 6 小时` / `每日凌晨 04:00 闲时` / `每 12 小时` / 自定义表达式）及下次执行时间预览、默认勾选插件集（与手动面板双向联动，刷新不丢失）以及告警 Webhook 地址与「发送测试通知」按钮。
+   - **体检定时与告警设置抽屉（`ProbeScheduleDrawer.tsx`）**：在质量看板右上角新增「定时与告警设置」按钮，可视化编辑定时开关、Cron 预设快捷芯片（`每 6 小时` / `每日凌晨 04:00 闲时` / `每 12 小时` / 自定义表达式）及下次执行时间预览、默认勾选插件集（与手动面板双向联动，刷新不丢失）以及告警 Webhook 地址与「发送测试通知」按钮。
 
 3. **Profile 发布配置可视化设备端选择器（`apps/web/src/features/profiles/`）**：
+   - 新增 `PlatformRoleSelector.tsx`，读取 `@subdeck/shared` 的 `PLATFORM_ROLES` 渲染 5 种模式卡片/单选组（默认 `auto` 自动识别客户端 UA，可选固定 `router` 软路由、`desktop` 桌面端、`mobile` 移动端、`all` 全端保留）；
 
-   * 新增 `PlatformRoleSelector.tsx`，读取 `@subdeck/shared` 的 `PLATFORM_ROLES` 渲染 5 种模式卡片/单选组（默认 `auto` 自动识别客户端 UA，可选固定 `router` 软路由、`desktop` 桌面端、`mobile` 移动端、`all` 全端保留）；
-
-   * 在 `packages/db` 的 `profiles` 配置 JSON（或既有扩展配置列，保持向后兼容零破坏迁移）中持久化 `defaultPlatform` 字段：当订阅请求 `/sub/:token` 未显式携带 `?platform=` 查询参数时，优先使用 Profile 绑定的 `defaultPlatform`（若为 `auto` 则按请求 `User-Agent` 自动判定 OpenClash / Clash Party / Sing-box Android），同时在 Profile 列表卡片上直观显示设备端徽章。
+   - 在 `packages/db` 的 `profiles` 配置 JSON（或既有扩展配置列，保持向后兼容零破坏迁移）中持久化 `defaultPlatform` 字段：当订阅请求 `/sub/:token` 未显式携带 `?platform=` 查询参数时，优先使用 Profile 绑定的 `defaultPlatform`（若为 `auto` 则按请求 `User-Agent` 自动判定 OpenClash / Clash Party / Sing-box Android），同时在 Profile 列表卡片上直观显示设备端徽章。
 
 4. **阶段三提交与验收**：补充前端过滤排序与真实沙盒纯逻辑单测，运行全套门禁并通过 Vite 生产构建体积检查后，提交 `feat(web): add real-node pipeline sandbox, full probe explorer controls, schedule drawer, and profile platform selector`。
 
@@ -424,17 +405,17 @@ subdeck/
 
 Coding Agent 在执行本方案时，必须严格遵守以下既有业务红线，不得引入任何回归：
 
-* **节点命名稳定性铁律**：严禁把实时延迟（`ms`）、测速带宽（`MB/s`）或欺诈百分比（`fraud%`）写入节点名称字符串，防止 OpenClash / Clash Party 刷新订阅后丢失用户手动选定的节点；手动添加节点（`isManual: true`）默认保留用户原始手写名称。
+- **节点命名稳定性铁律**：严禁把实时延迟（`ms`）、测速带宽（`MB/s`）或欺诈百分比（`fraud%`）写入节点名称字符串，防止 OpenClash / Clash Party 刷新订阅后丢失用户手动选定的节点；手动添加节点（`isManual: true`）默认保留用户原始手写名称。
 
-* **多端口与规则注释保留铁律**：严禁改动 `7890` / `17890`（`custom_direct` 派生 `17890-AI` 等）/ `27890` 的既有路由语义，以及 `yaml.parseDocument` 对用户手写 `+rules` 注释的无损保留能力。
+- **多端口与规则注释保留铁律**：严禁改动 `7890` / `17890`（`custom_direct` 派生 `17890-AI` 等）/ `27890` 的既有路由语义，以及 `yaml.parseDocument` 对用户手写 `+rules` 注释的无损保留能力。
 
-* **按需测速省流铁律**：带宽下载测速（`speedMbps`）在后台 `croner` 定时任务中必须强制关闭（`includeSpeedTest: false`），仅允许用户在 Web 界面显式勾选节点触发。
+- **按需测速省流铁律**：带宽下载测速（`speedMbps`）在后台 `croner` 定时任务中必须强制关闭（`includeSpeedTest: false`），仅允许用户在 Web 界面显式勾选节点触发。
 
 ### 最终交付前必跑的 4 道硬门禁
 
-| 门禁序号 | 验证命令 | 通过标准 | 
-| ----- | ----- | ----- | 
-| Gate 1：代码规范与跨端边界 | `pnpm lint` | `EXIT=0`，0 error，无任何 `node:*` 或 `@subdeck/engine-adapters` 越界导入 | 
-| Gate 2：全仓类型安全 | `pnpm -r exec tsc --noEmit` | 全部 Workspace 包 `EXIT=0`，无隐式类型破坏 | 
-| Gate 3：全量单元与架构测试 | `pnpm test` | 既有 82 项测试 + 新增架构边界、两阶段探测、EMA 评分、告警冷却与筛选排序测试 100% 通过 | 
-| Gate 4：三端生产构建与包体积 | `pnpm build` | `server-cf`、`server-node`、`web` 全部 `EXIT=0`；`web` 主入口 JS chunk 保持在 `60 kB` 以内且零 chunk 体积警告 | 
+| 门禁序号                     | 验证命令                    | 通过标准                                                                                                      |
+| ---------------------------- | --------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| Gate 1：代码规范与跨端边界   | `pnpm lint`                 | `EXIT=0`，0 error，无任何 `node:*` 或 `@subdeck/engine-adapters` 越界导入                                     |
+| Gate 2：全仓类型安全         | `pnpm -r exec tsc --noEmit` | 全部 Workspace 包 `EXIT=0`，无隐式类型破坏                                                                    |
+| Gate 3：全量单元与架构测试   | `pnpm test`                 | 既有 82 项测试 + 新增架构边界、两阶段探测、EMA 评分、告警冷却与筛选排序测试 100% 通过                         |
+| Gate 4：三端生产构建与包体积 | `pnpm build`                | `server-cf`、`server-node`、`web` 全部 `EXIT=0`；`web` 主入口 JS chunk 保持在 `60 kB` 以内且零 chunk 体积警告 |

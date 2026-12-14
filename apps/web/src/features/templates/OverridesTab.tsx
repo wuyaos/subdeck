@@ -1,6 +1,6 @@
-import { useState } from 'react';
-import { ChevronDown, ChevronRight, Code2 } from 'lucide-react';
 import type { TemplateIRv1 } from '@subdeck/shared';
+import { ChevronDown, ChevronRight, Code2 } from 'lucide-react';
+import { useState } from 'react';
 import { Card, FieldLabel, Input, Select, Switch, Textarea } from '@/components/ui/Primitives';
 
 export function OverridesTab({
@@ -23,7 +23,9 @@ export function OverridesTab({
       {/* Client Base Settings */}
       <Card className="space-y-4 p-5">
         <div>
-          <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">客户端基础运行参数</h3>
+          <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+            客户端基础运行参数
+          </h3>
           <p className="text-xs text-slate-500 dark:text-slate-400">
             控制生成的 Clash Meta / Mihomo 与 Sing-box 端口、局域网共享与 TUN 行为
           </p>
@@ -121,17 +123,29 @@ export function OverridesTab({
               </span>
             )}
           </div>
-          {mihomoOpen ? <ChevronDown className="h-4 w-4 text-slate-400" /> : <ChevronRight className="h-4 w-4 text-slate-400" />}
+          {mihomoOpen ? (
+            <ChevronDown className="h-4 w-4 text-slate-400" />
+          ) : (
+            <ChevronRight className="h-4 w-4 text-slate-400" />
+          )}
         </button>
 
         {mihomoOpen && (
           <div className="border-t border-slate-100 p-5 dark:border-slate-800">
             <p className="mb-2 text-xs text-slate-500 dark:text-slate-400">
               编译 Mihomo 配置后将按{' '}
-              <code className="rounded bg-slate-100 px-1 dark:bg-slate-800 dark:text-slate-200">{ov.mergeMode}</code>{' '}
+              <code className="rounded bg-slate-100 px-1 dark:bg-slate-800 dark:text-slate-200">
+                {ov.mergeMode}
+              </code>{' '}
               模式合并此 YAML（如{' '}
-              <code className="rounded bg-slate-100 px-1 dark:bg-slate-800 dark:text-slate-200">sniffer</code>、
-              <code className="rounded bg-slate-100 px-1 dark:bg-slate-800 dark:text-slate-200">tun</code> 等自定义字段）。
+              <code className="rounded bg-slate-100 px-1 dark:bg-slate-800 dark:text-slate-200">
+                sniffer
+              </code>
+              、
+              <code className="rounded bg-slate-100 px-1 dark:bg-slate-800 dark:text-slate-200">
+                tun
+              </code>{' '}
+              等自定义字段）。
             </p>
             <Textarea
               rows={9}
@@ -168,14 +182,20 @@ export function OverridesTab({
               </span>
             )}
           </div>
-          {singboxOpen ? <ChevronDown className="h-4 w-4 text-slate-400" /> : <ChevronRight className="h-4 w-4 text-slate-400" />}
+          {singboxOpen ? (
+            <ChevronDown className="h-4 w-4 text-slate-400" />
+          ) : (
+            <ChevronRight className="h-4 w-4 text-slate-400" />
+          )}
         </button>
 
         {singboxOpen && (
           <div className="border-t border-slate-100 p-5 dark:border-slate-800">
             <p className="mb-2 text-xs text-slate-500 dark:text-slate-400">
               编译 Sing-box 1.12+ JSON 后将按{' '}
-              <code className="rounded bg-slate-100 px-1 dark:bg-slate-800 dark:text-slate-200">{ov.mergeMode}</code>{' '}
+              <code className="rounded bg-slate-100 px-1 dark:bg-slate-800 dark:text-slate-200">
+                {ov.mergeMode}
+              </code>{' '}
               模式合并此 JSON 对象。
             </p>
             <Textarea

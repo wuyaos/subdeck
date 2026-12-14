@@ -1,5 +1,5 @@
-import { Activity, Gauge, Play, RefreshCw, Settings2 } from 'lucide-react';
 import type { ProbePluginInfo } from '@subdeck/shared';
+import { Activity, Gauge, Play, RefreshCw, Settings2 } from 'lucide-react';
 import { Badge, Button, Card } from '@/components/ui/Primitives';
 import type { ProbeProgress } from '../hooks/useProbeStream';
 

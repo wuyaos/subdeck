@@ -1,12 +1,5 @@
 export type SupportedClient =
-  | 'clash'
-  | 'mihomo-party'
-  | 'shadowrocket'
-  | 'singbox'
-  | 'surge'
-  | 'stash'
-  | 'loon'
-  | 'quanx';
+  'clash' | 'mihomo-party' | 'shadowrocket' | 'singbox' | 'surge' | 'stash' | 'loon' | 'quanx';
 
 export interface ClientMeta {
   id: SupportedClient;
@@ -38,7 +31,8 @@ export const CLIENT_REGISTRY: ClientMeta[] = [
     name: 'Clash / Mihomo',
     badge: '推荐',
     platform: '全平台 (Windows / macOS / Linux / Android)',
-    description: '支持 Clash Verge Rev、Mihomo Party、FlClash、Clash for Windows（自动识别 JS 覆写）',
+    description:
+      '支持 Clash Verge Rev、Mihomo Party、FlClash、Clash for Windows（自动识别 JS 覆写）',
     buildSchemeUrl: (url, name) => {
       const action = isJsOverrideUrl(url) ? 'install-override' : 'install-config';
       return `clash://${action}?url=${encodeURIComponent(url)}&name=${encodeURIComponent(name || 'SubDeck')}`;

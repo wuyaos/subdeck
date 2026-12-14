@@ -1,38 +1,52 @@
-import { useEffect, useMemo, useState } from 'react';
+import {
+  type Diagnostic,
+  type TemplateIRv1,
+  TemplateIRv1Schema,
+  type TemplateSummaryDto,
+} from '@subdeck/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  Copy,
-  Save,
   CheckCircle2,
-  Upload,
+  Code2,
+  Copy,
   Download,
-  Trash2,
-  Lock,
-  Sparkles,
+  Eye,
   Filter,
   Layers,
+  LayoutGrid,
+  Lock,
+  Redo2,
+  Save,
   Shield,
   Sliders,
-  Eye,
+  Sparkles,
+  Trash2,
   Undo2,
-  Redo2,
-  Code2,
-  LayoutGrid,
+  Upload,
 } from 'lucide-react';
-import { TemplateIRv1Schema, type Diagnostic, type TemplateIRv1, type TemplateSummaryDto } from '@subdeck/shared';
+import { useEffect, useMemo, useState } from 'react';
 import yaml from 'yaml';
-import { api, ApiError } from '@/api/client';
+import { ApiError, api } from '@/api/client';
 import { queryKeys } from '@/api/query-keys';
-import { downloadTextFile } from '@/lib/format';
-import { Badge, Button, Card, FieldLabel, Input, Modal, Select, Textarea } from '@/components/ui/Primitives';
-import { LazyYamlEditor } from '@/components/ui/LazyYamlEditor';
-import { useToast } from '@/components/ui/Toast';
 import { DiagnosticPanel } from '@/components/DiagnosticPanel';
-import { NodePipelineTab } from './NodePipelineTab';
-import { StrategyRoutingTab } from './StrategyRoutingTab';
+import { LazyYamlEditor } from '@/components/ui/LazyYamlEditor';
+import {
+  Badge,
+  Button,
+  Card,
+  FieldLabel,
+  Input,
+  Modal,
+  Select,
+  Textarea,
+} from '@/components/ui/Primitives';
+import { useToast } from '@/components/ui/Toast';
+import { downloadTextFile } from '@/lib/format';
 import { DnsTab } from './DnsTab';
+import { NodePipelineTab } from './NodePipelineTab';
 import { OverridesTab } from './OverridesTab';
 import { useUndoableTemplate } from './routing/useUndoableTemplate';
+import { StrategyRoutingTab } from './StrategyRoutingTab';
 
 type EditorTab = 'pipeline' | 'strategy' | 'dns' | 'overrides';
 
@@ -40,8 +54,14 @@ const PRESET_BADGE_MAP: Record<string, { label: string; desc: string }> = {
   'openclash-general': { label: 'OpenClash 通用版', desc: '28 策略组 / 42 规则集 / 全场景' },
   'openclash-router': { label: 'OpenClash 路由器版', desc: '27 策略组 / 适合旁路由/软路由' },
   'openclash-app-proxy': { label: 'OpenClash 应用代理版', desc: '27 策略组 / 侧重应用级精准分流' },
-  'openclash-multiport': { label: 'OpenClash 通用三端口版', desc: '7890 通用主规则 / 17890 独立分流 / 27890 纯代理' },
-  'openclash-router-multiport': { label: 'OpenClash 路由器三端口版', desc: '7890 路由器去广告 / 17890 独立分流 / 27890 纯代理' },
+  'openclash-multiport': {
+    label: 'OpenClash 通用三端口版',
+    desc: '7890 通用主规则 / 17890 独立分流 / 27890 纯代理',
+  },
+  'openclash-router-multiport': {
+    label: 'OpenClash 路由器三端口版',
+    desc: '7890 路由器去广告 / 17890 独立分流 / 27890 纯代理',
+  },
   'youko-standard': { label: 'Youko 清爽分流版', desc: '10 策略组 / Emby/AI/TG 精简高效' },
   blank: { label: '空白起步', desc: '1 个主策略组 / 从零自由编排' },
 };
@@ -195,7 +215,11 @@ export function TemplatesPage({
       const safeName = (draftName || currentMeta?.name || 'subdeck-override')
         .replace(/[\\/:*?"<>|\s]+/g, '-')
         .replace(/-+/g, '-');
-      downloadTextFile(`${safeName}-override.js`, res.content, 'application/javascript;charset=utf-8');
+      downloadTextFile(
+        `${safeName}-override.js`,
+        res.content,
+        'application/javascript;charset=utf-8',
+      );
       toast.success('已导出 Mihomo JS 覆写脚本');
     },
     onError: (err) => {
@@ -258,7 +282,10 @@ export function TemplatesPage({
       toast.success('模板已删除');
     },
     onError: (err) => {
-      toast.error('无法删除模板', err instanceof ApiError ? err.message : '可能仍有分发 Profile 正在引用此模板');
+      toast.error(
+        '无法删除模板',
+        err instanceof ApiError ? err.message : '可能仍有分发 Profile 正在引用此模板',
+      );
     },
   });
 
@@ -315,7 +342,9 @@ export function TemplatesPage({
       {/* Page Header & Quick-Start Preset Cards */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">策略模板工坊</h1>
+          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
+            策略模板工坊
+          </h1>
           <p className="mt-1 text-xs sm:text-sm text-slate-500 dark:text-slate-400">
             零正则可视化编排节点清洗、策略组、链式代理、分流规则与防泄漏 DNS
           </p>
@@ -396,7 +425,9 @@ export function TemplatesPage({
       {/* User Templates Selector Bar */}
       <Card className="flex flex-wrap items-center justify-between gap-3 p-4">
         <div className="flex flex-wrap items-center gap-2.5">
-          <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">当前编辑模板:</span>
+          <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+            当前编辑模板:
+          </span>
           <Select
             value={selectedId ?? ''}
             onChange={(e) => setSelectedId(e.target.value)}
@@ -475,10 +506,22 @@ export function TemplatesPage({
               </>
             ) : (
               <>
-                <Button size="sm" variant="outline" disabled={!canUndo} onClick={undo} title="撤销 (Ctrl+Z)">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={!canUndo}
+                  onClick={undo}
+                  title="撤销 (Ctrl+Z)"
+                >
                   <Undo2 className="h-3.5 w-3.5" />
                 </Button>
-                <Button size="sm" variant="outline" disabled={!canRedo} onClick={redo} title="重做 (Ctrl+Y)">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={!canRedo}
+                  onClick={redo}
+                  title="重做 (Ctrl+Y)"
+                >
                   <Redo2 className="h-3.5 w-3.5" />
                 </Button>
                 <Button
@@ -576,7 +619,8 @@ export function TemplatesPage({
           <div className="flex items-center gap-2">
             <Lock className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
             <span>
-              您当前正在浏览内置预设 <strong>{currentMeta.name}</strong>（只读保护）。点击右侧按钮可一键克隆为您的个人可编辑模板。
+              您当前正在浏览内置预设 <strong>{currentMeta.name}</strong>
+              （只读保护）。点击右侧按钮可一键克隆为您的个人可编辑模板。
             </span>
           </div>
           <Button
@@ -730,7 +774,8 @@ export function TemplatesPage({
       >
         <div className="space-y-4">
           <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
-            内置预设 <span className="font-semibold">{currentMeta?.name}</span> 不可直接覆盖，是否立即克隆为新模板并应用刚才的修改？
+            内置预设 <span className="font-semibold">{currentMeta?.name}</span>{' '}
+            不可直接覆盖，是否立即克隆为新模板并应用刚才的修改？
           </p>
           <div className="flex justify-end gap-2">
             <Button

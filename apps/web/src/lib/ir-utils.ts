@@ -104,7 +104,9 @@ export function detectGroupCycles(groups: readonly ProxyGroupSpec[]): CycleDetec
         cycleEdgeKeys.add(`${u}->${v}:${edge.kind}`);
         cycleEdgeKeys.add(`${u}->${v}`);
         const namedPath = path.map((id) => groupMap.get(id)?.name ?? id).join(' → ');
-        cycleDescriptions.push(`${namedPath} (${edge.kind === 'dialer' ? '链式代理环路' : '成员引用环路'})`);
+        cycleDescriptions.push(
+          `${namedPath} (${edge.kind === 'dialer' ? '链式代理环路' : '成员引用环路'})`,
+        );
       } else if (c === 0) {
         dfs(v);
       }
@@ -230,9 +232,7 @@ export function buildLocalTopologyGraph(ir: TemplateIRv1): TopologyGraph {
       label: rs.name,
     });
     const targetId =
-      rs.target.kind === 'builtin'
-        ? `builtin:${rs.target.target}`
-        : `group:${rs.target.groupId}`;
+      rs.target.kind === 'builtin' ? `builtin:${rs.target.target}` : `group:${rs.target.groupId}`;
     if (rs.target.kind === 'builtin') {
       usedBuiltins.add(rs.target.target);
     }
@@ -271,7 +271,9 @@ export interface GroupReferenceSummary {
 
 export function findGroupReferences(ir: TemplateIRv1, groupId: string): GroupReferenceSummary {
   const memberInGroups = ir.groups
-    .filter((g) => g.id !== groupId && g.members.some((m) => m.kind === 'group' && m.groupId === groupId))
+    .filter(
+      (g) => g.id !== groupId && g.members.some((m) => m.kind === 'group' && m.groupId === groupId),
+    )
     .map((g) => g.name);
   const dialerInGroups = ir.groups
     .filter((g) => g.id !== groupId && g.dialer?.kind === 'group' && g.dialer.groupId === groupId)

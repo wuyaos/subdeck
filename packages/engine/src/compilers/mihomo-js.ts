@@ -1,9 +1,9 @@
 import yaml from 'yaml';
-import type { ResolvedCompilePlan } from '../graph/types';
 import { scoreNodeQuality } from '../graph/matcher';
+import type { ResolvedCompilePlan } from '../graph/types';
 import { computeNodeHealthKey } from '../pipeline/dedup';
 import { mihomoCompiler } from './mihomo';
-import type { CompilerPlugin, CompileOutput } from './types';
+import type { CompileOutput, CompilerPlugin } from './types';
 
 function buildDynamicProxyGroups(plan: ResolvedCompilePlan): Record<string, unknown>[] {
   const { ir, groups, groupById } = plan;
@@ -93,7 +93,8 @@ export const mihomoJsCompiler: CompilerPlugin = {
     const parsedDoc = (yaml.parse(baseCompiled.content) ?? {}) as Record<string, unknown>;
 
     const proxyGroups = buildDynamicProxyGroups(plan);
-    const ruleProviders = (parsedDoc['rule-providers'] as Record<string, unknown> | undefined) ?? undefined;
+    const ruleProviders =
+      (parsedDoc['rule-providers'] as Record<string, unknown> | undefined) ?? undefined;
     const rules = (parsedDoc.rules as string[] | undefined) ?? [];
     const listeners = (parsedDoc.listeners as Record<string, unknown>[] | undefined) ?? undefined;
     const subRules = (parsedDoc['sub-rules'] as Record<string, string[]> | undefined) ?? undefined;
@@ -124,7 +125,11 @@ export const mihomoJsCompiler: CompilerPlugin = {
         const h = plan.nodeHealthMap.get(computeNodeHealthKey(node));
         if (!h) continue;
         const key = `${node.server.trim().toLowerCase()}:${node.port}:${node.protocol}`;
-        const score = scoreNodeQuality(h, { enabled: true, prioritizeResidential: true, preferredChecks: [] });
+        const score = scoreNodeQuality(h, {
+          enabled: true,
+          prioritizeResidential: true,
+          preferredChecks: [],
+        });
         const badges: string[] = [];
         if (h.ispType === 'residential') badges.push('家宽');
         if (h.isNativeIp) badges.push('原生');
@@ -216,7 +221,7 @@ function cleanClientProxies(config, pipeline) {
         }
       }
       if (rename.normalizeWhitespace) {
-        nextName = nextName.replace(/\s+/g, ' ').trim();
+        nextName = nextName.replace(/s+/g, ' ').trim();
       }
       return nextName === p.name ? p : Object.assign({}, p, { name: nextName });
     });

@@ -29,7 +29,10 @@ function resolveBuiltinName(target: BuiltinTarget): string {
   return target;
 }
 
-function resolveTargetName(target: TargetRef, groupById: ReadonlyMap<string, ResolvedGroup>): string {
+function resolveTargetName(
+  target: TargetRef,
+  groupById: ReadonlyMap<string, ResolvedGroup>,
+): string {
   if (target.kind === 'builtin') {
     return resolveBuiltinName(target.target);
   }
@@ -74,11 +77,21 @@ function serializeMihomoTransport(node: ResolvedProxyNode, out: Record<string, u
 function serializeMihomoTls(node: ResolvedProxyNode, out: Record<string, unknown>): void {
   const tls = node.tls;
   if (!tls) return;
-  if (node.protocol === 'vless' || node.protocol === 'vmess' || node.protocol === 'socks5' || node.protocol === 'http') {
+  if (
+    node.protocol === 'vless' ||
+    node.protocol === 'vmess' ||
+    node.protocol === 'socks5' ||
+    node.protocol === 'http'
+  ) {
     if (tls.enabled) out.tls = true;
   }
   if (tls.serverName) {
-    if (node.protocol === 'trojan' || node.protocol === 'hysteria2' || node.protocol === 'tuic' || node.protocol === 'anytls') {
+    if (
+      node.protocol === 'trojan' ||
+      node.protocol === 'hysteria2' ||
+      node.protocol === 'tuic' ||
+      node.protocol === 'anytls'
+    ) {
       out.sni = tls.serverName;
     } else {
       out.servername = tls.serverName;
@@ -241,7 +254,17 @@ export const mihomoCompiler: CompilerPlugin = {
   supportedProtocols: MIHOMO_PROTOCOLS,
 
   compile(plan: ResolvedCompilePlan): CompileOutput {
-    const { ir, nodes, nodeById, groups, groupById, ruleSets, customRules, finalTarget, dnsProxyGroupId } = plan;
+    const {
+      ir,
+      nodes,
+      nodeById,
+      groups,
+      groupById,
+      ruleSets,
+      customRules,
+      finalTarget,
+      dnsProxyGroupId,
+    } = plan;
     const diagnostics: Diagnostic[] = [];
     let doc: Record<string, unknown> = {};
 
@@ -480,7 +503,9 @@ export const mihomoCompiler: CompilerPlugin = {
 
       const listeners: Record<string, unknown>[] = [];
       const subRulesMap: Record<string, string[]> = {};
-      const providerIds = new Set(Object.keys((doc['rule-providers'] as Record<string, unknown> | undefined) ?? {}));
+      const providerIds = new Set(
+        Object.keys((doc['rule-providers'] as Record<string, unknown> | undefined) ?? {}),
+      );
 
       const findRuleSetById = (id: string) =>
         ruleSets.find((rs) => rs.id === id || rs.catalogId === id);
@@ -527,7 +552,8 @@ export const mihomoCompiler: CompilerPlugin = {
         // Top custom rules scoped to this secondary port
         for (const rule of customRules) {
           if (!rule.enabled || rule.position !== 'top') continue;
-          if (!ruleAppliesToPort(rule, binding.id) || !ruleAppliesToPlatform(rule, plan.platform)) continue;
+          if (!ruleAppliesToPort(rule, binding.id) || !ruleAppliesToPlatform(rule, plan.platform))
+            continue;
           const resolvedPortTarget = resolvePortCustomRuleTarget(rule, binding, ir.groups);
           const targetName = resolveTargetName(resolvedPortTarget, groupById);
           const suffix = rule.noResolve ? ',no-resolve' : '';
@@ -568,7 +594,8 @@ export const mihomoCompiler: CompilerPlugin = {
         // Before-final custom rules scoped to this secondary port
         for (const rule of customRules) {
           if (!rule.enabled || rule.position !== 'before-final') continue;
-          if (!ruleAppliesToPort(rule, binding.id) || !ruleAppliesToPlatform(rule, plan.platform)) continue;
+          if (!ruleAppliesToPort(rule, binding.id) || !ruleAppliesToPlatform(rule, plan.platform))
+            continue;
           const resolvedPortTarget = resolvePortCustomRuleTarget(rule, binding, ir.groups);
           const targetName = resolveTargetName(resolvedPortTarget, groupById);
           const suffix = rule.noResolve ? ',no-resolve' : '';

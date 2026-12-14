@@ -27,7 +27,10 @@ function safeDecodeURIComponent(value: string): string {
 }
 
 function stripSubscriptionExt(name: string): string {
-  return name.trim().replace(/\.(?:ya?ml|txt|json|conf)$/i, '').trim();
+  return name
+    .trim()
+    .replace(/\.(?:ya?ml|txt|json|conf)$/i, '')
+    .trim();
 }
 
 function getHeader(
@@ -50,9 +53,7 @@ function getHeader(
  * Parse a `Subscription-Userinfo` HTTP header into canonical traffic/expiry integers.
  * Example: `upload=12345; download=67890; total=1099511627776; expire=1767225600`
  */
-export function parseUserinfoHeader(
-  headerValue: string | null | undefined,
-): SubscriptionUserinfo {
+export function parseUserinfoHeader(headerValue: string | null | undefined): SubscriptionUserinfo {
   const result: SubscriptionUserinfo = {
     upload: null,
     download: null,
@@ -109,13 +110,17 @@ export function parseSubscriptionName(
   if (contentDisposition) {
     const extMatch = contentDisposition.match(/filename\*\s*=\s*(?:utf-8)?'[^']*'([^;\r\n]+)/i);
     if (extMatch?.[1]) {
-      const cleaned = stripSubscriptionExt(safeDecodeURIComponent(extMatch[1].replace(/^"|"$/g, '')));
+      const cleaned = stripSubscriptionExt(
+        safeDecodeURIComponent(extMatch[1].replace(/^"|"$/g, '')),
+      );
       if (cleaned) {
         return { name: cleaned.slice(0, 120), source: 'content-disposition' };
       }
     }
     const quotedMatch = contentDisposition.match(/filename\s*=\s*"([^"]+)"/i);
-    const bareMatch = !quotedMatch ? contentDisposition.match(/filename\s*=\s*([^;\r\n\s]+)/i) : null;
+    const bareMatch = !quotedMatch
+      ? contentDisposition.match(/filename\s*=\s*([^;\r\n\s]+)/i)
+      : null;
     const rawFilename = quotedMatch?.[1] ?? bareMatch?.[1];
     if (rawFilename) {
       const cleaned = stripSubscriptionExt(safeDecodeURIComponent(rawFilename));
@@ -157,9 +162,7 @@ export function parseSubscriptionName(
 /**
  * Parse `Profile-Update-Interval` HTTP header (hours).
  */
-export function parseUpdateIntervalHeader(
-  headerValue: string | null | undefined,
-): number | null {
+export function parseUpdateIntervalHeader(headerValue: string | null | undefined): number | null {
   if (!headerValue) return null;
   const num = Number(headerValue.trim());
   if (!Number.isFinite(num) || num <= 0) return null;

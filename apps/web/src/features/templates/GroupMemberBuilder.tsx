@@ -1,4 +1,11 @@
-import { useState } from 'react';
+import type {
+  BuiltinTarget,
+  GroupMemberRef,
+  ManualNodeDto,
+  NodeMatcher,
+  ProxyGroupSpec,
+  SourceSummaryDto,
+} from '@subdeck/shared';
 import {
   ArrowDown,
   ArrowUp,
@@ -14,16 +21,9 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import type {
-  BuiltinTarget,
-  GroupMemberRef,
-  ManualNodeDto,
-  NodeMatcher,
-  ProxyGroupSpec,
-  SourceSummaryDto,
-} from '@subdeck/shared';
-import { COMMON_REGIONS } from '@/lib/ir-utils';
+import { useState } from 'react';
 import { Button, ChipInput, FieldLabel, Input, Select, Switch } from '@/components/ui/Primitives';
+import { COMMON_REGIONS } from '@/lib/ir-utils';
 import { createEmptyMatcher, PROTOCOLS } from './strategy-utils';
 
 type StaticMemberRef = Exclude<GroupMemberRef, { kind: 'dynamic' }>;
@@ -38,7 +38,8 @@ function formatDynamicSummary(matcher: NodeMatcher, sources: readonly SourceSumm
     parts.push('全部存活节点');
   } else {
     if (matcher.regions.length > 0) parts.push(`地区 ${matcher.regions.join(', ')}`);
-    if (matcher.excludeRegions.length > 0) parts.push(`排除地区 ${matcher.excludeRegions.join(', ')}`);
+    if (matcher.excludeRegions.length > 0)
+      parts.push(`排除地区 ${matcher.excludeRegions.join(', ')}`);
     if (matcher.keywords.length > 0) parts.push(`关键词 ${matcher.keywords.join(', ')}`);
   }
   if (matcher.excludeKeywords.length > 0) {
@@ -49,7 +50,9 @@ function formatDynamicSummary(matcher: NodeMatcher, sources: readonly SourceSumm
   }
   if (matcher.sourceIds.length > 0) {
     const sourceMap = new Map(sources.map((s) => [s.id, s.name]));
-    const names = matcher.sourceIds.map((id) => (id === 'manual' ? '自建节点' : (sourceMap.get(id) ?? id)));
+    const names = matcher.sourceIds.map((id) =>
+      id === 'manual' ? '自建节点' : (sourceMap.get(id) ?? id),
+    );
     parts.push(`来源 ${names.join(', ')}`);
   }
   if (matcher.maxMultiplier !== undefined) {
@@ -91,7 +94,9 @@ export function GroupMemberBuilder({
 }) {
   const [pickGroupId, setPickGroupId] = useState('');
   const [pickNodeId, setPickNodeId] = useState('');
-  const [expandedDynamicIndices, setExpandedDynamicIndices] = useState<Set<number>>(() => new Set());
+  const [expandedDynamicIndices, setExpandedDynamicIndices] = useState<Set<number>>(
+    () => new Set(),
+  );
   const [dragIdx, setDragIdx] = useState<number | null>(null);
   const [dragOverIdx, setDragOverIdx] = useState<number | null>(null);
 
@@ -257,7 +262,8 @@ export function GroupMemberBuilder({
             {title ?? '成员编排'} ({group.members.length})
           </h4>
           <p className="text-[11px] text-slate-500 dark:text-slate-400">
-            {subtitle ?? '按优先级顺序组合子策略组、DIRECT/REJECT 与零正则动态节点筛选器，支持拖拽调序'}
+            {subtitle ??
+              '按优先级顺序组合子策略组、DIRECT/REJECT 与零正则动态节点筛选器，支持拖拽调序'}
           </p>
         </div>
         {onChangeQualitySort && (
@@ -341,7 +347,12 @@ export function GroupMemberBuilder({
             </Select>
           )}
 
-          <Button size="xs" variant="outline" onClick={addDynamicFilter} className="ml-auto h-7 text-[11px]">
+          <Button
+            size="xs"
+            variant="outline"
+            onClick={addDynamicFilter}
+            className="ml-auto h-7 text-[11px]"
+          >
             <Plus className="h-3 w-3 text-indigo-600 dark:text-indigo-400" />
             <Sparkles className="h-3 w-3 text-indigo-600 dark:text-indigo-400" />
             添加动态节点筛选
@@ -373,7 +384,9 @@ export function GroupMemberBuilder({
 
                     if (member.kind === 'group') {
                       label = groupNameMap.get(member.groupId) ?? member.groupId;
-                      icon = <Layers className="h-3 w-3 shrink-0 text-violet-600 dark:text-violet-400" />;
+                      icon = (
+                        <Layers className="h-3 w-3 shrink-0 text-violet-600 dark:text-violet-400" />
+                      );
                       pillTone =
                         'border-violet-200 bg-violet-50/80 text-violet-900 dark:border-violet-800/70 dark:bg-violet-950/50 dark:text-violet-200';
                     } else if (member.kind === 'node') {
@@ -534,7 +547,9 @@ function DynamicMemberCard({
         </div>
 
         <div className="flex shrink-0 items-center gap-1">
-          <span className="rounded-full bg-indigo-50 px-1.5 py-0.5 text-[10px] font-medium text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">池内 {candidateSourceCount} 节点</span>
+          <span className="rounded-full bg-indigo-50 px-1.5 py-0.5 text-[10px] font-medium text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
+            池内 {candidateSourceCount} 节点
+          </span>
           <button
             type="button"
             onClick={onToggleExpand}
@@ -629,7 +644,10 @@ function DynamicMemberCard({
                         const next = selected
                           ? member.matcher.regions.filter((c) => c !== r.code)
                           : [...member.matcher.regions, r.code];
-                        onChange({ kind: 'dynamic', matcher: { ...member.matcher, regions: next } });
+                        onChange({
+                          kind: 'dynamic',
+                          matcher: { ...member.matcher, regions: next },
+                        });
                       }}
                       className={`cursor-pointer rounded-md border px-2 py-0.5 text-[11px] transition-colors ${
                         selected
@@ -772,7 +790,10 @@ function DynamicMemberCard({
                     label: '仅存活',
                     active: Boolean(member.matcher.onlyAlive),
                     toggle: () =>
-                      onChange({ kind: 'dynamic', matcher: { ...member.matcher, onlyAlive: !member.matcher.onlyAlive } }),
+                      onChange({
+                        kind: 'dynamic',
+                        matcher: { ...member.matcher, onlyAlive: !member.matcher.onlyAlive },
+                      }),
                   },
                   {
                     label: '防送中',
@@ -780,7 +801,10 @@ function DynamicMemberCard({
                     toggle: () =>
                       onChange({
                         kind: 'dynamic',
-                        matcher: { ...member.matcher, excludeCnRedirect: !member.matcher.excludeCnRedirect },
+                        matcher: {
+                          ...member.matcher,
+                          excludeCnRedirect: !member.matcher.excludeCnRedirect,
+                        },
                       }),
                   },
                   {
@@ -789,7 +813,10 @@ function DynamicMemberCard({
                     toggle: () =>
                       onChange({
                         kind: 'dynamic',
-                        matcher: { ...member.matcher, excludeCfBlocked: !member.matcher.excludeCfBlocked },
+                        matcher: {
+                          ...member.matcher,
+                          excludeCfBlocked: !member.matcher.excludeCfBlocked,
+                        },
                       }),
                   },
                   {
@@ -800,7 +827,9 @@ function DynamicMemberCard({
                         kind: 'dynamic',
                         matcher: {
                           ...member.matcher,
-                          ispTypes: member.matcher.ispTypes?.includes('residential') ? undefined : ['residential'],
+                          ispTypes: member.matcher.ispTypes?.includes('residential')
+                            ? undefined
+                            : ['residential'],
                         },
                       }),
                   },
@@ -838,7 +867,10 @@ function DynamicMemberCard({
                     toggle: () =>
                       onChange({
                         kind: 'dynamic',
-                        matcher: { ...member.matcher, preferActualRegion: !member.matcher.preferActualRegion },
+                        matcher: {
+                          ...member.matcher,
+                          preferActualRegion: !member.matcher.preferActualRegion,
+                        },
                       }),
                   },
                 ] as const

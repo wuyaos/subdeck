@@ -1,26 +1,25 @@
-import { useState } from 'react';
+import type { ManualNodeDto, SourceSummaryDto } from '@subdeck/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  RefreshCw,
-  Plus,
-  Pencil,
-  Trash2,
-  Server,
-  Upload,
-  CheckCircle2,
   AlertTriangle,
-  XCircle,
+  CheckCircle2,
   Clock,
-  Globe,
   Eye,
+  Globe,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Server,
   Sparkles,
+  Trash2,
+  Upload,
+  XCircle,
   Zap,
 } from 'lucide-react';
-import { ClientLaunchModal } from '@/components/ClientLaunchModal';
-import type { ManualNodeDto, SourceSummaryDto } from '@subdeck/shared';
-import { api, ApiError } from '@/api/client';
+import { useState } from 'react';
+import { ApiError, api } from '@/api/client';
 import { queryKeys } from '@/api/query-keys';
-import { formatBytes, formatExpiry, formatRelativeTime } from '@/lib/format';
+import { ClientLaunchModal } from '@/components/ClientLaunchModal';
 import {
   Badge,
   Button,
@@ -34,8 +33,9 @@ import {
   Textarea,
 } from '@/components/ui/Primitives';
 import { useToast } from '@/components/ui/Toast';
-import { ManualNodeModal } from './ManualNodeModal';
 import { NodeQualityExplorer } from '@/features/probes';
+import { formatBytes, formatExpiry, formatRelativeTime } from '@/lib/format';
+import { ManualNodeModal } from './ManualNodeModal';
 
 const UA_PRESETS = [
   { label: 'Clash Verge (默认)', value: 'clash-verge/v2.2.3' },
@@ -74,7 +74,11 @@ export function SourcesPage() {
 
   const [nodeModalOpen, setNodeModalOpen] = useState(false);
   const [editingNode, setEditingNode] = useState<ManualNodeDto | null>(null);
-  const [launchState, setLaunchState] = useState<{ open: boolean; title: string; url: string } | null>(null);
+  const [launchState, setLaunchState] = useState<{
+    open: boolean;
+    title: string;
+    url: string;
+  } | null>(null);
 
   const sourcesQuery = useQuery({
     queryKey: queryKeys.sources.all(),
@@ -150,10 +154,13 @@ export function SourcesPage() {
       setSourceModalOpen(false);
       toast.success(
         editingSourceId ? '订阅源已更新' : `订阅源「${saved.name}」已创建`,
-        !editingSourceId && saved.nodeCount > 0 ? `已自动同步 ${saved.nodeCount} 个节点` : undefined,
+        !editingSourceId && saved.nodeCount > 0
+          ? `已自动同步 ${saved.nodeCount} 个节点`
+          : undefined,
       );
     },
-    onError: (err) => toast.error('保存订阅源失败', err instanceof ApiError ? err.message : undefined),
+    onError: (err) =>
+      toast.error('保存订阅源失败', err instanceof ApiError ? err.message : undefined),
   });
 
   const probeSourceMutation = useMutation({
@@ -183,7 +190,8 @@ export function SourcesPage() {
         `来源: ${sourceLabelMap[res.nameSource] ?? res.nameSource}，格式 ${res.format}，共 ${res.nodeCount} 个节点`,
       );
     },
-    onError: (err) => toast.error('自动解析订阅名失败', err instanceof Error ? err.message : undefined),
+    onError: (err) =>
+      toast.error('自动解析订阅名失败', err instanceof Error ? err.message : undefined),
   });
 
   const deleteSourceMutation = useMutation({
@@ -329,7 +337,9 @@ export function SourcesPage() {
       {/* Page Header */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">订阅与节点池</h1>
+          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
+            订阅与节点池
+          </h1>
           <p className="mt-1 text-xs sm:text-sm text-slate-500 dark:text-slate-400">
             管理机场订阅源快照缓存（失败自动降级）与自建落地节点
           </p>
@@ -382,7 +392,9 @@ export function SourcesPage() {
             <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
               <span>总节点数: {sources.reduce((sum, s) => sum + s.nodeCount, 0)}</span>
               <span className="text-slate-300 dark:text-slate-600">/</span>
-              <span>已启用: {sources.filter((s) => s.enabled).length}/{sources.length}</span>
+              <span>
+                已启用: {sources.filter((s) => s.enabled).length}/{sources.length}
+              </span>
             </div>
             <div className="flex items-center gap-2">
               <Button
@@ -405,7 +417,12 @@ export function SourcesPage() {
           {sourcesQuery.isLoading ? (
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
               {[1, 2, 3].map((i) => (
-                <Card key={i} className="h-52 animate-pulse bg-slate-100/70 p-5 dark:bg-slate-800/50">{null}</Card>
+                <Card
+                  key={i}
+                  className="h-52 animate-pulse bg-slate-100/70 p-5 dark:bg-slate-800/50"
+                >
+                  {null}
+                </Card>
               ))}
             </div>
           ) : sources.length === 0 ? (
@@ -447,12 +464,17 @@ export function SourcesPage() {
                   );
 
                 return (
-                  <Card key={src.id} className={`flex flex-col justify-between p-5 ${!src.enabled ? 'opacity-65' : ''}`}>
+                  <Card
+                    key={src.id}
+                    className={`flex flex-col justify-between p-5 ${!src.enabled ? 'opacity-65' : ''}`}
+                  >
                     <div className="space-y-3.5">
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
                           <div className="flex flex-wrap items-center gap-1.5">
-                            <h3 className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">{src.name}</h3>
+                            <h3 className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
+                              {src.name}
+                            </h3>
                             {src.prefixTag && <Badge tone="indigo">[{src.prefixTag}]</Badge>}
                             {!src.enabled && <Badge tone="neutral">已禁用</Badge>}
                           </div>
@@ -461,7 +483,9 @@ export function SourcesPage() {
                             <span className="opacity-40">/</span>
                             <span>{src.nodeCount} 节点</span>
                             <span className="opacity-40">/</span>
-                            <span className="whitespace-nowrap">上次同步 {formatRelativeTime(src.lastSyncAt)}</span>
+                            <span className="whitespace-nowrap">
+                              上次同步 {formatRelativeTime(src.lastSyncAt)}
+                            </span>
                           </p>
                         </div>
                         {statusBadge}
@@ -489,7 +513,11 @@ export function SourcesPage() {
                         </div>
                         <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
                           <span>到期时间</span>
-                          <span className={expiry.expired ? 'font-medium text-rose-600 dark:text-rose-400' : ''}>
+                          <span
+                            className={
+                              expiry.expired ? 'font-medium text-rose-600 dark:text-rose-400' : ''
+                            }
+                          >
                             {expiry.label}
                           </span>
                         </div>
@@ -509,9 +537,17 @@ export function SourcesPage() {
                           variant="outline"
                           className="w-full truncate px-1"
                           disabled={src.kind !== 'subscription'}
-                          loading={src.kind === 'subscription' && syncMutation.isPending && syncMutation.variables === src.id}
+                          loading={
+                            src.kind === 'subscription' &&
+                            syncMutation.isPending &&
+                            syncMutation.variables === src.id
+                          }
                           onClick={() => syncMutation.mutate(src.id)}
-                          title={src.kind === 'subscription' ? '拉取最新节点与流量数据' : '手动合集无需同步'}
+                          title={
+                            src.kind === 'subscription'
+                              ? '拉取最新节点与流量数据'
+                              : '手动合集无需同步'
+                          }
                         >
                           <RefreshCw className="h-3 w-3 shrink-0" /> 同步订阅
                         </Button>
@@ -521,9 +557,14 @@ export function SourcesPage() {
                           className="w-full truncate px-1 text-indigo-600 hover:bg-indigo-50 dark:text-indigo-400 dark:hover:bg-indigo-950/50"
                           disabled={src.kind !== 'subscription'}
                           onClick={() => openLaunchSource(src)}
-                          title={src.kind === 'subscription' ? '一键调起 Clash、小火箭等客户端导入此订阅源' : '手动合集无需同步'}
+                          title={
+                            src.kind === 'subscription'
+                              ? '一键调起 Clash、小火箭等客户端导入此订阅源'
+                              : '手动合集无需同步'
+                          }
                         >
-                          <Zap className="h-3 w-3 shrink-0 fill-amber-500 text-amber-500" /> 调起客户端
+                          <Zap className="h-3 w-3 shrink-0 fill-amber-500 text-amber-500" />{' '}
+                          调起客户端
                         </Button>
                         <Button
                           size="xs"
@@ -570,7 +611,8 @@ export function SourcesPage() {
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              支持单条或批量 URI / Base64 / Clash YAML 导入，常用于自建 VPS、家宽落地节点（可配合链式代理）。
+              支持单条或批量 URI / Base64 / Clash YAML 导入，常用于自建
+              VPS、家宽落地节点（可配合链式代理）。
             </p>
             <div className="flex items-center gap-2">
               <Button variant="outline" size="sm" onClick={() => setImportModalOpen(true)}>
@@ -635,7 +677,9 @@ export function SourcesPage() {
                             }
                           />
                         </td>
-                        <td className="px-4 py-3 font-medium text-slate-900 dark:text-slate-100">{node.name}</td>
+                        <td className="px-4 py-3 font-medium text-slate-900 dark:text-slate-100">
+                          {node.name}
+                        </td>
                         <td className="px-4 py-3">
                           <Badge tone="indigo">{node.protocol.toUpperCase()}</Badge>
                         </td>
@@ -653,7 +697,11 @@ export function SourcesPage() {
                         </td>
                         <td className="px-4 py-3 text-right">
                           <div className="inline-flex items-center gap-1.5">
-                            <Button size="xs" variant="outline" onClick={() => openEditManualNode(node.id)}>
+                            <Button
+                              size="xs"
+                              variant="outline"
+                              onClick={() => openEditManualNode(node.id)}
+                            >
                               <Pencil className="h-3 w-3" /> 编辑
                             </Button>
                             <Button
@@ -698,7 +746,11 @@ export function SourcesPage() {
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <FieldLabel
               label="名称"
-              hint={sourceForm.kind === 'subscription' && !editingSourceId ? '留空保存也会自动解析' : undefined}
+              hint={
+                sourceForm.kind === 'subscription' && !editingSourceId
+                  ? '留空保存也会自动解析'
+                  : undefined
+              }
             >
               <div className="flex gap-1.5">
                 <Input
@@ -733,7 +785,10 @@ export function SourcesPage() {
               <Select
                 value={sourceForm.kind}
                 onChange={(e) =>
-                  setSourceForm((p) => ({ ...p, kind: e.target.value as 'subscription' | 'manual_collection' }))
+                  setSourceForm((p) => ({
+                    ...p,
+                    kind: e.target.value as 'subscription' | 'manual_collection',
+                  }))
                 }
               >
                 <option value="subscription">远程机场订阅</option>
@@ -768,7 +823,9 @@ export function SourcesPage() {
                 <FieldLabel label="自定义 User-Agent" hint="留空使用系统默认">
                   <Input
                     value={sourceForm.customUserAgent}
-                    onChange={(e) => setSourceForm((p) => ({ ...p, customUserAgent: e.target.value }))}
+                    onChange={(e) =>
+                      setSourceForm((p) => ({ ...p, customUserAgent: e.target.value }))
+                    }
                     placeholder="clash-verge/v2.2.3"
                   />
                   <div className="mt-1.5 flex flex-wrap gap-1">
@@ -875,9 +932,14 @@ export function SourcesPage() {
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {sourceNodesQuery.data!.map((n, idx) => (
-                  <tr key={`${n.id}-${idx}`} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+                  <tr
+                    key={`${n.id}-${idx}`}
+                    className="hover:bg-slate-50 dark:hover:bg-slate-800/40"
+                  >
                     <td className="px-3 py-2 font-mono text-slate-400">{idx + 1}</td>
-                    <td className="px-3 py-2 font-medium text-slate-900 dark:text-slate-100">{n.name}</td>
+                    <td className="px-3 py-2 font-medium text-slate-900 dark:text-slate-100">
+                      {n.name}
+                    </td>
                     <td className="px-3 py-2">
                       <Badge tone="indigo">{n.protocol}</Badge>
                     </td>

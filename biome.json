@@ -79,15 +79,10 @@
           }
         }
       },
-      "includes": [
-        "apps/server-cf/src/**",
-        "apps/web/src/**"
-      ]
+      "includes": ["apps/server-cf/src/**", "apps/web/src/**"]
     },
     {
-      "includes": [
-        "apps/web/src/**"
-      ],
+      "includes": ["apps/web/src/**"],
       "linter": {
         "rules": {
           "a11y": {
@@ -113,10 +108,6 @@
     }
   },
   "files": {
-    "includes": [
-      "**",
-      "!apps/web/src/index.css",
-      "!**/*.svg"
-    ]
+    "includes": ["**", "!apps/web/src/index.css", "!**/*.svg"]
   }
 }

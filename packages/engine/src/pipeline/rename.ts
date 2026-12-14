@@ -23,7 +23,10 @@ export function splitSourcePrefix(name: string): { prefix: string; body: string 
  */
 export function stripOldEmojis(name: string): string {
   const { prefix, body } = splitSourcePrefix(name);
-  const cleaned = body.replace(EMOJI_STRIP_RE, '').replace(/\s{2,}/g, ' ').trim();
+  const cleaned = body
+    .replace(EMOJI_STRIP_RE, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
   return prefix ? `${prefix}${cleaned}` : cleaned;
 }
 
@@ -240,10 +243,7 @@ export function iso2ToFlagEmoji(iso2: string | undefined): string {
   const upper = iso2.toUpperCase();
   if (!/^[A-Z]{2}$/.test(upper)) return '🌐';
   const base = 0x1f1e6;
-  return String.fromCodePoint(
-    base + (upper.charCodeAt(0) - 65),
-    base + (upper.charCodeAt(1) - 65),
-  );
+  return String.fromCodePoint(base + (upper.charCodeAt(0) - 65), base + (upper.charCodeAt(1) - 65));
 }
 
 export function regionCodeToLabel(iso2: string | undefined): string {

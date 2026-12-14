@@ -18,7 +18,18 @@ export const BLANK_TEMPLATE_IR: TemplateIRv1 = createDefaultTemplateIR({
       icon: 'https://cdn.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/Proxy.png',
       hidden: false,
       members: [
-        { kind: 'dynamic', matcher: { includeAll: true, regions: [], excludeRegions: [], keywords: [], excludeKeywords: [], sourceIds: [], protocols: [] } },
+        {
+          kind: 'dynamic',
+          matcher: {
+            includeAll: true,
+            regions: [],
+            excludeRegions: [],
+            keywords: [],
+            excludeKeywords: [],
+            sourceIds: [],
+            protocols: [],
+          },
+        },
         { kind: 'builtin', target: 'DIRECT' },
       ],
       dialer: null,

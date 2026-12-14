@@ -145,7 +145,8 @@ export const surgeCompiler: CompilerPlugin = {
           code: 'CAPABILITY_DOWNGRADE',
           severity: 'info',
           stage: 'compile',
-          message: 'Surge target emits basic [Proxy], [Proxy Group], and fallback [Rule] sections; Mihomo/Sing-box anti-leak DNS, remote rule-sets, and chain clones are omitted.',
+          message:
+            'Surge target emits basic [Proxy], [Proxy Group], and fallback [Rule] sections; Mihomo/Sing-box anti-leak DNS, remote rule-sets, and chain clones are omitted.',
         },
         ...maybePortBindingDiagnostics(plan, 'Surge'),
       ],
@@ -205,7 +206,8 @@ export const loonCompiler: CompilerPlugin = {
           code: 'CAPABILITY_DOWNGRADE',
           severity: 'info',
           stage: 'compile',
-          message: 'Loon target emits basic [Proxy] and [Proxy Group] sections; full rule-sets, anti-leak DNS, and chain clones are omitted.',
+          message:
+            'Loon target emits basic [Proxy] and [Proxy Group] sections; full rule-sets, anti-leak DNS, and chain clones are omitted.',
         },
         ...maybePortBindingDiagnostics(plan, 'Loon'),
       ],
@@ -234,7 +236,8 @@ export const shadowrocketCompiler: CompilerPlugin = {
           code: 'CAPABILITY_DOWNGRADE',
           severity: 'info',
           stage: 'compile',
-          message: 'Shadowrocket target emits clean node URIs; groups, rules, DNS, and chain-proxy clones are omitted.',
+          message:
+            'Shadowrocket target emits clean node URIs; groups, rules, DNS, and chain-proxy clones are omitted.',
         },
         ...maybePortBindingDiagnostics(plan, 'Shadowrocket'),
       ],
@@ -253,22 +256,24 @@ export const quanxCompiler: CompilerPlugin = {
 
   compile(plan: ResolvedCompilePlan): CompileOutput {
     const cleanNodes = plan.nodes.filter((n) => !n.isChainedClone);
-    const serverLines = cleanNodes.map((n) => {
-      switch (n.protocol) {
-        case 'ss':
-          return `shadowsocks=${n.server}:${n.port}, method=${n.cipher ?? 'aes-256-gcm'}, password=${n.password ?? ''}, tag=${n.name}`;
-        case 'vmess':
-          return `vmess=${n.server}:${n.port}, method=${n.cipher ?? 'auto'}, password=${n.uuid ?? ''}, ${n.tls?.enabled ? 'obfs=over-tls, ' : ''}tag=${n.name}`;
-        case 'trojan':
-          return `trojan=${n.server}:${n.port}, password=${n.password ?? ''}, over-tls=true${n.tls?.serverName ? `, tls-host=${n.tls.serverName}` : ''}, tag=${n.name}`;
-        case 'http':
-          return `http=${n.server}:${n.port}${n.username ? `, username=${n.username}` : ''}${n.password ? `, password=${n.password}` : ''}, tag=${n.name}`;
-        case 'socks5':
-          return `socks5=${n.server}:${n.port}${n.username ? `, username=${n.username}` : ''}${n.password ? `, password=${n.password}` : ''}, tag=${n.name}`;
-        default:
-          return '';
-      }
-    }).filter(Boolean);
+    const serverLines = cleanNodes
+      .map((n) => {
+        switch (n.protocol) {
+          case 'ss':
+            return `shadowsocks=${n.server}:${n.port}, method=${n.cipher ?? 'aes-256-gcm'}, password=${n.password ?? ''}, tag=${n.name}`;
+          case 'vmess':
+            return `vmess=${n.server}:${n.port}, method=${n.cipher ?? 'auto'}, password=${n.uuid ?? ''}, ${n.tls?.enabled ? 'obfs=over-tls, ' : ''}tag=${n.name}`;
+          case 'trojan':
+            return `trojan=${n.server}:${n.port}, password=${n.password ?? ''}, over-tls=true${n.tls?.serverName ? `, tls-host=${n.tls.serverName}` : ''}, tag=${n.name}`;
+          case 'http':
+            return `http=${n.server}:${n.port}${n.username ? `, username=${n.username}` : ''}${n.password ? `, password=${n.password}` : ''}, tag=${n.name}`;
+          case 'socks5':
+            return `socks5=${n.server}:${n.port}${n.username ? `, username=${n.username}` : ''}${n.password ? `, password=${n.password}` : ''}, tag=${n.name}`;
+          default:
+            return '';
+        }
+      })
+      .filter(Boolean);
 
     const lines = [
       '[server_local]',
@@ -303,7 +308,8 @@ export const quanxCompiler: CompilerPlugin = {
           code: 'CAPABILITY_DOWNGRADE',
           severity: 'info',
           stage: 'compile',
-          message: 'Quantumult X target emits basic [server_local] and [policy]; VLESS/Hysteria2/TUIC/WireGuard, anti-leak DNS, and chain clones are omitted.',
+          message:
+            'Quantumult X target emits basic [server_local] and [policy]; VLESS/Hysteria2/TUIC/WireGuard, anti-leak DNS, and chain clones are omitted.',
         },
         ...maybePortBindingDiagnostics(plan, 'Quantumult X'),
       ],

@@ -26,7 +26,11 @@ export function formatExpiry(expireSeconds: number | null | undefined): {
     day: '2-digit',
   });
   if (diffDays < 0) {
-    return { label: `${dateStr} (已过期 ${Math.abs(diffDays)} 天)`, daysLeft: diffDays, expired: true };
+    return {
+      label: `${dateStr} (已过期 ${Math.abs(diffDays)} 天)`,
+      daysLeft: diffDays,
+      expired: true,
+    };
   }
   if (diffDays === 0) {
     return { label: `${dateStr} (今日到期)`, daysLeft: 0, expired: false };
@@ -63,12 +67,32 @@ export const TARGET_FORMAT_META: Record<
   TargetFormat,
   { label: string; shortLabel: string; ext: string; capability: string }
 > = {
-  mihomo: { label: 'Mihomo / Clash Meta', shortLabel: 'Mihomo', ext: 'yaml', capability: '全量策略 + 链式代理 + Anti-Leak DNS' },
-  'mihomo-js': { label: 'Mihomo JS 覆写脚本', shortLabel: 'Mihomo JS', ext: 'js', capability: 'main(config) 规则/多端口覆写（复用客户端节点）' },
-  singbox: { label: 'Sing-box 1.12+', shortLabel: 'Sing-box', ext: 'json', capability: '全量策略 + Detour 链式 + Typed DNS' },
+  mihomo: {
+    label: 'Mihomo / Clash Meta',
+    shortLabel: 'Mihomo',
+    ext: 'yaml',
+    capability: '全量策略 + 链式代理 + Anti-Leak DNS',
+  },
+  'mihomo-js': {
+    label: 'Mihomo JS 覆写脚本',
+    shortLabel: 'Mihomo JS',
+    ext: 'js',
+    capability: 'main(config) 规则/多端口覆写（复用客户端节点）',
+  },
+  singbox: {
+    label: 'Sing-box 1.12+',
+    shortLabel: 'Sing-box',
+    ext: 'json',
+    capability: '全量策略 + Detour 链式 + Typed DNS',
+  },
   surge: { label: 'Surge', shortLabel: 'Surge', ext: 'conf', capability: '节点与基础策略组' },
   loon: { label: 'Loon', shortLabel: 'Loon', ext: 'conf', capability: '节点与基础策略组' },
-  shadowrocket: { label: 'Shadowrocket', shortLabel: '小火箭', ext: 'conf', capability: '节点与基础规则' },
+  shadowrocket: {
+    label: 'Shadowrocket',
+    shortLabel: '小火箭',
+    ext: 'conf',
+    capability: '节点与基础规则',
+  },
   quanx: { label: 'Quantumult X', shortLabel: '圈 X', ext: 'conf', capability: '节点与基础列表' },
   base64: { label: 'Base64 URI 列表', shortLabel: 'Base64', ext: 'txt', capability: '仅节点 URI' },
 };
@@ -97,7 +121,11 @@ export async function copyToClipboard(text: string): Promise<boolean> {
   }
 }
 
-export function downloadTextFile(filename: string, content: string, mime = 'text/plain;charset=utf-8') {
+export function downloadTextFile(
+  filename: string,
+  content: string,
+  mime = 'text/plain;charset=utf-8',
+) {
   const blob = new Blob([content], { type: mime });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');

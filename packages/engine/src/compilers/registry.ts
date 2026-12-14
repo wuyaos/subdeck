@@ -2,12 +2,7 @@ import type { TargetFormat } from '@subdeck/shared';
 import { base64Compiler } from './base64';
 import { mihomoCompiler } from './mihomo';
 import { mihomoJsCompiler } from './mihomo-js';
-import {
-  loonCompiler,
-  quanxCompiler,
-  shadowrocketCompiler,
-  surgeCompiler,
-} from './p1-targets';
+import { loonCompiler, quanxCompiler, shadowrocketCompiler, surgeCompiler } from './p1-targets';
 import { singboxCompiler } from './singbox';
 import type { CompilerPlugin } from './types';
 

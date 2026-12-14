@@ -1,4 +1,3 @@
-import { ChevronDown, ChevronRight, Link2, Plus, Shield, Trash2 } from 'lucide-react';
 import type {
   GroupMemberRef,
   ManualNodeDto,
@@ -6,15 +5,12 @@ import type {
   RelayGroupSpec,
   SourceSummaryDto,
 } from '@subdeck/shared';
+import { ChevronDown, ChevronRight, Link2, Plus, Shield, Trash2 } from 'lucide-react';
 import { Badge, Button, FieldLabel, Input, Select, Switch } from '@/components/ui/Primitives';
 import { GroupMemberBuilder } from './GroupMemberBuilder';
-import { getRelayExitGroupId, GROUP_TYPE_META } from './strategy-utils';
+import { GROUP_TYPE_META, getRelayExitGroupId } from './strategy-utils';
 
-function asSyntheticGroup(
-  id: string,
-  name: string,
-  members: GroupMemberRef[],
-): ProxyGroupSpec {
+function asSyntheticGroup(id: string, name: string, members: GroupMemberRef[]): ProxyGroupSpec {
   return {
     id,
     name,
@@ -28,7 +24,10 @@ function asSyntheticGroup(
   };
 }
 
-function summarizeMembers(members: readonly GroupMemberRef[], groups: readonly ProxyGroupSpec[]): string {
+function summarizeMembers(
+  members: readonly GroupMemberRef[],
+  groups: readonly ProxyGroupSpec[],
+): string {
   if (members.length === 0) return '未选';
   const groupNames = new Map(groups.map((g) => [g.id, g.name]));
   const parts = members.slice(0, 2).map((m) => {
@@ -142,9 +141,7 @@ export function RelayGroupsSection({
                       </span>
                       <Badge tone={typeMeta.tone}>{typeMeta.shortLabel}</Badge>
                       {!relay.enabled && <Badge tone="neutral">已停用</Badge>}
-                      {relay.isolateLandingNodes && (
-                        <Badge tone="emerald">防直连泄露</Badge>
-                      )}
+                      {relay.isolateLandingNodes && <Badge tone="emerald">防直连泄露</Badge>}
                     </div>
 
                     <div className="flex items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
@@ -153,12 +150,13 @@ export function RelayGroupsSection({
                         {summarizeMembers(relay.landingMembers, normalGroups)}
                       </span>
                       {!readOnly && (
-                        <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+                        <div
+                          className="flex items-center gap-1"
+                          onClick={(e) => e.stopPropagation()}
+                        >
                           <Switch
                             checked={relay.enabled}
-                            onChange={(v) =>
-                              onUpdateRelay(relay.id, (r) => ({ ...r, enabled: v }))
-                            }
+                            onChange={(v) => onUpdateRelay(relay.id, (r) => ({ ...r, enabled: v }))}
                           />
                           <button
                             type="button"

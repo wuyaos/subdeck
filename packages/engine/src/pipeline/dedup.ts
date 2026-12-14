@@ -29,12 +29,7 @@ function buildDedupKey(
   if (strategy === 'server_port_type') {
     return base;
   }
-  const cred =
-    node.uuid ??
-    node.password ??
-    node.username ??
-    node.wg?.publicKey ??
-    '';
+  const cred = node.uuid ?? node.password ?? node.username ?? node.wg?.publicKey ?? '';
   const transportId = buildTransportIdentity(node.transport);
   const sni = node.tls?.serverName?.trim().toLowerCase() ?? '';
   const reality = node.tls?.reality

@@ -45,8 +45,12 @@ export function filterNodes(
   const advIncludeRe = tryCompileRegex(filters.advancedIncludeRegex);
   const excludeKwLower = filters.excludeKeywords.map((k) => k.trim().toLowerCase()).filter(Boolean);
   const includeKwLower = filters.includeKeywords.map((k) => k.trim().toLowerCase()).filter(Boolean);
-  const excludeRegionsSet = new Set(filters.excludeRegions.map((r) => r.trim().toUpperCase()).filter(Boolean));
-  const includeRegionsSet = new Set(filters.includeRegions.map((r) => r.trim().toUpperCase()).filter(Boolean));
+  const excludeRegionsSet = new Set(
+    filters.excludeRegions.map((r) => r.trim().toUpperCase()).filter(Boolean),
+  );
+  const includeRegionsSet = new Set(
+    filters.includeRegions.map((r) => r.trim().toUpperCase()).filter(Boolean),
+  );
   const protocolSet =
     filters.protocolAllowlist && filters.protocolAllowlist.length > 0
       ? new Set(filters.protocolAllowlist)
@@ -95,14 +99,20 @@ export function filterNodes(
           filters.multiplierFilter.minMultiplier !== undefined &&
           multiplier < filters.multiplierFilter.minMultiplier
         ) {
-          excluded.push({ name: rawName, reason: `multiplier (${multiplier}x < ${filters.multiplierFilter.minMultiplier}x)` });
+          excluded.push({
+            name: rawName,
+            reason: `multiplier (${multiplier}x < ${filters.multiplierFilter.minMultiplier}x)`,
+          });
           continue;
         }
         if (
           filters.multiplierFilter.maxMultiplier !== undefined &&
           multiplier > filters.multiplierFilter.maxMultiplier
         ) {
-          excluded.push({ name: rawName, reason: `multiplier (${multiplier}x > ${filters.multiplierFilter.maxMultiplier}x)` });
+          excluded.push({
+            name: rawName,
+            reason: `multiplier (${multiplier}x > ${filters.multiplierFilter.maxMultiplier}x)`,
+          });
           continue;
         }
       }

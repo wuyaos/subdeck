@@ -26,13 +26,13 @@
 
 ### 2.1 仓库已安装、必须直接复用的现成能力（零新增依赖）
 
-| 能力领域 | 已安装包与位置 | 指定复用方式 |
-| :--- | :--- | :--- |
-| **保留 `# 注释` 的 YAML AST 双向转换** | `yaml@^2.7.1`（`shared` / `engine` / `api`） | 使用 `parseDocument(src)` 读写 `YAMLSeq` / `Scalar` / `YAMLMap` 节点的 `commentBefore` 与 `comment` 属性 |
-| **代理隧道并发 HTTP 探测客户端** | `undici@^7.5.0`（`apps/server-node`） | 使用 `new ProxyAgent('http://127.0.0.1:{port}')` + `undiciFetch` 访问本地 Mihomo 回环端口 |
-| **跨运行时体检实时进度推送** | `hono@^4.7.10`（`packages/api`） | 使用 `import { streamSSE } from 'hono/streaming'`，同时兼容 Node 与 Cloudflare Workers |
-| **单事务批量写库与 SQLite WAL** | `packages/db`（`dbRuntime.runBatch()`） | `adapter-local.ts` 已启用 `WAL` 与 `BEGIN IMMEDIATE` 批事务；`adapter-d1.ts` 已对接 `d1.batch()`，直接调用 `runBatch` 即可 |
-| **前端毫秒级本地清洗与匹配计算** | `@subdeck/engine`（Workspace 内部包） | 在 `apps/web/package.json` 声明 `"@subdeck/engine": "workspace:*"`，前端直接调用 `runNodePipeline` 与 `evaluateNodeMatcher` |
+| 能力领域                               | 已安装包与位置                               | 指定复用方式                                                                                                                |
+| :------------------------------------- | :------------------------------------------- | :-------------------------------------------------------------------------------------------------------------------------- |
+| **保留 `# 注释` 的 YAML AST 双向转换** | `yaml@^2.7.1`（`shared` / `engine` / `api`） | 使用 `parseDocument(src)` 读写 `YAMLSeq` / `Scalar` / `YAMLMap` 节点的 `commentBefore` 与 `comment` 属性                    |
+| **代理隧道并发 HTTP 探测客户端**       | `undici@^7.5.0`（`apps/server-node`）        | 使用 `new ProxyAgent('http://127.0.0.1:{port}')` + `undiciFetch` 访问本地 Mihomo 回环端口                                   |
+| **跨运行时体检实时进度推送**           | `hono@^4.7.10`（`packages/api`）             | 使用 `import { streamSSE } from 'hono/streaming'`，同时兼容 Node 与 Cloudflare Workers                                      |
+| **单事务批量写库与 SQLite WAL**        | `packages/db`（`dbRuntime.runBatch()`）      | `adapter-local.ts` 已启用 `WAL` 与 `BEGIN IMMEDIATE` 批事务；`adapter-d1.ts` 已对接 `d1.batch()`，直接调用 `runBatch` 即可  |
+| **前端毫秒级本地清洗与匹配计算**       | `@subdeck/engine`（Workspace 内部包）        | 在 `apps/web/package.json` 声明 `"@subdeck/engine": "workspace:*"`，前端直接调用 `runNodePipeline` 与 `evaluateNodeMatcher` |
 
 ### 2.2 允许新增的 5 组轻量成熟开源库
 
@@ -54,6 +54,7 @@ pnpm --filter @subdeck/api add croner
 > **重要提示**：编写流媒体/AI 解锁判定请求头、状态码与Mihomo/Sing-box 配置生成逻辑时，**严禁凭空猜测接口协议**，请直接对照以下核实过的官方文档与开源代码：
 
 ### 3.1 流媒体 / AI / CF 双位置 / 4 源 ISP 探测权威开源参考
+
 - **`subs-check-pro` 平台探测包（Go 参考实现）**——含 `CheckCloudflare`（出口位置与 CF CDN 位置双检测）、`CheckOpenAI`、`CheckGemini`、`CheckCopilot`、`CheckNetflix`、`CheckDisney`、`CheckYoutube`、`CheckTikTok`、X 以及 4 渠道免费 ISP API 轮询（`ipapi.is` / `proxycheck.io` / `iplocate.io` / `ipdata.co`）：
   - Go Package API 文档：<https://pkg.go.dev/github.com/sinspired/subs-check-pro/v3/check/platform>
   - 仓库主页与配置示例：<https://github.com/sinspired/subs-check-pro> ｜ <https://raw.githubusercontent.com/sinspired/subs-check-pro/main/config/config.yaml.example>
@@ -65,6 +66,7 @@ pnpm --filter @subdeck/api add croner
   - `RegionRestrictionCheck` 脚本源码：<https://github.com/lmc999/RegionRestrictionCheck/blob/main/check.sh>
 
 ### 3.2 Mihomo 与 Sing-box 官方内核配置规范
+
 - **Mihomo `listeners` 多端口独立绑定 `proxy` 出站规范**（用于多端口分流及单进程无锁并发探测）：
   - <https://wiki.metacubex.one/en/config/inbound/listeners/>
   - <https://wiki.metacubex.one/en/config/inbound/>
@@ -77,6 +79,7 @@ pnpm --filter @subdeck/api add croner
   - Android 端限制（无 `process_name` 权限，须用 `package_name`）：<https://sing-box.sagernet.org/clients/android/features/>
 
 ### 3.3 选型库官方 API 文档
+
 - **`eemeli/yaml` v2（`parseDocument` 与 Comments AST 保留）**：<https://eemeli.org/yaml/>
 - **Hono Streaming Helper（`streamSSE`）**：<https://hono.dev/docs/helpers/streaming>
 - **`ipaddr.js`（IPv4/IPv6 解析与 `match` CIDR 子网匹配）**：<https://github.com/whitequark/ipaddr.js/>
@@ -92,6 +95,7 @@ pnpm --filter @subdeck/api add croner
 ### 4.1 单一扩展 `CustomRule`、跨四端进程分类与多端口同步（`shared` + `engine`）
 
 #### A. Schema 向后兼容扩展（`packages/shared/src/ir/schema.ts`）
+
 不另建平行的“规则包”数据结构，直接在 `CustomRuleTypeSchema` 与 `CustomRuleSchema` 上做向后兼容扩展：
 
 1. **`CustomRuleTypeSchema` 新增**：`'PROCESS-PATH'`、`'PROCESS-PATH-REGEX'`。
@@ -104,20 +108,22 @@ pnpm --filter @subdeck/api add croner
    - `platforms?: ('desktop' | 'router' | 'mobile')[]`：适用设备端；留空或 `undefined` 代表全端通用。
 
 #### B. 跨四端进程规则防呆矩阵（解决进程规则在软路由/手机的语义冲突）
+
 前端录入进程类规则（或从 YAML 解析导入）时，**显式展示适用端胶囊**并按以下规则智能默认预选（允许用户随时手动点击修改）：
 
-| 规则类型与匹配值特征 | 默认预选 `platforms` | 各平台编译器输出规范 |
-| :--- | :--- | :--- |
-| 含 `.exe` / `.dll` 或 Windows 盘符路径（如 `Weixin.exe`、`C:\...\node.exe`） | `['desktop']` | 仅桌面端输出；`router` 与 `mobile` 编译时自动跳过 |
-| 符合 Android 包名正则 `ANDROID_PKG_RE`（如 `com.tencent.mm`） | `['mobile']` | 仅移动端输出；`singbox.ts` 自动输出为 `package_name` 字段 |
-| 无后缀进程名或 Unix 路径（如 `node`、`tailscaled`、`python3`） | `['desktop']` | **默认不下发给 `router`（防止误劫持软路由自身同名进程）**；若用户手动点亮 `router`，前端显示内联提示：*“软路由仅能匹配路由器本机进程，无法识别局域网设备进程（局域网分流请用 SRC-IP-CIDR）”* |
-| 软路由守护进程（用户显式将 `platforms` 设为 `['router']`，如 `mosdns`） | `['router']` | 仅软路由输出；当编译目标平台为 `router` 且无任何软路由进程规则时，Mihomo 配置可默认输出 `find-process-mode: off` 降低路由器开销 |
+| 规则类型与匹配值特征                                                         | 默认预选 `platforms` | 各平台编译器输出规范                                                                                                                                                                         |
+| :--------------------------------------------------------------------------- | :------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 含 `.exe` / `.dll` 或 Windows 盘符路径（如 `Weixin.exe`、`C:\...\node.exe`） | `['desktop']`        | 仅桌面端输出；`router` 与 `mobile` 编译时自动跳过                                                                                                                                            |
+| 符合 Android 包名正则 `ANDROID_PKG_RE`（如 `com.tencent.mm`）                | `['mobile']`         | 仅移动端输出；`singbox.ts` 自动输出为 `package_name` 字段                                                                                                                                    |
+| 无后缀进程名或 Unix 路径（如 `node`、`tailscaled`、`python3`）               | `['desktop']`        | **默认不下发给 `router`（防止误劫持软路由自身同名进程）**；若用户手动点亮 `router`，前端显示内联提示：_“软路由仅能匹配路由器本机进程，无法识别局域网设备进程（局域网分流请用 SRC-IP-CIDR）”_ |
+| 软路由守护进程（用户显式将 `platforms` 设为 `['router']`，如 `mosdns`）      | `['router']`         | 仅软路由输出；当编译目标平台为 `router` 且无任何软路由进程规则时，Mihomo 配置可默认输出 `find-process-mode: off` 降低路由器开销                                                              |
 
 - **分发中心与订阅参数联动**：
   - `profiles` 表 `queryOverridesJson`（或新增可选字段）支持设置 `platform: 'all' | 'desktop' | 'router' | 'mobile'`（默认 `'all'`）。
   - `/sub/:token` 支持 URL 参数 `?platform=desktop|router|mobile` 实时覆盖；当 `platform === 'auto'` 时，可根据请求 `User-Agent`（如 `OpenClash` → `router`，`ClashMetaForAndroid` / `SFA` → `mobile`，`Mihomo Party` / `Clash Party` / `Clash Verge` → `desktop`）识别。
 
 #### C. 多端口（`7890` / `17890`）约定自动路由与 Sing-box 多端口补齐
+
 1. **约定优于配置（零多余下拉框）**：
    - 当某条 `CustomRule` 的 `ports` 包含子端口 `binding.id`（如 `17890` 对应的 `'ai'`）且未显式设置 `portTargets[binding.id]` 时：
      - 若主 `target` 为内置 `DIRECT` / `REJECT` / `REJECT_DROP` → 子端口直接使用该内置动作；
@@ -135,6 +141,7 @@ pnpm --filter @subdeck/api add croner
 1. **自定义分流规则双模式（`RuleCardsEditor`）**：
    - **🎨 可视化模式**：按 `groupTitle` 聚合显示为分组卡片；同 `groupTitle + type + target + ports + platforms` 的相邻规则可在界面上聚合为**单行多值气泡输入框**（`ChipInput`），内置常用快捷气泡库（一键点选 `Weixin.exe`、`tailscaled.exe`、`node.exe`、`frp` 等）。
    - **💻 YAML 编码模式**：按需懒加载 CodeMirror 6 YAML 编辑器，支持标准 Clash `+rules:` 列表格式：
+
      ```yaml
      # — 直连进程（仅桌面端生效）— [ports: main, ai] [platforms: desktop]
      - "PROCESS-NAME,Weixin.exe,DIRECT"
@@ -152,13 +159,16 @@ pnpm --filter @subdeck/api add croner
 ### 4.3 多订阅稳定重命名引擎与「名称稳定性契约」（`shared` + `engine` + `web`）
 
 #### A. 名称稳定性契约（防止客户端手动选定节点每次更新被重置）
+
 1. **浮动数值默认绝不入名**：延迟毫秒数（`95ms`）、测速吞吐（`15.2MB/s`）、具体风险百分比（`6%`）**默认严禁拼入节点 `name`**（全部在前端「节点质量探索大表」展示并用于后台组内排序），只允许稳定的定性徽章（如 `家宽`、`原生`、`GPT⁺`、`Claude`、`NF`）进入名称。
 2. **稳定槽位编号（Stable Slot Indexing）**：编号在按订阅源原始顺序（或稳定 `dedupKey` 顺序）上按 **`(sourceId, region)` 独立计数**（花云的日本排 `01..10`，Yue 的日本独立排 `01..08`），不因单次某节点临时超时或另一家机场增删节点而引发全局序号错位。
 3. **自建节点原名保护**：`node.meta?.isManual === true`（或订阅源单独勾选了 `preserveOriginalName`）时，默认**保留用户手写原名**，仅自动补齐缺失的前置国旗并追加实测质量徽章。
-4. **全客户端字符安全**：统一使用 ` · ` 作为分隔符，CF 双位置偏移使用 `HK→US`（不用易乱码的上下标），并在 `p1-targets.ts`（Surge / Loon / QX）出口自动清洗转义残留的英文 `,` 与 `=`。
+4. **全客户端字符安全**：统一使用 `·` 作为分隔符，CF 双位置偏移使用 `HK→US`（不用易乱码的上下标），并在 `p1-targets.ts`（Surge / Loon / QX）出口自动清洗转义残留的英文 `,` 与 `=`。
 
 #### B. 渐进式 3 档命名预设（`NodePipeline.rename`）
+
 在 `NodePipelineSchema.rename` 中新增向后兼容字段 `preset: z.enum(['clean_badges', 'classic', 'custom']).default('classic')`（新建模板推荐默认 `'clean_badges'`，既有模板保持 `'classic'` 不破坏用户现有输出）：
+
 - **档位 1：✨ 清爽标准风（`clean_badges`）**
   - 支持 3 种来源排版（默认 **`flag_first` 国旗左对齐 · 来源居中**：`🇯🇵 花云·日本 01 · 0.5x · IEPL · 家宽 · GPT⁺ NF`；可选 `prefix_bracket` `[花云] 🇯🇵 日本 01...` 或 `suffix` `... · 花云`；支持 `autoHideSingleSource: true` 单订阅自动隐藏来源名）。
   - 自动剥离机场广告/网址/乱码括号，内置高价值线路词白名单提取器（捕获 `IEPL`、`IPLC`、`专线`、`BGP`、`家宽`、`原生`、`游戏`、`直连`）。
@@ -172,6 +182,7 @@ pnpm --filter @subdeck/api add croner
 ### 4.4 跨平台插件化六维节点体检引擎（`db` + `api` + `server-node` + `Dockerfile`）
 
 #### A. 极简高扩展数据库表（`packages/db/src/schema.ts` + SQL 迁移）
+
 仅新增 2 张表，通过 `dedup_key`（复用 `@subdeck/engine` 的传输层节点去重指纹哈希）关联节点，订阅重新拉取后历史体检结果依然自动命中：
 
 1. **`node_health` 表**：
@@ -193,16 +204,19 @@ pnpm --filter @subdeck/api add croner
    - `ip` (`text`, PK)、`country` (`text`)、`asn` (`text`)、`org` (`text`)、`ispType` (`text`)、`isNative` (`integer`)、`fraudScore` (`integer`)、`provider` (`text`)、`expiresAt` (`integer`, index)
 
 #### B. 声明式 `ProbePlugin` 注册表（新增检测平台仅需 20 行文件）
+
 在 `packages/api/src/services/probes/plugins/` 下按统一接口注册 6 大类可独立开关的探测器：
+
 - **`ai` 类**：`openai`（区分 Web 与 API/App `GPT⁺`）、`claude`（`Claude`）、`gemini`（`GM`）、`copilot`（`CP`）
 - **`cf_geo` 类**：Cloudflare `/cdn-cgi/trace` 双位置与 5 秒盾可用性、Google 搜索/YouTube 送中诊断
 - **`ip_purity` 类**：优先查 `ip_cache`（未过期直接返回）；未命中时在已配置或免 Key 可用的 `ipapi.is` / `proxycheck.io` / `iplocate.io` / `ipdata.co` 间轮询并故障自动切换，结果写入 `ip_cache`
 - **`streaming` 类**：`netflix`（全解锁 `NF` / 仅自制 `NF*` + 区号）、`disney`（`D+`）、`youtube`（`YT`）、`tiktok`（`TK`）、`spotify`
 - **`regional` 类**（声明 `onlyRegions: ['HK', 'MO', 'TW', 'JP']`，欧美节点自动跳过不发请求）：`bilibili_hmt`（`Bili`）、`bahamut`（`Baha`）、`abema`、`dmm`
 - **`scrape` 类**：`x_twitter`（`X`）、`tmdb`、`javdb` 等常见影视刮削源过盾可达性（`Scrape`）
-- *(可选手动触发)* **按需吞吐测速**：定时任务默认关闭以保护机场流量，仅在前端勾选指定节点点「测速」时按 `downloadMb` 上限执行；同时在订阅解析器中支持**反向提取外部 `subs-check-pro` 已打在节点名上的解锁与风险标签**，无缝兼容外部上游。
+- _(可选手动触发)_ **按需吞吐测速**：定时任务默认关闭以保护机场流量，仅在前端勾选指定节点点「测速」时按 `downloadMb` 上限执行；同时在订阅解析器中支持**反向提取外部 `subs-check-pro` 已打在节点名上的解锁与风险标签**，无缝兼容外部上游。
 
 #### C. 跨平台 `ProbeAdapter` 与防封/防卡死机制
+
 1. **内核自动发现（Windows 本地开发与 iStoreOS Docker 零配置通吃）**：
    - `ManagedCoreProbeAdapter` 按以下顺序查找二进制：
      1. `process.env.MIHOMO_BIN_PATH`
@@ -249,6 +263,7 @@ pnpm --filter @subdeck/api add croner
 > **执行建议**：严格按以下 3 个独立可交付迭代推进，**每个迭代结束必须跑通全量测试、类型检查与构建后再进入下一迭代**。
 
 ### Iteration 1：引擎规则/重命名升级 + 前端双模式与交互重构 + 分流模拟器
+
 - [ ] 安装 `ipaddr.js`（`@subdeck/engine`）及 `@dnd-kit/*`、`@tanstack/react-virtual`、`@uiw/react-codemirror`、`@codemirror/lang-yaml`、`@subdeck/engine`（`@subdeck/web`）。
 - [ ] 完成 `CustomRuleSchema`（`PROCESS-PATH*`、`values[]`、`ports[]`、`platforms[]`、`groupTitle`）与 `NodePipeline.rename`（3 档预设、多订阅稳定槽位编号、国旗对齐排版、自建原名保护、线路词提取、P1 字符安全）升级，补充 `@subdeck/shared` 与 `@subdeck/engine` 单元测试。
 - [ ] 对齐 `mihomo.ts`、`mihomo-js.ts` 与 `singbox.ts` 的多端口子规则编译、跨平台进程/Android `package_name` 编译以及 `/sub/:token?platform=` 过滤。
@@ -258,6 +273,7 @@ pnpm --filter @subdeck/api add croner
 - [ ] **验收门禁**：`pnpm -r test && pnpm -r typecheck && pnpm -r build` 全部 0 错误通过。
 
 ### Iteration 2：跨平台插件化六维体检引擎 + 全节点质量探索大表
+
 - [ ] 安装 `croner`（`@subdeck/api`）。
 - [ ] 在 `packages/db` 新增 `node_health` 与 `ip_cache` 表（更新 Drizzle Schema 与自动迁移 DDL），确保本地 `node:sqlite` 与 D1 测试通过。
 - [ ] 实现 `ProbePlugin` 注册表与 6 大类可开关插件（对照第 3.1 节开源参考链接实现 AI、CF 双位置与送中、4 源缓存 ISP/家宽/风险分、国际流媒体、港台日流媒体 `onlyRegions`、刮削过盾、手动按需测速）+ `subs-check-pro` 上游节点名标签反向提取器。
@@ -266,6 +282,7 @@ pnpm --filter @subdeck/api add croner
 - [ ] **验收门禁**：在本机 Windows 利用已安装的 `mihomo.exe` 实测单节点/小批量体检落库闭环，且 `pnpm -r test && pnpm -r typecheck && pnpm -r build` 全部通过。
 
 ### Iteration 3：质量驱动策略编排 + 防空组软降级 + `mihomo-js` 质量内联
+
 - [ ] 扩展 `NodeMatcherSchema` 与 `ProxyGroupSpecSchema.qualitySort`，在 `@subdeck/engine` 实现纯函数质量过滤、黄金节点自动置顶、真实落地国纠偏与阶梯软降级防空组（附完整边界单测）。
 - [ ] 在 `mihomo-js.ts` 实现轻量指纹质量字典内联，确保客户端 JS 覆写模式同步享有置顶排序、清爽徽章重命名与脏节点过滤。
 - [ ] 在前端 `GroupMemberBuilder` 与策略组设置中开放直观的「质量过滤胶囊」与「黄金节点自动置顶」开关，联动实时命中预览。

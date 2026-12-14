@@ -1,5 +1,5 @@
-import { AlertCircle, AlertTriangle, Info, CheckCircle2 } from 'lucide-react';
 import type { Diagnostic, DiagnosticCode } from '@subdeck/shared';
+import { AlertCircle, AlertTriangle, CheckCircle2, Info } from 'lucide-react';
 import { Badge } from './ui/Primitives';
 
 const STAGE_LABELS: Record<Diagnostic['stage'], string> = {
@@ -85,7 +85,8 @@ const CODE_COPY: Record<DiagnosticCode, { title: string; explanation: string }> 
   },
   QUALITY_FILTER_DEGRADED: {
     title: '质量过滤已自动软降级防空组',
-    explanation: '严格质量条件（如家宽/风险分/解锁）命中节点数低于保底阈值，编译器已逐级放宽条件以确保策略组不断网。',
+    explanation:
+      '严格质量条件（如家宽/风险分/解锁）命中节点数低于保底阈值，编译器已逐级放宽条件以确保策略组不断网。',
   },
 };
 

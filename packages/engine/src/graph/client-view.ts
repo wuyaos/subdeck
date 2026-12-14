@@ -9,7 +9,10 @@ import type {
 } from '@subdeck/shared';
 import type { ResolvedCompilePlan, ResolvedGroup } from './types';
 
-function formatBuiltinLabel(target: 'DIRECT' | 'REJECT' | 'REJECT_DROP', isSingbox: boolean): string {
+function formatBuiltinLabel(
+  target: 'DIRECT' | 'REJECT' | 'REJECT_DROP',
+  isSingbox: boolean,
+): string {
   if (isSingbox && target === 'DIRECT') return 'direct';
   if (target === 'REJECT_DROP') return 'REJECT-DROP';
   return target;
@@ -189,7 +192,8 @@ export function buildClientViewSnapshot(
         const relayTargetLabels = entryGroup.members
           .map((em) => {
             if (em.kind === 'builtin') return formatBuiltinLabel(em.target, isSingbox);
-            if (em.kind === 'group') return plan.groupById.get(em.groupId)?.displayName ?? em.groupId;
+            if (em.kind === 'group')
+              return plan.groupById.get(em.groupId)?.displayName ?? em.groupId;
             return plan.nodeById.get(em.nodeId)?.name ?? em.nodeId;
           })
           .filter(Boolean);

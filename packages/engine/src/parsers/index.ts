@@ -4,14 +4,14 @@ import { parseClashYamlProxies } from './clash-yaml';
 import { parseSingboxJsonOutbounds } from './singbox-json';
 import { parseProxyUri } from './uri';
 
+export { decodeBase64Utf8, encodeBase64Utf8 } from './base64';
+export { detectTargetFromUserAgent, normalizeTargetAlias } from './detect';
+export { encodeProxyUri, parseProxyUri } from './uri';
 export {
-  parseUserinfoHeader,
   parseSubscriptionName,
   parseUpdateIntervalHeader,
+  parseUserinfoHeader,
 } from './userinfo';
-export { detectTargetFromUserAgent, normalizeTargetAlias } from './detect';
-export { decodeBase64Utf8, encodeBase64Utf8 } from './base64';
-export { encodeProxyUri, parseProxyUri } from './uri';
 
 export interface ParsedSubscription {
   format: RawFormat;
@@ -40,10 +40,7 @@ function attachMeta(nodes: ProxyNode[], sourceMeta?: ParseSourceMeta): ProxyNode
   }));
 }
 
-function parseUriLines(
-  text: string,
-  idPrefix: string,
-): { nodes: ProxyNode[]; warnings: string[] } {
+function parseUriLines(text: string, idPrefix: string): { nodes: ProxyNode[]; warnings: string[] } {
   const lines = text
     .split(/\r?\n/)
     .map((l) => l.trim())
@@ -69,10 +66,7 @@ function parseUriLines(
  * Parse a raw subscription payload (Clash YAML, Sing-box JSON, Base64 URI list, or raw URI list)
  * into canonical `ProxyNode[]`.
  */
-export function parseSubscription(
-  input: string,
-  sourceMeta?: ParseSourceMeta,
-): ParsedSubscription {
+export function parseSubscription(input: string, sourceMeta?: ParseSourceMeta): ParsedSubscription {
   const trimmed = input.trim();
   const idPrefix = sourceMeta?.sourceId ?? 'sub';
 

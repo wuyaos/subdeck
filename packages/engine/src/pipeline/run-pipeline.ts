@@ -1,7 +1,7 @@
 import type { Diagnostic, NodeHealthDto, NodePipeline, ProxyNode } from '@subdeck/shared';
 import { computeNodeHealthKey, deduplicateNodes } from './dedup';
 import { detectNodeRegion, evaluateEmojiTag } from './emoji';
-import { detectMultiplier, filterNodes, type FilteredNodeEntry } from './filter';
+import { detectMultiplier, type FilteredNodeEntry, filterNodes } from './filter';
 import {
   applyFlagFronting,
   applySourcePrefix,
@@ -136,7 +136,8 @@ export function runNodePipeline(
       const stableRegion = detectedRegion ?? health?.exitRegion ?? undefined;
       const unlockBadges: string[] = [];
       if (health) {
-        if (health.ispType === 'residential' && !lineTags.includes('家宽')) unlockBadges.push('家宽');
+        if (health.ispType === 'residential' && !lineTags.includes('家宽'))
+          unlockBadges.push('家宽');
         if (health.isNativeIp && !lineTags.includes('原生')) unlockBadges.push('原生');
         const nominalUpper = detectedRegion?.toUpperCase();
         const exitUpper = health.exitRegion?.toUpperCase();

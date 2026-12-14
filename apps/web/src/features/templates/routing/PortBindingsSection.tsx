@@ -1,5 +1,3 @@
-import { useState } from 'react';
-import { ChevronDown, ChevronRight, Plus, Trash2 } from 'lucide-react';
 import type {
   PortBinding,
   PortBindingProtocol,
@@ -7,6 +5,8 @@ import type {
   TargetRef,
   TemplateIRv1,
 } from '@subdeck/shared';
+import { ChevronDown, ChevronRight, Plus, Trash2 } from 'lucide-react';
+import { useState } from 'react';
 import { Badge, Button, Input, Select } from '@/components/ui/Primitives';
 import { parseTargetRef, serializeTargetRef } from '../strategy-utils';
 
@@ -91,11 +91,7 @@ export function PortBindingsSection({
         </button>
         {!readOnly && (
           <div className="flex items-center gap-1.5">
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => handleAddPortBinding('sub-rules')}
-            >
+            <Button size="sm" variant="outline" onClick={() => handleAddPortBinding('sub-rules')}>
               <Plus className="h-3.5 w-3.5" /> 独立分流端口
             </Button>
             <Button
@@ -115,7 +111,8 @@ export function PortBindingsSection({
             支持 Mihomo（<code className="font-mono">listeners</code> +{' '}
             <code className="font-mono">sub-rules</code>）与 Sing-box（
             <code className="font-mono">inbounds</code>）。主端口（
-            {ir.clientBase.mixedPort}）保持原有规则不变；新增端口可设为「独立子规则」或「纯直通节点」。
+            {ir.clientBase.mixedPort}
+            ）保持原有规则不变；新增端口可设为「独立子规则」或「纯直通节点」。
           </p>
 
           {portBindings.length === 0 ? (

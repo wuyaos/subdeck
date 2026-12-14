@@ -1,6 +1,6 @@
-import { useMemo, useState } from 'react';
 import type { TopologyEdge, TopologyGraph, TopologyNode } from '@subdeck/shared';
-import { AlertTriangle, ZoomIn, ZoomOut, RotateCcw } from 'lucide-react';
+import { AlertTriangle, RotateCcw, ZoomIn, ZoomOut } from 'lucide-react';
+import { useMemo, useState } from 'react';
 import { useTheme } from '@/lib/theme';
 import { Badge, Button } from './ui/Primitives';
 
@@ -202,7 +202,8 @@ export function TopologyGraphView({
               <span className="h-0.5 w-4 bg-slate-400 dark:bg-slate-500" /> 成员/规则
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-0.5 w-4 border-t-2 border-dashed border-violet-500 dark:border-violet-400" /> 链式代理 (dialer)
+              <span className="h-0.5 w-4 border-t-2 border-dashed border-violet-500 dark:border-violet-400" />{' '}
+              链式代理 (dialer)
             </span>
             {cycleCount > 0 && (
               <Badge tone="rose">
@@ -213,13 +214,21 @@ export function TopologyGraphView({
         </div>
 
         <div className="flex items-center gap-1">
-          <Button size="xs" variant="outline" onClick={() => setZoom((z) => Math.max(0.5, +(z - 0.15).toFixed(2)))}>
+          <Button
+            size="xs"
+            variant="outline"
+            onClick={() => setZoom((z) => Math.max(0.5, +(z - 0.15).toFixed(2)))}
+          >
             <ZoomOut className="h-3.5 w-3.5" />
           </Button>
           <span className="w-12 text-center font-mono text-xs text-slate-600 dark:text-slate-300">
             {Math.round(zoom * 100)}%
           </span>
-          <Button size="xs" variant="outline" onClick={() => setZoom((z) => Math.min(1.8, +(z + 0.15).toFixed(2)))}>
+          <Button
+            size="xs"
+            variant="outline"
+            onClick={() => setZoom((z) => Math.min(1.8, +(z + 0.15).toFixed(2)))}
+          >
             <ZoomIn className="h-3.5 w-3.5" />
           </Button>
           <Button size="xs" variant="outline" onClick={() => setZoom(1)}>
@@ -243,13 +252,37 @@ export function TopologyGraphView({
             className="block select-none"
           >
             <defs>
-              <marker id="arrow-member" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <marker
+                id="arrow-member"
+                viewBox="0 0 10 10"
+                refX="9"
+                refY="5"
+                markerWidth="6"
+                markerHeight="6"
+                orient="auto-start-reverse"
+              >
                 <path d="M 0 1 L 10 5 L 0 9 z" fill={isDark ? '#64748b' : '#94a3b8'} />
               </marker>
-              <marker id="arrow-dialer" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <marker
+                id="arrow-dialer"
+                viewBox="0 0 10 10"
+                refX="9"
+                refY="5"
+                markerWidth="6"
+                markerHeight="6"
+                orient="auto-start-reverse"
+              >
                 <path d="M 0 1 L 10 5 L 0 9 z" fill={isDark ? '#a78bfa' : '#7c3aed'} />
               </marker>
-              <marker id="arrow-cycle" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <marker
+                id="arrow-cycle"
+                viewBox="0 0 10 10"
+                refX="9"
+                refY="5"
+                markerWidth="7"
+                markerHeight="7"
+                orient="auto-start-reverse"
+              >
                 <path d="M 0 1 L 10 5 L 0 9 z" fill="#f43f5e" />
               </marker>
             </defs>
@@ -294,7 +327,11 @@ export function TopologyGraphView({
                     : isDark
                       ? '#64748b'
                       : '#94a3b8';
-              const marker = isCycle ? 'url(#arrow-cycle)' : isDialer ? 'url(#arrow-dialer)' : 'url(#arrow-member)';
+              const marker = isCycle
+                ? 'url(#arrow-cycle)'
+                : isDialer
+                  ? 'url(#arrow-dialer)'
+                  : 'url(#arrow-member)';
 
               return (
                 <path
@@ -320,7 +357,8 @@ export function TopologyGraphView({
                   ? '#4c0519'
                   : '#fff1f2'
                 : node.kind === 'group'
-                  ? (isDark ? groupPalette?.darkBg : groupPalette?.bg) ?? (isDark ? '#0f172a' : '#f8fafc')
+                  ? ((isDark ? groupPalette?.darkBg : groupPalette?.bg) ??
+                    (isDark ? '#0f172a' : '#f8fafc'))
                   : node.kind === 'builtin'
                     ? isDark
                       ? '#1e293b'
@@ -336,14 +374,15 @@ export function TopologyGraphView({
                     ? '#818cf8'
                     : '#4f46e5'
                   : node.kind === 'group'
-                    ? (isDark ? groupPalette?.darkBorder : groupPalette?.border) ?? (isDark ? '#475569' : '#cbd5e1')
+                    ? ((isDark ? groupPalette?.darkBorder : groupPalette?.border) ??
+                      (isDark ? '#475569' : '#cbd5e1'))
                     : isDark
                       ? '#334155'
                       : '#cbd5e1';
 
               const kindBadge =
                 node.kind === 'group'
-                  ? groupPalette?.badge ?? '策略组'
+                  ? (groupPalette?.badge ?? '策略组')
                   : node.kind === 'ruleset'
                     ? '规则集'
                     : node.kind === 'builtin'
@@ -361,7 +400,9 @@ export function TopologyGraphView({
                       onSelectGroupId(node.id.replace(/^group:/, ''));
                     }
                   }}
-                  className={node.kind === 'group' && onSelectGroupId ? 'cursor-pointer' : 'cursor-default'}
+                  className={
+                    node.kind === 'group' && onSelectGroupId ? 'cursor-pointer' : 'cursor-default'
+                  }
                 >
                   <rect
                     width={NODE_W}
@@ -380,12 +421,7 @@ export function TopologyGraphView({
                   >
                     {node.label.length > 18 ? `${node.label.slice(0, 17)}…` : node.label}
                   </text>
-                  <text
-                    x={10}
-                    y={34}
-                    fontSize={10}
-                    fill={isDark ? '#94a3b8' : '#64748b'}
-                  >
+                  <text x={10} y={34} fontSize={10} fill={isDark ? '#94a3b8' : '#64748b'}>
                     {kindBadge}
                     {node.hitCount !== undefined ? ` | 命中 ${node.hitCount} 节点` : ''}
                   </text>

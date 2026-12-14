@@ -11,6 +11,7 @@ import {
   OPENCLASH_ROUTER_TEMPLATE_IR,
   OPENCLASH_RULESET_CATALOG,
   ProxyNodeSchema,
+  pickQureIcon,
   REGION_EMOJI_TABLE,
   RULESET_CATALOG,
   SPECIAL_EMOJI_RULES,
@@ -19,7 +20,6 @@ import {
   YOUKO_EMBY_PROXY_URL,
   YOUKO_RULESET_CATALOG,
   YOUKO_STANDARD_TEMPLATE_IR,
-  pickQureIcon,
 } from '../src/index';
 
 describe('TemplateIRv1 Built-in Presets & Group ID Integrity', () => {
@@ -50,10 +50,23 @@ describe('TemplateIRv1 Built-in Presets & Group ID Integrity', () => {
     const ai = OPENCLASH_RULESET_CATALOG.find((entry) => entry.id === 'oc-ai')!;
     expect(ai.useLiveConverter).toBe(true);
     expect(ai.sources.singbox).toBeUndefined();
-    const ids = ['oc-ai', 'acl-ai', 'vpsdance-google-ai', 'vpsdance-cursor', 'vpsdance-windsurf', '10ium-ai'];
-    for (const preset of [OPENCLASH_GENERAL_TEMPLATE_IR, OPENCLASH_ROUTER_TEMPLATE_IR, OPENCLASH_APP_PROXY_TEMPLATE_IR]) {
+    const ids = [
+      'oc-ai',
+      'acl-ai',
+      'vpsdance-google-ai',
+      'vpsdance-cursor',
+      'vpsdance-windsurf',
+      '10ium-ai',
+    ];
+    for (const preset of [
+      OPENCLASH_GENERAL_TEMPLATE_IR,
+      OPENCLASH_ROUTER_TEMPLATE_IR,
+      OPENCLASH_APP_PROXY_TEMPLATE_IR,
+    ]) {
       const start = preset.ruleSets.findIndex((entry) => entry.id === 'oc-ai');
-      expect(preset.ruleSets.slice(start, start + ids.length).map((entry) => entry.id)).toEqual(ids);
+      expect(preset.ruleSets.slice(start, start + ids.length).map((entry) => entry.id)).toEqual(
+        ids,
+      );
       expect(preset.ruleSets[start + ids.length]?.id).toBe('oc-developer');
       for (const id of ids.slice(2)) {
         const entry = preset.ruleSets.find((ruleSet) => ruleSet.id === id)!;
@@ -116,7 +129,9 @@ describe('TemplateIRv1 Built-in Presets & Group ID Integrity', () => {
       'auto-us',
     ]);
     expect(foldable.every((g) => g.foldWhenWeak)).toBe(true);
-    expect(OPENCLASH_GENERAL_TEMPLATE_IR.groups.find((g) => g.id === 'auto-other')?.isFallbackOtherGroup).toBe(true);
+    expect(
+      OPENCLASH_GENERAL_TEMPLATE_IR.groups.find((g) => g.id === 'auto-other')?.isFallbackOtherGroup,
+    ).toBe(true);
   });
 
   it('compiles all group rawRegex strings cleanly in JS u-mode', () => {
@@ -138,7 +153,11 @@ describe('Emoji Rules, Exclude Remarks, Flag-Fronting, Icon Map & Catalog', () =
     expect(SPECIAL_EMOJI_RULES).toHaveLength(16);
 
     expect(REGION_EMOJI_TABLE[0]?.flag).toBe('🇺🇸');
-    expect(REGION_EMOJI_TABLE.filter((r) => r.allowCN).map((r) => r.flag)).toEqual(['🇭🇰', '🇹🇼', '🇲🇴']);
+    expect(REGION_EMOJI_TABLE.filter((r) => r.allowCN).map((r) => r.flag)).toEqual([
+      '🇭🇰',
+      '🇹🇼',
+      '🇲🇴',
+    ]);
 
     for (const region of REGION_EMOJI_TABLE) {
       expect(() => new RegExp(region.zh, 'u')).not.toThrow();
@@ -157,13 +176,21 @@ describe('Emoji Rules, Exclude Remarks, Flag-Fronting, Icon Map & Catalog', () =
     expect(excludeRe.test('🇭🇰 香港 IEPL 01')).toBe(false);
 
     const renameRe = new RegExp(FLAG_FRONTING_RENAME.pattern, FLAG_FRONTING_RENAME.flags);
-    expect('香港 🇭🇰 01'.replace(renameRe, FLAG_FRONTING_RENAME.replace).replace(/\s{2,}/g, ' ').trim()).toBe(
-      '🇭🇰 香港 01',
-    );
     expect(
-      '[AirportA] 香港 🇭🇰 01'.replace(renameRe, FLAG_FRONTING_RENAME.replace).replace(/\s{2,}/g, ' ').trim(),
+      '香港 🇭🇰 01'
+        .replace(renameRe, FLAG_FRONTING_RENAME.replace)
+        .replace(/\s{2,}/g, ' ')
+        .trim(),
+    ).toBe('🇭🇰 香港 01');
+    expect(
+      '[AirportA] 香港 🇭🇰 01'
+        .replace(renameRe, FLAG_FRONTING_RENAME.replace)
+        .replace(/\s{2,}/g, ' ')
+        .trim(),
     ).toBe('[AirportA] 🇭🇰 香港 01');
-    expect('[AirportA] 🇭🇰 香港 01'.replace(renameRe, FLAG_FRONTING_RENAME.replace)).toBe('[AirportA] 🇭🇰 香港 01');
+    expect('[AirportA] 🇭🇰 香港 01'.replace(renameRe, FLAG_FRONTING_RENAME.replace)).toBe(
+      '[AirportA] 🇭🇰 香港 01',
+    );
   });
 
   it('resolves Qure icons with 刮削日本 before 刮削 and Youko service icons', () => {
@@ -189,19 +216,32 @@ describe('Emoji Rules, Exclude Remarks, Flag-Fronting, Icon Map & Catalog', () =
     expect(loyal?.sources.mihomo?.format).toBe('yaml');
     expect(loyal?.useLiveConverter).toBe(true);
 
-    expect(YOUKO_RULESET_CATALOG.find((e) => e.id === 'youko-emby-direct')?.sources.mihomo?.url).toBe(
-      YOUKO_EMBY_DIRECT_URL,
+    expect(
+      YOUKO_RULESET_CATALOG.find((e) => e.id === 'youko-emby-direct')?.sources.mihomo?.url,
+    ).toBe(YOUKO_EMBY_DIRECT_URL);
+    expect(
+      YOUKO_RULESET_CATALOG.find((e) => e.id === 'youko-emby-proxy')?.sources.mihomo?.url,
+    ).toBe(YOUKO_EMBY_PROXY_URL);
+    expect(YOUKO_RULESET_CATALOG.find((e) => e.id === 'youko-cn-asn')?.sources.mihomo?.url).toBe(
+      CHINA_ASN_RULE_URL,
     );
-    expect(YOUKO_RULESET_CATALOG.find((e) => e.id === 'youko-emby-proxy')?.sources.mihomo?.url).toBe(
-      YOUKO_EMBY_PROXY_URL,
-    );
-    expect(YOUKO_RULESET_CATALOG.find((e) => e.id === 'youko-cn-asn')?.sources.mihomo?.url).toBe(CHINA_ASN_RULE_URL);
   });
 });
 
 describe('ProxyNode, IP-ASN CustomRule, and Diagnostic Schemas', () => {
   it('supports all 9 proxy protocols and IP-ASN custom rule', () => {
-    const protocols = ['vless', 'vmess', 'trojan', 'ss', 'hysteria2', 'tuic', 'wireguard', 'socks5', 'http', 'anytls'] as const;
+    const protocols = [
+      'vless',
+      'vmess',
+      'trojan',
+      'ss',
+      'hysteria2',
+      'tuic',
+      'wireguard',
+      'socks5',
+      'http',
+      'anytls',
+    ] as const;
     for (const protocol of protocols) {
       const node = ProxyNodeSchema.parse({
         id: `node-${protocol}`,

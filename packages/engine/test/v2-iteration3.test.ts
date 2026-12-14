@@ -1,11 +1,7 @@
 import vm from 'node:vm';
+import { createDefaultTemplateIR, type NodeHealthDto, type ProxyNode } from '@subdeck/shared';
 import { describe, expect, it } from 'vitest';
 import yaml from 'yaml';
-import {
-  createDefaultTemplateIR,
-  type NodeHealthDto,
-  type ProxyNode,
-} from '@subdeck/shared';
 import {
   compileTemplate,
   computeNodeHealthKey,
@@ -155,7 +151,11 @@ describe('Iteration 3: Quality Filtering, Graceful Degradation, Golden Sort & Mi
           foldWhenWeak: false,
           isFoldableRegionGroup: false,
           isFallbackOtherGroup: false,
-          qualitySort: { enabled: true, prioritizeResidential: true, preferredChecks: ['openai', 'claude'] },
+          qualitySort: {
+            enabled: true,
+            prioritizeResidential: true,
+            preferredChecks: ['openai', 'claude'],
+          },
           members: [
             {
               kind: 'dynamic',
@@ -187,7 +187,9 @@ describe('Iteration 3: Quality Filtering, Graceful Degradation, Golden Sort & Mi
     });
 
     expect(compiled.diagnostics.some((d) => d.code === 'QUALITY_FILTER_DEGRADED')).toBe(true);
-    const doc = yaml.parse(compiled.content) as { 'proxy-groups': Array<{ name: string; proxies: string[] }> };
+    const doc = yaml.parse(compiled.content) as {
+      'proxy-groups': Array<{ name: string; proxies: string[] }>;
+    };
     const aiGroup = doc['proxy-groups'].find((g) => g.name === 'AI')!;
     // Golden residential node should be first and carry clean badges (no ms/fraud%)
     expect(aiGroup.proxies[0]).toContain('家宽');

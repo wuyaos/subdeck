@@ -1,10 +1,10 @@
-import { describe, expect, it } from 'vitest';
-import yaml from 'yaml';
 import {
-  OPENCLASH_MULTIPORT_TEMPLATE_IR,
   createDefaultTemplateIR,
+  OPENCLASH_MULTIPORT_TEMPLATE_IR,
   type ProxyNode,
 } from '@subdeck/shared';
+import { describe, expect, it } from 'vitest';
+import yaml from 'yaml';
 import {
   clashYamlToCustomRules,
   compileTemplate,
@@ -377,7 +377,9 @@ describe('Iteration 1: Lossless Clash YAML <-> CustomRule[] Dual Mode', () => {
         queryOverrides: { platform: 'router' },
       }).content,
     ) as { rules: string[] };
-    expect(routerDoc.rules.some((r) => r.includes('Weixin.exe') || r.includes('com.tencent.mm'))).toBe(false);
+    expect(
+      routerDoc.rules.some((r) => r.includes('Weixin.exe') || r.includes('com.tencent.mm')),
+    ).toBe(false);
 
     // Sing-box mobile gets only package_name: ['com.tencent.mm']
     const sbMobile = JSON.parse(
@@ -394,17 +396,27 @@ describe('Iteration 1: Lossless Clash YAML <-> CustomRule[] Dual Mode', () => {
 
     // Route simulator matches per platform
     expect(
-      simulateRoute({ ir, input: 'com.tencent.mm', processName: 'com.tencent.mm', platform: 'mobile' })
-        .matchSource,
+      simulateRoute({
+        ir,
+        input: 'com.tencent.mm',
+        processName: 'com.tencent.mm',
+        platform: 'mobile',
+      }).matchSource,
     ).toBe('custom-rule');
     expect(
-      simulateRoute({ ir, input: 'com.tencent.mm', processName: 'com.tencent.mm', platform: 'desktop' })
-        .matchSource,
+      simulateRoute({
+        ir,
+        input: 'com.tencent.mm',
+        processName: 'com.tencent.mm',
+        platform: 'desktop',
+      }).matchSource,
     ).not.toBe('custom-rule');
   });
 
   it('blocks private/loopback/local URLs in isSafePublicHttpUrl SSRF guard (P2-2)', () => {
-    expect(isSafePublicHttpUrl('https://raw.githubusercontent.com/user/repo/main/list.txt')).toBe(true);
+    expect(isSafePublicHttpUrl('https://raw.githubusercontent.com/user/repo/main/list.txt')).toBe(
+      true,
+    );
     expect(isSafePublicHttpUrl('http://1.1.1.1/rules.list')).toBe(true);
     expect(isSafePublicHttpUrl('http://localhost:3000/api')).toBe(false);
     expect(isSafePublicHttpUrl('http://127.0.0.1/secret')).toBe(false);

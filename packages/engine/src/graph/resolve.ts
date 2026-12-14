@@ -18,7 +18,12 @@ import { matchNodesWithHealth, sortNodesByQuality } from './matcher';
 import { expandRelayGroups, type GroupEditorMeta } from './relay';
 import { applyThresholdFolding } from './threshold';
 import { buildTopologyGraph } from './topology';
-import type { ResolvedCompilePlan, ResolvedGroup, ResolvedGroupMember, ResolvedProxyNode } from './types';
+import type {
+  ResolvedCompilePlan,
+  ResolvedGroup,
+  ResolvedGroupMember,
+  ResolvedProxyNode,
+} from './types';
 
 function applyQueryOverrides(ir: TemplateIRv1, overrides?: QueryOverrides): TemplateIRv1 {
   if (!overrides) return ir;
@@ -82,7 +87,11 @@ function resolveInitialGroupMembers(
           members.push({ kind: 'node', nodeId: m.nodeId });
         }
       } else if (m.kind === 'dynamic') {
-        const { nodes: matchedRaw, degradedStep } = matchNodesWithHealth(nodes, m.matcher, nodeHealthMap);
+        const { nodes: matchedRaw, degradedStep } = matchNodesWithHealth(
+          nodes,
+          m.matcher,
+          nodeHealthMap,
+        );
         if (degradedStep > 0) {
           diagnostics.push({
             code: 'QUALITY_FILTER_DEGRADED',
@@ -250,7 +259,8 @@ export function resolveTemplateGraph(params: {
   // Rewrite finalTarget, dnsProxyGroupId, ruleSets, customRules
   let finalTarget: TargetRef = ir.finalTarget;
   if (finalTarget.kind === 'group') {
-    const redirected = thresholdResult.foldedGroupRedirect.get(finalTarget.groupId) ?? finalTarget.groupId;
+    const redirected =
+      thresholdResult.foldedGroupRedirect.get(finalTarget.groupId) ?? finalTarget.groupId;
     finalTarget = emptyGuardResult.prunedGroupIds.has(redirected)
       ? { kind: 'builtin', target: 'DIRECT' }
       : { kind: 'group', groupId: redirected };

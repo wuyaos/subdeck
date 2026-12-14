@@ -52,7 +52,9 @@ export type DialerRef = z.infer<typeof DialerRefSchema>;
 export const NodePipelineSchema = z.object({
   dedup: z.object({
     enabled: z.boolean().default(true),
-    strategy: z.enum(['server_port_type', 'server_port_type_creds', 'name']).default('server_port_type_creds'),
+    strategy: z
+      .enum(['server_port_type', 'server_port_type_creds', 'name'])
+      .default('server_port_type_creds'),
     keep: z.enum(['first', 'last']).default('first'),
   }),
   filters: z.object({
@@ -73,18 +75,22 @@ export const NodePipelineSchema = z.object({
   }),
   rename: z.object({
     preset: z.enum(['clean_badges', 'classic', 'custom']).default('classic'),
-    cleanBadges: z.object({
-      sourceLayout: z.enum(['flag_first', 'prefix_bracket', 'suffix', 'hidden']).default('flag_first'),
-      autoHideSingleSource: z.boolean().default(true),
-      preserveManualName: z.boolean().default(true),
-      showMultiplier: z.boolean().default(true),
-      hideOneXMultiplier: z.boolean().default(true),
-      extractLineTags: z.boolean().default(true),
-      maxUnlockBadges: z.number().int().min(0).max(10).default(4),
-      customBlocks: z
-        .array(z.enum(['flag', 'source', 'region', 'index', 'multiplier', 'line_tags', 'badges']))
-        .optional(),
-    }).optional(),
+    cleanBadges: z
+      .object({
+        sourceLayout: z
+          .enum(['flag_first', 'prefix_bracket', 'suffix', 'hidden'])
+          .default('flag_first'),
+        autoHideSingleSource: z.boolean().default(true),
+        preserveManualName: z.boolean().default(true),
+        showMultiplier: z.boolean().default(true),
+        hideOneXMultiplier: z.boolean().default(true),
+        extractLineTags: z.boolean().default(true),
+        maxUnlockBadges: z.number().int().min(0).max(10).default(4),
+        customBlocks: z
+          .array(z.enum(['flag', 'source', 'region', 'index', 'multiplier', 'line_tags', 'badges']))
+          .optional(),
+      })
+      .optional(),
     sourcePrefix: z.object({
       enabled: z.boolean().default(false),
       format: z.enum(['bracket', 'dash', 'none']).default('bracket'),
@@ -94,20 +100,28 @@ export const NodePipelineSchema = z.object({
       enabled: z.boolean().default(true),
       useBuiltin364Rules: z.boolean().default(true),
       removeOldEmoji: z.boolean().default(false),
-      customRules: z.array(z.object({
-        id: z.string().min(1),
-        pattern: z.string().min(1),
-        flags: z.enum(['u', 'iu']).default('iu'),
-        emoji: z.string().min(1),
-      })).default([]),
+      customRules: z
+        .array(
+          z.object({
+            id: z.string().min(1),
+            pattern: z.string().min(1),
+            flags: z.enum(['u', 'iu']).default('iu'),
+            emoji: z.string().min(1),
+          }),
+        )
+        .default([]),
     }),
-    replacements: z.array(z.object({
-      id: z.string().min(1),
-      find: z.string().min(1),
-      replace: z.string(),
-      isRegex: z.boolean().default(false),
-      caseInsensitive: z.boolean().default(true),
-    })).default([]),
+    replacements: z
+      .array(
+        z.object({
+          id: z.string().min(1),
+          find: z.string().min(1),
+          replace: z.string(),
+          isRegex: z.boolean().default(false),
+          caseInsensitive: z.boolean().default(true),
+        }),
+      )
+      .default([]),
     normalizeWhitespace: z.boolean().default(true),
     dedupNodeNames: z.boolean().default(true),
   }),
@@ -140,26 +154,40 @@ export const ProxyGroupSpecSchema = z.object({
   foldWhenWeak: z.boolean().default(false),
   isFoldableRegionGroup: z.boolean().default(false),
   isFallbackOtherGroup: z.boolean().default(false),
-  qualitySort: z.object({
-    enabled: z.boolean().default(false),
-    prioritizeResidential: z.boolean().default(true),
-    preferredChecks: z.array(z.string().min(1)).default([]),
-  }).optional(),
-  healthCheck: z.object({
-    url: z.string().url().optional(),
-    intervalSec: z.number().int().min(30).max(86400).optional(),
-    toleranceMs: z.number().int().min(0).max(5000).optional(),
-    timeoutMs: z.number().int().min(1000).max(30000).optional(),
-    lazy: z.boolean().optional(),
-    maxFailedTimes: z.number().int().min(1).max(10).optional(),
-    expectedStatus: z.string().optional(),
-  }).optional(),
+  qualitySort: z
+    .object({
+      enabled: z.boolean().default(false),
+      prioritizeResidential: z.boolean().default(true),
+      preferredChecks: z.array(z.string().min(1)).default([]),
+    })
+    .optional(),
+  healthCheck: z
+    .object({
+      url: z.string().url().optional(),
+      intervalSec: z.number().int().min(30).max(86400).optional(),
+      toleranceMs: z.number().int().min(0).max(5000).optional(),
+      timeoutMs: z.number().int().min(1000).max(30000).optional(),
+      lazy: z.boolean().optional(),
+      maxFailedTimes: z.number().int().min(1).max(10).optional(),
+      expectedStatus: z.string().optional(),
+    })
+    .optional(),
 });
 export type ProxyGroupSpec = z.infer<typeof ProxyGroupSpecSchema>;
 
 export const RuleSetCategorySchema = z.enum([
-  'adblock', 'ai', 'streaming', 'social', 'dev', 'microsoft',
-  'apple', 'google', 'china', 'pt', 'scraper', 'custom',
+  'adblock',
+  'ai',
+  'streaming',
+  'social',
+  'dev',
+  'microsoft',
+  'apple',
+  'google',
+  'china',
+  'pt',
+  'scraper',
+  'custom',
 ]);
 export type RuleSetCategory = z.infer<typeof RuleSetCategorySchema>;
 
@@ -173,22 +201,28 @@ export const RuleSetBindingSchema = z.object({
   noResolve: z.boolean().default(true),
   useLiveConverter: z.boolean().default(false),
   sources: z.object({
-    mihomo: z.object({
-      url: z.string().url(),
-      behavior: z.enum(['classical', 'domain', 'ipcidr']),
-      format: z.enum(['yaml', 'text', 'mrs']),
-      intervalSec: z.number().int().min(300).default(86400),
-    }).optional(),
-    singbox: z.object({
-      url: z.string().url(),
-      format: z.enum(['source', 'binary']),
-      updateInterval: z.string().default('24h'),
-      downloadDetourGroupId: z.string().optional(),
-    }).optional(),
-    builtinGeo: z.object({
-      kind: z.enum(['geoip', 'geosite']),
-      code: z.string().min(1),
-    }).optional(),
+    mihomo: z
+      .object({
+        url: z.string().url(),
+        behavior: z.enum(['classical', 'domain', 'ipcidr']),
+        format: z.enum(['yaml', 'text', 'mrs']),
+        intervalSec: z.number().int().min(300).default(86400),
+      })
+      .optional(),
+    singbox: z
+      .object({
+        url: z.string().url(),
+        format: z.enum(['source', 'binary']),
+        updateInterval: z.string().default('24h'),
+        downloadDetourGroupId: z.string().optional(),
+      })
+      .optional(),
+    builtinGeo: z
+      .object({
+        kind: z.enum(['geoip', 'geosite']),
+        code: z.string().min(1),
+      })
+      .optional(),
     inlineRules: z.array(z.string()).optional(),
   }),
 });
@@ -201,9 +235,22 @@ export const PlatformFilterSchema = PlatformRoleSchema;
 export type PlatformFilter = z.infer<typeof PlatformFilterSchema>;
 
 export const CustomRuleTypeSchema = z.enum([
-  'DOMAIN', 'DOMAIN-SUFFIX', 'DOMAIN-KEYWORD', 'DOMAIN-REGEX',
-  'IP-CIDR', 'IP-CIDR6', 'IP-ASN', 'SRC-IP-CIDR', 'DST-PORT', 'SRC-PORT',
-  'PROCESS-NAME', 'PROCESS-PATH', 'PROCESS-PATH-REGEX', 'GEOIP', 'GEOSITE', 'URL-REGEX',
+  'DOMAIN',
+  'DOMAIN-SUFFIX',
+  'DOMAIN-KEYWORD',
+  'DOMAIN-REGEX',
+  'IP-CIDR',
+  'IP-CIDR6',
+  'IP-ASN',
+  'SRC-IP-CIDR',
+  'DST-PORT',
+  'SRC-PORT',
+  'PROCESS-NAME',
+  'PROCESS-PATH',
+  'PROCESS-PATH-REGEX',
+  'GEOIP',
+  'GEOSITE',
+  'URL-REGEX',
 ]);
 export type CustomRuleType = z.infer<typeof CustomRuleTypeSchema>;
 
@@ -226,15 +273,23 @@ export type CustomRule = z.infer<typeof CustomRuleSchema>;
 
 export const DnsConfigSchema = z.object({
   enabled: z.boolean().default(true),
-  preset: z.enum(['anti-leak-fakeip', 'anti-leak-redir', 'compatible-domestic', 'custom']).default('anti-leak-fakeip'),
+  preset: z
+    .enum(['anti-leak-fakeip', 'anti-leak-redir', 'compatible-domestic', 'custom'])
+    .default('anti-leak-fakeip'),
   mode: z.enum(['fake-ip', 'redir-host']).default('fake-ip'),
   ipv6: z.boolean().default(false),
   respectRules: z.boolean().default(true),
   dnsProxyGroupId: z.string().nullable().default(null),
   bootstrapDns: z.array(z.string()).default(['223.5.5.5', '119.29.29.29']),
-  domesticDns: z.array(z.string()).default(['https://223.5.5.5/dns-query', 'https://1.12.12.12/dns-query']),
-  proxyServerDns: z.array(z.string()).default(['https://223.5.5.5/dns-query', 'https://1.12.12.12/dns-query']),
-  overseasDns: z.array(z.string()).default(['https://1.1.1.1/dns-query', 'https://doh.dns.sb/dns-query']),
+  domesticDns: z
+    .array(z.string())
+    .default(['https://223.5.5.5/dns-query', 'https://1.12.12.12/dns-query']),
+  proxyServerDns: z
+    .array(z.string())
+    .default(['https://223.5.5.5/dns-query', 'https://1.12.12.12/dns-query']),
+  overseasDns: z
+    .array(z.string())
+    .default(['https://1.1.1.1/dns-query', 'https://doh.dns.sb/dns-query']),
   windowsNcsiBypass: z.boolean().default(true),
   extraFakeIpBypass: z.array(z.string()).default([]),
   fakeIpRangeV4: z.string().default('198.18.0.1/16'),

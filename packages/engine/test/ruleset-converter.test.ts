@@ -3,44 +3,51 @@ import { describe, expect, it } from 'vitest';
 import { convertClashRulesetToSingbox } from '../src/index';
 
 const PT_LIST_PATH = 'D:\\work\\project\\person\\OpenClash-Rules\\rules\\pt.list';
-const CUSTOM_DIRECT_LIST_PATH = 'D:\\work\\project\\person\\OpenClash-Rules\\rules\\custom-direct.list';
+const CUSTOM_DIRECT_LIST_PATH =
+  'D:\\work\\project\\person\\OpenClash-Rules\\rules\\custom-direct.list';
 
 describe('Clash Ruleset -> Sing-box v3 JSON Converter', () => {
   const hasPtList = fs.existsSync(PT_LIST_PATH);
   const hasCustomDirect = fs.existsSync(CUSTOM_DIRECT_LIST_PATH);
 
-  it.skipIf(!hasPtList)('converts rules/pt.list dropping 4 URL-REGEX rules with warnings and preserving 1.1.1.1/32', () => {
-    const raw = fs.readFileSync(PT_LIST_PATH, 'utf8');
-    const res = convertClashRulesetToSingbox(raw, 'text');
+  it.skipIf(!hasPtList)(
+    'converts rules/pt.list dropping 4 URL-REGEX rules with warnings and preserving 1.1.1.1/32',
+    () => {
+      const raw = fs.readFileSync(PT_LIST_PATH, 'utf8');
+      const res = convertClashRulesetToSingbox(raw, 'text');
 
-    expect(res.json.version).toBe(3);
-    expect(res.json.rules.length).toBeGreaterThan(1);
-    expect(res.droppedByType['URL-REGEX']).toBe(4);
-    expect(res.warnings.some((w) => w.includes('URL-REGEX'))).toBe(true);
+      expect(res.json.version).toBe(3);
+      expect(res.json.rules.length).toBeGreaterThan(1);
+      expect(res.droppedByType['URL-REGEX']).toBe(4);
+      expect(res.warnings.some((w) => w.includes('URL-REGEX'))).toBe(true);
 
-    const domainRule = res.json.rules.find((rule) => rule.domain_suffix)!;
-    const ipRule = res.json.rules.find((rule) => rule.ip_cidr)!;
-    expect(Array.isArray(domainRule.domain_suffix)).toBe(true);
-    expect(ipRule.ip_cidr as string[]).toContain('1.1.1.1/32');
-    expect(ipRule.ip_cidr as string[]).toContain('8.8.8.8/32');
-    expect(res.json.rules.every((rule) => Object.keys(rule).length === 1)).toBe(true);
-  });
+      const domainRule = res.json.rules.find((rule) => rule.domain_suffix)!;
+      const ipRule = res.json.rules.find((rule) => rule.ip_cidr)!;
+      expect(Array.isArray(domainRule.domain_suffix)).toBe(true);
+      expect(ipRule.ip_cidr as string[]).toContain('1.1.1.1/32');
+      expect(ipRule.ip_cidr as string[]).toContain('8.8.8.8/32');
+      expect(res.json.rules.every((rule) => Object.keys(rule).length === 1)).toBe(true);
+    },
+  );
 
-  it.skipIf(!hasCustomDirect)('converts rules/custom-direct.list mapping Android package vs desktop process_name', () => {
-    const raw = fs.readFileSync(CUSTOM_DIRECT_LIST_PATH, 'utf8');
-    const res = convertClashRulesetToSingbox(raw, 'text');
+  it.skipIf(!hasCustomDirect)(
+    'converts rules/custom-direct.list mapping Android package vs desktop process_name',
+    () => {
+      const raw = fs.readFileSync(CUSTOM_DIRECT_LIST_PATH, 'utf8');
+      const res = convertClashRulesetToSingbox(raw, 'text');
 
-    expect(res.json.version).toBe(3);
-    expect(res.droppedByType).toEqual({});
+      expect(res.json.version).toBe(3);
+      expect(res.droppedByType).toEqual({});
 
-    const packageRule = res.json.rules.find((rule) => rule.package_name)!;
-    const processRule = res.json.rules.find((rule) => rule.process_name)!;
-    expect(packageRule.package_name as string[]).toContain('com.seeyon.cmp');
-    expect(processRule.process_name as string[]).toContain('Weixin.exe');
-    expect(processRule.process_name as string[]).toContain('mosdns');
-    expect(processRule.process_name as string[]).not.toContain('com.seeyon.cmp');
-    expect(res.json.rules.every((rule) => Object.keys(rule).length === 1)).toBe(true);
-  });
+      const packageRule = res.json.rules.find((rule) => rule.package_name)!;
+      const processRule = res.json.rules.find((rule) => rule.process_name)!;
+      expect(packageRule.package_name as string[]).toContain('com.seeyon.cmp');
+      expect(processRule.process_name as string[]).toContain('Weixin.exe');
+      expect(processRule.process_name as string[]).toContain('mosdns');
+      expect(processRule.process_name as string[]).not.toContain('com.seeyon.cmp');
+      expect(res.json.rules.every((rule) => Object.keys(rule).length === 1)).toBe(true);
+    },
+  );
 
   it('converts YAML payload format (classical and domain-only lists)', () => {
     const yamlClassical = `
@@ -100,10 +107,13 @@ payload:
   });
 
   it('keeps domain-only providers compact and never emits an empty match-all rule', () => {
-    expect(convertClashRulesetToSingbox('payload: ["+.example.com", "*.example.org"]', 'yaml').json.rules)
-      .toEqual([{ domain_suffix: ['example.com', 'example.org'] }]);
-    expect(convertClashRulesetToSingbox('# comment\nURL-REGEX,^https://unsupported', 'text').json.rules)
-      .toEqual([]);
+    expect(
+      convertClashRulesetToSingbox('payload: ["+.example.com", "*.example.org"]', 'yaml').json
+        .rules,
+    ).toEqual([{ domain_suffix: ['example.com', 'example.org'] }]);
+    expect(
+      convertClashRulesetToSingbox('# comment\nURL-REGEX,^https://unsupported', 'text').json.rules,
+    ).toEqual([]);
     expect(convertClashRulesetToSingbox('', 'text').json.rules).toEqual([]);
   });
 });

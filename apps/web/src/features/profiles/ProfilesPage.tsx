@@ -1,31 +1,30 @@
-import { useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import {
-  Plus,
-  Copy,
-  CopyPlus,
-  QrCode,
-  RefreshCw,
-  Pencil,
-  Trash2,
-  Share2,
-  Link,
-  Eye,
-  Layers,
-  Zap,
-  ExternalLink,
-} from 'lucide-react';
-import { ClientLaunchModal } from '@/components/ClientLaunchModal';
-import { getClientSchemeUrl, launchClient, type SupportedClient } from '@/lib/client-launcher';
 import type {
   ProfileDetailDto,
   ProfileSummaryDto,
   ProfileTarget,
   TargetFormat,
 } from '@subdeck/shared';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  Copy,
+  CopyPlus,
+  ExternalLink,
+  Eye,
+  Layers,
+  Link,
+  Pencil,
+  Plus,
+  QrCode,
+  RefreshCw,
+  Share2,
+  Trash2,
+  Zap,
+} from 'lucide-react';
+import { useState } from 'react';
 import { api } from '@/api/client';
 import { queryKeys } from '@/api/query-keys';
-import { copyToClipboard, formatRelativeTime, TARGET_FORMAT_META } from '@/lib/format';
+import { ClientLaunchModal } from '@/components/ClientLaunchModal';
+import { QrModal } from '@/components/QrModal';
 import {
   Badge,
   Button,
@@ -38,7 +37,8 @@ import {
   Switch,
 } from '@/components/ui/Primitives';
 import { useToast } from '@/components/ui/Toast';
-import { QrModal } from '@/components/QrModal';
+import { getClientSchemeUrl, launchClient, type SupportedClient } from '@/lib/client-launcher';
+import { copyToClipboard, formatRelativeTime, TARGET_FORMAT_META } from '@/lib/format';
 
 const TARGET_FORMATS: TargetFormat[] = [
   'mihomo',
@@ -96,12 +96,22 @@ export function ProfilesPage({
     title: '',
     url: '',
   });
-  const [launchState, setLaunchState] = useState<{ open: boolean; title: string; url: string } | null>(null);
+  const [launchState, setLaunchState] = useState<{
+    open: boolean;
+    title: string;
+    url: string;
+  } | null>(null);
 
   const profilesQuery = useQuery({ queryKey: queryKeys.profiles.all(), queryFn: api.listProfiles });
-  const templatesQuery = useQuery({ queryKey: queryKeys.templates.all(), queryFn: api.listTemplates });
+  const templatesQuery = useQuery({
+    queryKey: queryKeys.templates.all(),
+    queryFn: api.listTemplates,
+  });
   const sourcesQuery = useQuery({ queryKey: queryKeys.sources.all(), queryFn: api.listSources });
-  const manualNodesQuery = useQuery({ queryKey: queryKeys.manualNodes.all(), queryFn: api.listManualNodes });
+  const manualNodesQuery = useQuery({
+    queryKey: queryKeys.manualNodes.all(),
+    queryFn: api.listManualNodes,
+  });
 
   const profiles = profilesQuery.data ?? [];
   const templates = templatesQuery.data ?? [];
@@ -253,7 +263,9 @@ export function ProfilesPage({
     <div className="space-y-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">分发中心</h1>
+          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
+            分发中心
+          </h1>
           <p className="mt-1 text-xs sm:text-sm text-slate-500 dark:text-slate-400">
             为不同设备（路由器、桌面、手机）绑定模板与节点源，生成独立安全 Token 分发链接
           </p>
@@ -280,7 +292,10 @@ export function ProfilesPage({
             const tplName =
               p.templateName ?? templates.find((t) => t.id === p.templateId)?.name ?? p.templateId;
             return (
-              <Card key={p.id} className={`flex flex-col justify-between p-5 ${!p.enabled ? 'opacity-65' : ''}`}>
+              <Card
+                key={p.id}
+                className={`flex flex-col justify-between p-5 ${!p.enabled ? 'opacity-65' : ''}`}
+              >
                 <div className="space-y-3">
                   <div className="space-y-1.5">
                     <div className="flex items-start justify-between gap-2">
@@ -301,7 +316,7 @@ export function ProfilesPage({
                       <Badge tone="indigo" className="shrink-0 whitespace-nowrap">
                         {p.defaultTarget === 'auto'
                           ? 'UA 自动识别'
-                          : TARGET_FORMAT_META[p.defaultTarget]?.shortLabel ?? p.defaultTarget}
+                          : (TARGET_FORMAT_META[p.defaultTarget]?.shortLabel ?? p.defaultTarget)}
                       </Badge>
                       {p.description && (
                         <p
@@ -470,7 +485,9 @@ export function ProfilesPage({
             <FieldLabel label="默认目标客户端">
               <Select
                 value={form.defaultTarget}
-                onChange={(e) => setForm((p) => ({ ...p, defaultTarget: e.target.value as ProfileTarget }))}
+                onChange={(e) =>
+                  setForm((p) => ({ ...p, defaultTarget: e.target.value as ProfileTarget }))
+                }
               >
                 <option value="auto">自动根据 User-Agent 识别 (推荐)</option>
                 {TARGET_FORMATS.map((fmt) => (
@@ -509,7 +526,9 @@ export function ProfilesPage({
           <FieldLabel label={`绑定订阅源 (${form.sourceIds.length} 个已选)`}>
             <div className="grid grid-cols-1 gap-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3 dark:border-slate-700 dark:bg-slate-800/60 sm:grid-cols-2">
               {sources.length === 0 ? (
-                <span className="text-xs text-slate-400">暂无订阅源，请先前往「订阅与节点池」添加</span>
+                <span className="text-xs text-slate-400">
+                  暂无订阅源，请先前往「订阅与节点池」添加
+                </span>
               ) : (
                 sources.map((s) => {
                   const checked = form.sourceIds.includes(s.id);
@@ -528,7 +547,9 @@ export function ProfilesPage({
                         }
                         className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 dark:border-slate-600 dark:bg-slate-800"
                       />
-                      <span className="truncate font-medium text-slate-800 dark:text-slate-200">{s.name}</span>
+                      <span className="truncate font-medium text-slate-800 dark:text-slate-200">
+                        {s.name}
+                      </span>
                       <span className="text-slate-400">({s.nodeCount})</span>
                     </label>
                   );
@@ -573,7 +594,9 @@ export function ProfilesPage({
             <FieldLabel label="IPv6 覆盖">
               <Select
                 value={form.ipv6}
-                onChange={(e) => setForm((p) => ({ ...p, ipv6: e.target.value as '' | 'true' | 'false' }))}
+                onChange={(e) =>
+                  setForm((p) => ({ ...p, ipv6: e.target.value as '' | 'true' | 'false' }))
+                }
               >
                 <option value="">遵循模板</option>
                 <option value="true">强制开启</option>
@@ -687,19 +710,28 @@ export function ProfilesPage({
 
             {/* Client-specific links */}
             <div className="space-y-2">
-              <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">指定客户端专用链接</p>
+              <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                指定客户端专用链接
+              </p>
               <div className="divide-y divide-slate-100 rounded-xl border border-slate-200 dark:divide-slate-800 dark:border-slate-700">
                 {TARGET_FORMATS.map((fmt) => {
                   const url = getUrlForTarget(linksModalProfile, fmt);
                   const meta = TARGET_FORMAT_META[fmt];
                   return (
-                    <div key={fmt} className="flex items-center justify-between gap-3 px-3.5 py-2.5">
+                    <div
+                      key={fmt}
+                      className="flex items-center justify-between gap-3 px-3.5 py-2.5"
+                    >
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2">
-                          <span className="text-xs font-semibold text-slate-900 dark:text-slate-100">{meta.label}</span>
+                          <span className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                            {meta.label}
+                          </span>
                           <span className="text-[11px] text-slate-400">{meta.capability}</span>
                         </div>
-                        <p className="truncate font-mono text-[11px] text-slate-500 dark:text-slate-400">{url}</p>
+                        <p className="truncate font-mono text-[11px] text-slate-500 dark:text-slate-400">
+                          {url}
+                        </p>
                       </div>
                       <div className="flex shrink-0 items-center gap-1">
                         <Button
@@ -708,9 +740,16 @@ export function ProfilesPage({
                           className="gap-1 text-indigo-600 hover:bg-indigo-50 dark:text-indigo-400 dark:hover:bg-indigo-950/50"
                           onClick={() => {
                             const clientKey = TARGET_TO_CLIENT[fmt];
-                            const schemeUrl = getClientSchemeUrl(clientKey, url, linksModalProfile.name);
+                            const schemeUrl = getClientSchemeUrl(
+                              clientKey,
+                              url,
+                              linksModalProfile.name,
+                            );
                             launchClient(schemeUrl);
-                            toast.success(`正在唤起 ${meta.shortLabel}`, '若未自动唤醒，请确认本地已安装对应客户端');
+                            toast.success(
+                              `正在唤起 ${meta.shortLabel}`,
+                              '若未自动唤醒，请确认本地已安装对应客户端',
+                            );
                           }}
                           title={`直接调起 ${meta.shortLabel} 客户端`}
                         >
@@ -720,7 +759,8 @@ export function ProfilesPage({
                           size="xs"
                           variant="outline"
                           onClick={async () => {
-                            if (await copyToClipboard(url)) toast.success(`已复制 ${meta.shortLabel} 链接`);
+                            if (await copyToClipboard(url))
+                              toast.success(`已复制 ${meta.shortLabel} 链接`);
                           }}
                           title="复制订阅链接"
                         >
@@ -750,7 +790,9 @@ export function ProfilesPage({
             {/* Rotate Token */}
             <div className="flex items-center justify-between rounded-xl border border-rose-200 bg-rose-50/50 px-4 py-3 dark:border-rose-900/60 dark:bg-rose-950/40">
               <div>
-                <p className="text-xs font-semibold text-rose-900 dark:text-rose-200">重置订阅 Token</p>
+                <p className="text-xs font-semibold text-rose-900 dark:text-rose-200">
+                  重置订阅 Token
+                </p>
                 <p className="text-[11px] text-rose-700 dark:text-rose-300">
                   若订阅链接泄露，重置后旧链接将立即返回 404
                 </p>

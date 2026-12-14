@@ -1,8 +1,8 @@
 import {
-  SubDeckBackupEnvelopeSchema,
-  SubDeckBackupPayloadV1Schema,
   type SubDeckBackupEnvelope,
+  SubDeckBackupEnvelopeSchema,
   type SubDeckBackupPayloadV1,
+  SubDeckBackupPayloadV1Schema,
 } from '../models/dtos';
 import {
   base64UrlDecode,
@@ -11,7 +11,7 @@ import {
   getSubtleCrypto,
   utf8ToBytes,
 } from './encoding';
-import { MAX_PBKDF2_ITERATIONS, derivePbkdf2AesKey } from './pbkdf2';
+import { derivePbkdf2AesKey, MAX_PBKDF2_ITERATIONS } from './pbkdf2';
 
 const BACKUP_SALT_BYTES = 16;
 const BACKUP_IV_BYTES = 12;
@@ -30,7 +30,9 @@ export async function encryptBackupEnvelope(
     };
   }
 
-  const salt = globalThis.crypto.getRandomValues(new Uint8Array(new ArrayBuffer(BACKUP_SALT_BYTES)));
+  const salt = globalThis.crypto.getRandomValues(
+    new Uint8Array(new ArrayBuffer(BACKUP_SALT_BYTES)),
+  );
   const iv = globalThis.crypto.getRandomValues(new Uint8Array(new ArrayBuffer(BACKUP_IV_BYTES)));
   const key = await derivePbkdf2AesKey(passphrase, salt, MAX_PBKDF2_ITERATIONS);
   const subtle = getSubtleCrypto();
@@ -76,11 +78,7 @@ export async function decryptBackupEnvelope(
   const ciphertext = base64UrlDecode(envelope.ciphertext);
   const key = await derivePbkdf2AesKey(passphrase, salt, envelope.kdf.iterations);
   const subtle = getSubtleCrypto();
-  const decrypted = await subtle.decrypt(
-    { name: 'AES-GCM', iv },
-    key,
-    ciphertext,
-  );
+  const decrypted = await subtle.decrypt({ name: 'AES-GCM', iv }, key, ciphertext);
   const parsedJson: unknown = JSON.parse(bytesToUtf8(new Uint8Array(decrypted)));
   return SubDeckBackupPayloadV1Schema.parse(parsedJson);
 }

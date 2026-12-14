@@ -84,7 +84,9 @@ export function applyThresholdFolding(
   // Merge folded nodes into sinkGroup (deduplicated)
   const sinkMembers = [...(membersByGroupId.get(sinkGroup.id) ?? [])];
   const existingSinkNodes = new Set(
-    sinkMembers.filter((m): m is { kind: 'node'; nodeId: string } => m.kind === 'node').map((m) => m.nodeId),
+    sinkMembers
+      .filter((m): m is { kind: 'node'; nodeId: string } => m.kind === 'node')
+      .map((m) => m.nodeId),
   );
   for (const nodeId of foldedNodeIds) {
     if (!existingSinkNodes.has(nodeId)) {

@@ -1,11 +1,11 @@
-import { describe, expect, it } from 'vitest';
-import yaml from 'yaml';
 import {
-  OPENCLASH_GENERAL_TEMPLATE_IR,
   createDefaultTemplateIR,
+  OPENCLASH_GENERAL_TEMPLATE_IR,
   type ProxyNode,
   type TemplateIRv1,
 } from '@subdeck/shared';
+import { describe, expect, it } from 'vitest';
+import yaml from 'yaml';
 import { compileTemplate, validateTemplateIR } from '../src/index';
 
 function sampleNodes(): ProxyNode[] {
@@ -88,7 +88,20 @@ describe('Graph Resolution, DAG, Threshold Folding, Chain Cloning & Compilers', 
           name: 'Group B',
           type: 'select',
           hidden: false,
-          members: [{ kind: 'dynamic', matcher: { includeAll: true, regions: [], excludeRegions: [], keywords: [], excludeKeywords: [], sourceIds: [], protocols: [] } }],
+          members: [
+            {
+              kind: 'dynamic',
+              matcher: {
+                includeAll: true,
+                regions: [],
+                excludeRegions: [],
+                keywords: [],
+                excludeKeywords: [],
+                sourceIds: [],
+                protocols: [],
+              },
+            },
+          ],
           dialer: { kind: 'group', groupId: 'g-a' },
           foldWhenWeak: false,
           isFoldableRegionGroup: false,
@@ -242,7 +255,10 @@ describe('Graph Resolution, DAG, Threshold Folding, Chain Cloning & Compilers', 
     expect(doc.dns['respect-rules']).toBe(true);
     expect(doc.dns['fake-ip-filter']).toContain('msftconnecttest.com');
     expect(doc['rule-providers']['builtin-final']).toBeUndefined();
-    expect(doc['rule-providers']['loyal-applications']).toMatchObject({ format: 'yaml', behavior: 'classical' });
+    expect(doc['rule-providers']['loyal-applications']).toMatchObject({
+      format: 'yaml',
+      behavior: 'classical',
+    });
 
     const idxAd = doc.rules.findIndex((r) => r.startsWith('RULE-SET,awavenue-ads,'));
     const idx1111 = doc.rules.findIndex((r) => r.startsWith('IP-CIDR,1.1.1.1/32,'));
@@ -297,7 +313,11 @@ describe('Graph Resolution, DAG, Threshold Folding, Chain Cloning & Compilers', 
     expect(doc.route.rules[0]).toEqual({ action: 'sniff' });
     expect(doc.route.rules[1]).toEqual({ protocol: 'dns', action: 'hijack-dns' });
     expect(doc.route.rules.some((r) => r.action === 'reject')).toBe(true);
-    expect(doc.route.rule_set.some((rs) => rs.url === 'https://sub.example.com/ruleset/acl-ban-program-ad.json')).toBe(true);
+    expect(
+      doc.route.rule_set.some(
+        (rs) => rs.url === 'https://sub.example.com/ruleset/acl-ban-program-ad.json',
+      ),
+    ).toBe(true);
     expect(res.diagnostics.some((d) => d.code === 'SINGBOX_GROUP_TYPE_DEGRADED')).toBe(true);
     expect(res.diagnostics.some((d) => d.code === 'NODE_PROTOCOL_UNSUPPORTED')).toBe(true); // xhttp skipped on Sing-box
 
@@ -319,7 +339,20 @@ describe('Graph Resolution, DAG, Threshold Folding, Chain Cloning & Compilers', 
           name: 'Empty Auto',
           type: 'url-test',
           hidden: false,
-          members: [{ kind: 'dynamic', matcher: { includeAll: false, regions: ['AQ'], excludeRegions: [], keywords: [], excludeKeywords: [], sourceIds: [], protocols: [] } }],
+          members: [
+            {
+              kind: 'dynamic',
+              matcher: {
+                includeAll: false,
+                regions: ['AQ'],
+                excludeRegions: [],
+                keywords: [],
+                excludeKeywords: [],
+                sourceIds: [],
+                protocols: [],
+              },
+            },
+          ],
           dialer: null,
           foldWhenWeak: false,
           isFoldableRegionGroup: false,

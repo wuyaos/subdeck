@@ -29,7 +29,11 @@ export const BUILTIN_TARGET_META: Record<
 > = {
   DIRECT: { label: 'DIRECT 直连', desc: '不经过代理直接连接目标地址', tone: 'emerald' },
   REJECT: { label: 'REJECT 拦截', desc: '拒绝连接请求，常用于广告与追踪拦截', tone: 'rose' },
-  REJECT_DROP: { label: 'REJECT_DROP 丢弃', desc: '静默丢弃数据包，不返回拒绝响应', tone: 'neutral' },
+  REJECT_DROP: {
+    label: 'REJECT_DROP 丢弃',
+    desc: '静默丢弃数据包，不返回拒绝响应',
+    tone: 'neutral',
+  },
 };
 
 export const CATEGORY_LABELS: Record<RuleSetCategory, string> = {

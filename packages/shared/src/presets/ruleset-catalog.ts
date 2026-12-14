@@ -81,8 +81,17 @@ export const OPENCLASH_RULESET_CATALOG: readonly CatalogRuleSetEntry[] = [
     useLiveConverter: false,
     caveat: '包含 10 条带双反斜杠转义的 DOMAIN-REGEX 规则',
     sources: {
-      mihomo: { url: `${OC_RAW}/rules/android-block.list`, behavior: 'classical', format: 'text', intervalSec: 86400 },
-      singbox: { url: `${OC_RAW}/sing-box/rule-set/android-block.json`, format: 'source', updateInterval: '24h' },
+      mihomo: {
+        url: `${OC_RAW}/rules/android-block.list`,
+        behavior: 'classical',
+        format: 'text',
+        intervalSec: 86400,
+      },
+      singbox: {
+        url: `${OC_RAW}/sing-box/rule-set/android-block.json`,
+        format: 'source',
+        updateInterval: '24h',
+      },
     },
   },
   {
@@ -102,7 +111,12 @@ export const OPENCLASH_RULESET_CATALOG: readonly CatalogRuleSetEntry[] = [
       note: '近似映射 MetaCubeX category-ads-all.srs',
     },
     sources: {
-      mihomo: { url: `${ACL_RAW}/BanAD.list`, behavior: 'classical', format: 'text', intervalSec: 86400 },
+      mihomo: {
+        url: `${ACL_RAW}/BanAD.list`,
+        behavior: 'classical',
+        format: 'text',
+        intervalSec: 86400,
+      },
     },
   },
   {
@@ -116,7 +130,12 @@ export const OPENCLASH_RULESET_CATALOG: readonly CatalogRuleSetEntry[] = [
     noResolve: true,
     useLiveConverter: true,
     sources: {
-      mihomo: { url: `${ACL_RAW}/BanProgramAD.list`, behavior: 'classical', format: 'text', intervalSec: 86400 },
+      mihomo: {
+        url: `${ACL_RAW}/BanProgramAD.list`,
+        behavior: 'classical',
+        format: 'text',
+        intervalSec: 86400,
+      },
     },
   },
   {
@@ -130,7 +149,12 @@ export const OPENCLASH_RULESET_CATALOG: readonly CatalogRuleSetEntry[] = [
     noResolve: true,
     useLiveConverter: true,
     sources: {
-      mihomo: { url: `${ACL_RAW}/BanEasyListChina.list`, behavior: 'classical', format: 'text', intervalSec: 86400 },
+      mihomo: {
+        url: `${ACL_RAW}/BanEasyListChina.list`,
+        behavior: 'classical',
+        format: 'text',
+        intervalSec: 86400,
+      },
     },
   },
   {
@@ -144,7 +168,12 @@ export const OPENCLASH_RULESET_CATALOG: readonly CatalogRuleSetEntry[] = [
     noResolve: true,
     useLiveConverter: true,
     sources: {
-      mihomo: { url: `${ACL_RAW}/BanEasyPrivacy.list`, behavior: 'classical', format: 'text', intervalSec: 86400 },
+      mihomo: {
+        url: `${ACL_RAW}/BanEasyPrivacy.list`,
+        behavior: 'classical',
+        format: 'text',
+        intervalSec: 86400,
+      },
     },
   },
   {
@@ -182,7 +211,12 @@ export const OPENCLASH_RULESET_CATALOG: readonly CatalogRuleSetEntry[] = [
     noResolve: true,
     useLiveConverter: false,
     sources: {
-      mihomo: { url: `${BM7_RAW}/Facebook/Facebook.list`, behavior: 'classical', format: 'text', intervalSec: 86400 },
+      mihomo: {
+        url: `${BM7_RAW}/Facebook/Facebook.list`,
+        behavior: 'classical',
+        format: 'text',
+        intervalSec: 86400,
+      },
       singbox: { url: `${MCX_SING}/geosite/facebook.srs`, format: 'binary', updateInterval: '24h' },
     },
   },
@@ -197,8 +231,17 @@ export const OPENCLASH_RULESET_CATALOG: readonly CatalogRuleSetEntry[] = [
     noResolve: true,
     useLiveConverter: false,
     sources: {
-      mihomo: { url: `${OC_RAW}/rules/custom-proxy.list`, behavior: 'classical', format: 'text', intervalSec: 86400 },
-      singbox: { url: `${OC_RAW}/sing-box/rule-set/custom-proxy.json`, format: 'source', updateInterval: '24h' },
+      mihomo: {
+        url: `${OC_RAW}/rules/custom-proxy.list`,
+        behavior: 'classical',
+        format: 'text',
+        intervalSec: 86400,
+      },
+      singbox: {
+        url: `${OC_RAW}/sing-box/rule-set/custom-proxy.json`,
+        format: 'source',
+        updateInterval: '24h',
+      },
     },
   },
   {
@@ -212,8 +255,17 @@ export const OPENCLASH_RULESET_CATALOG: readonly CatalogRuleSetEntry[] = [
     noResolve: true,
     useLiveConverter: false,
     sources: {
-      mihomo: { url: `${OC_RAW}/rules/pt-proxy.list`, behavior: 'classical', format: 'text', intervalSec: 86400 },
-      singbox: { url: `${OC_RAW}/sing-box/rule-set/pt-proxy.json`, format: 'source', updateInterval: '24h' },
+      mihomo: {
+        url: `${OC_RAW}/rules/pt-proxy.list`,
+        behavior: 'classical',
+        format: 'text',
+        intervalSec: 86400,
+      },
+      singbox: {
+        url: `${OC_RAW}/sing-box/rule-set/pt-proxy.json`,
+        format: 'source',
+        updateInterval: '24h',
+      },
     },
   },
   {
@@ -228,8 +280,17 @@ export const OPENCLASH_RULESET_CATALOG: readonly CatalogRuleSetEntry[] = [
     useLiveConverter: false,
     caveat: '包含 1.1.1.1/32 与 8.8.8.8/32；且含 4 条 URL-REGEX（Sing-box 编译时将跳过并告警）',
     sources: {
-      mihomo: { url: `${OC_RAW}/rules/pt.list`, behavior: 'classical', format: 'text', intervalSec: 86400 },
-      singbox: { url: `${OC_RAW}/sing-box/rule-set/pt.json`, format: 'source', updateInterval: '24h' },
+      mihomo: {
+        url: `${OC_RAW}/rules/pt.list`,
+        behavior: 'classical',
+        format: 'text',
+        intervalSec: 86400,
+      },
+      singbox: {
+        url: `${OC_RAW}/sing-box/rule-set/pt.json`,
+        format: 'source',
+        updateInterval: '24h',
+      },
     },
   },
   {
@@ -243,8 +304,17 @@ export const OPENCLASH_RULESET_CATALOG: readonly CatalogRuleSetEntry[] = [
     noResolve: true,
     useLiveConverter: false,
     sources: {
-      mihomo: { url: `${OC_RAW}/rules/custom-direct.list`, behavior: 'classical', format: 'text', intervalSec: 86400 },
-      singbox: { url: `${OC_RAW}/sing-box/rule-set/custom-direct.json`, format: 'source', updateInterval: '24h' },
+      mihomo: {
+        url: `${OC_RAW}/rules/custom-direct.list`,
+        behavior: 'classical',
+        format: 'text',
+        intervalSec: 86400,
+      },
+      singbox: {
+        url: `${OC_RAW}/sing-box/rule-set/custom-direct.json`,
+        format: 'source',
+        updateInterval: '24h',
+      },
     },
   },
   {
@@ -258,7 +328,12 @@ export const OPENCLASH_RULESET_CATALOG: readonly CatalogRuleSetEntry[] = [
     noResolve: true,
     useLiveConverter: false,
     sources: {
-      mihomo: { url: `${ACL_RAW}/LocalAreaNetwork.list`, behavior: 'classical', format: 'text', intervalSec: 86400 },
+      mihomo: {
+        url: `${ACL_RAW}/LocalAreaNetwork.list`,
+        behavior: 'classical',
+        format: 'text',
+        intervalSec: 86400,
+      },
       singbox: { url: `${MCX_SING}/geosite/private.srs`, format: 'binary', updateInterval: '24h' },
     },
   },
@@ -273,13 +348,19 @@ export const OPENCLASH_RULESET_CATALOG: readonly CatalogRuleSetEntry[] = [
     noResolve: true,
     useLiveConverter: true,
     sources: {
-      mihomo: { url: `${ACL_RAW}/UnBan.list`, behavior: 'classical', format: 'text', intervalSec: 86400 },
+      mihomo: {
+        url: `${ACL_RAW}/UnBan.list`,
+        behavior: 'classical',
+        format: 'text',
+        intervalSec: 86400,
+      },
     },
   },
   {
     id: 'oc-ai',
     name: 'OpenClash AI 补充',
-    description: 'OpenClash-Rules AI 客户端进程与服务域名补充规则（OpenAI / Claude / Codex / Cursor 等）',
+    description:
+      'OpenClash-Rules AI 客户端进程与服务域名补充规则（OpenAI / Claude / Codex / Cursor 等）',
     origin: 'openclash-rules',
     collection: 'openclash',
     category: 'ai',
@@ -287,7 +368,12 @@ export const OPENCLASH_RULESET_CATALOG: readonly CatalogRuleSetEntry[] = [
     noResolve: true,
     useLiveConverter: true,
     sources: {
-      mihomo: { url: `${OC_RAW}/rules/ai.list`, behavior: 'classical', format: 'text', intervalSec: 86400 },
+      mihomo: {
+        url: `${OC_RAW}/rules/ai.list`,
+        behavior: 'classical',
+        format: 'text',
+        intervalSec: 86400,
+      },
     },
   },
   {
@@ -326,7 +412,12 @@ export const OPENCLASH_RULESET_CATALOG: readonly CatalogRuleSetEntry[] = [
     noResolve: true,
     useLiveConverter: true,
     sources: {
-      mihomo: { url: 'https://raw.githubusercontent.com/VPSDance/ai-proxy-rules/main/rules/clash/google-ai.yaml', behavior: 'classical', format: 'yaml', intervalSec: 86400 },
+      mihomo: {
+        url: 'https://raw.githubusercontent.com/VPSDance/ai-proxy-rules/main/rules/clash/google-ai.yaml',
+        behavior: 'classical',
+        format: 'yaml',
+        intervalSec: 86400,
+      },
     },
   },
   {
@@ -340,7 +431,12 @@ export const OPENCLASH_RULESET_CATALOG: readonly CatalogRuleSetEntry[] = [
     noResolve: true,
     useLiveConverter: true,
     sources: {
-      mihomo: { url: 'https://raw.githubusercontent.com/VPSDance/ai-proxy-rules/main/rules/clash/cursor.yaml', behavior: 'classical', format: 'yaml', intervalSec: 86400 },
+      mihomo: {
+        url: 'https://raw.githubusercontent.com/VPSDance/ai-proxy-rules/main/rules/clash/cursor.yaml',
+        behavior: 'classical',
+        format: 'yaml',
+        intervalSec: 86400,
+      },
     },
   },
   {
@@ -354,7 +450,12 @@ export const OPENCLASH_RULESET_CATALOG: readonly CatalogRuleSetEntry[] = [
     noResolve: true,
     useLiveConverter: true,
     sources: {
-      mihomo: { url: 'https://raw.githubusercontent.com/VPSDance/ai-proxy-rules/main/rules/clash/windsurf.yaml', behavior: 'classical', format: 'yaml', intervalSec: 86400 },
+      mihomo: {
+        url: 'https://raw.githubusercontent.com/VPSDance/ai-proxy-rules/main/rules/clash/windsurf.yaml',
+        behavior: 'classical',
+        format: 'yaml',
+        intervalSec: 86400,
+      },
     },
   },
   {
@@ -368,7 +469,12 @@ export const OPENCLASH_RULESET_CATALOG: readonly CatalogRuleSetEntry[] = [
     noResolve: true,
     useLiveConverter: true,
     sources: {
-      mihomo: { url: 'https://raw.githubusercontent.com/10ium/clash_rules/main/Ai.yaml', behavior: 'classical', format: 'yaml', intervalSec: 86400 },
+      mihomo: {
+        url: 'https://raw.githubusercontent.com/10ium/clash_rules/main/Ai.yaml',
+        behavior: 'classical',
+        format: 'yaml',
+        intervalSec: 86400,
+      },
     },
   },
   {
@@ -382,8 +488,17 @@ export const OPENCLASH_RULESET_CATALOG: readonly CatalogRuleSetEntry[] = [
     noResolve: true,
     useLiveConverter: false,
     sources: {
-      mihomo: { url: `${OC_RAW}/rules/developer.list`, behavior: 'classical', format: 'text', intervalSec: 86400 },
-      singbox: { url: `${OC_RAW}/sing-box/rule-set/developer.json`, format: 'source', updateInterval: '24h' },
+      mihomo: {
+        url: `${OC_RAW}/rules/developer.list`,
+        behavior: 'classical',
+        format: 'text',
+        intervalSec: 86400,
+      },
+      singbox: {
+        url: `${OC_RAW}/sing-box/rule-set/developer.json`,
+        format: 'source',
+        updateInterval: '24h',
+      },
     },
   },
   {
@@ -403,7 +518,12 @@ export const OPENCLASH_RULESET_CATALOG: readonly CatalogRuleSetEntry[] = [
       note: '近似映射 MetaCubeX category-dev.srs',
     },
     sources: {
-      mihomo: { url: `${ACL_RAW}/Ruleset/Developer.list`, behavior: 'classical', format: 'text', intervalSec: 86400 },
+      mihomo: {
+        url: `${ACL_RAW}/Ruleset/Developer.list`,
+        behavior: 'classical',
+        format: 'text',
+        intervalSec: 86400,
+      },
     },
   },
   {
@@ -417,7 +537,12 @@ export const OPENCLASH_RULESET_CATALOG: readonly CatalogRuleSetEntry[] = [
     noResolve: true,
     useLiveConverter: false,
     sources: {
-      mihomo: { url: `${ACL_RAW}/Ruleset/Docker.list`, behavior: 'classical', format: 'text', intervalSec: 86400 },
+      mihomo: {
+        url: `${ACL_RAW}/Ruleset/Docker.list`,
+        behavior: 'classical',
+        format: 'text',
+        intervalSec: 86400,
+      },
       singbox: { url: `${MCX_SING}/geosite/docker.srs`, format: 'binary', updateInterval: '24h' },
     },
   },
@@ -432,8 +557,17 @@ export const OPENCLASH_RULESET_CATALOG: readonly CatalogRuleSetEntry[] = [
     noResolve: true,
     useLiveConverter: false,
     sources: {
-      mihomo: { url: `${ACL_RAW}/Ruleset/JetBrains.list`, behavior: 'classical', format: 'text', intervalSec: 86400 },
-      singbox: { url: `${MCX_SING}/geosite/jetbrains.srs`, format: 'binary', updateInterval: '24h' },
+      mihomo: {
+        url: `${ACL_RAW}/Ruleset/JetBrains.list`,
+        behavior: 'classical',
+        format: 'text',
+        intervalSec: 86400,
+      },
+      singbox: {
+        url: `${MCX_SING}/geosite/jetbrains.srs`,
+        format: 'binary',
+        updateInterval: '24h',
+      },
     },
   },
   {
@@ -453,7 +587,12 @@ export const OPENCLASH_RULESET_CATALOG: readonly CatalogRuleSetEntry[] = [
       note: 'MetaCubeX bilibili.srs 范围更广（含大陆主站），精确 HMT 子集建议使用实时转换',
     },
     sources: {
-      mihomo: { url: `${ACL_RAW}/Ruleset/BilibiliHMT.list`, behavior: 'classical', format: 'text', intervalSec: 86400 },
+      mihomo: {
+        url: `${ACL_RAW}/Ruleset/BilibiliHMT.list`,
+        behavior: 'classical',
+        format: 'text',
+        intervalSec: 86400,
+      },
     },
   },
   {
@@ -467,7 +606,12 @@ export const OPENCLASH_RULESET_CATALOG: readonly CatalogRuleSetEntry[] = [
     noResolve: true,
     useLiveConverter: true,
     sources: {
-      mihomo: { url: `${ACL_RAW}/ProxyMedia.list`, behavior: 'classical', format: 'text', intervalSec: 86400 },
+      mihomo: {
+        url: `${ACL_RAW}/ProxyMedia.list`,
+        behavior: 'classical',
+        format: 'text',
+        intervalSec: 86400,
+      },
     },
   },
   {
@@ -481,8 +625,17 @@ export const OPENCLASH_RULESET_CATALOG: readonly CatalogRuleSetEntry[] = [
     noResolve: true,
     useLiveConverter: false,
     sources: {
-      mihomo: { url: `${OC_RAW}/rules/scraper-nojp.list`, behavior: 'classical', format: 'text', intervalSec: 86400 },
-      singbox: { url: `${OC_RAW}/sing-box/rule-set/scraper-nojp.json`, format: 'source', updateInterval: '24h' },
+      mihomo: {
+        url: `${OC_RAW}/rules/scraper-nojp.list`,
+        behavior: 'classical',
+        format: 'text',
+        intervalSec: 86400,
+      },
+      singbox: {
+        url: `${OC_RAW}/sing-box/rule-set/scraper-nojp.json`,
+        format: 'source',
+        updateInterval: '24h',
+      },
     },
   },
   {
@@ -496,8 +649,17 @@ export const OPENCLASH_RULESET_CATALOG: readonly CatalogRuleSetEntry[] = [
     noResolve: true,
     useLiveConverter: false,
     sources: {
-      mihomo: { url: `${OC_RAW}/rules/scraper-jp.list`, behavior: 'classical', format: 'text', intervalSec: 86400 },
-      singbox: { url: `${OC_RAW}/sing-box/rule-set/scraper-jp.json`, format: 'source', updateInterval: '24h' },
+      mihomo: {
+        url: `${OC_RAW}/rules/scraper-jp.list`,
+        behavior: 'classical',
+        format: 'text',
+        intervalSec: 86400,
+      },
+      singbox: {
+        url: `${OC_RAW}/sing-box/rule-set/scraper-jp.json`,
+        format: 'source',
+        updateInterval: '24h',
+      },
     },
   },
   {
@@ -511,7 +673,12 @@ export const OPENCLASH_RULESET_CATALOG: readonly CatalogRuleSetEntry[] = [
     noResolve: true,
     useLiveConverter: false,
     sources: {
-      mihomo: { url: `${ACL_RAW}/Telegram.list`, behavior: 'classical', format: 'text', intervalSec: 86400 },
+      mihomo: {
+        url: `${ACL_RAW}/Telegram.list`,
+        behavior: 'classical',
+        format: 'text',
+        intervalSec: 86400,
+      },
       singbox: { url: `${MCX_SING}/geosite/telegram.srs`, format: 'binary', updateInterval: '24h' },
     },
   },
@@ -526,7 +693,12 @@ export const OPENCLASH_RULESET_CATALOG: readonly CatalogRuleSetEntry[] = [
     noResolve: true,
     useLiveConverter: false,
     sources: {
-      mihomo: { url: `${ACL_RAW}/OneDrive.list`, behavior: 'classical', format: 'text', intervalSec: 86400 },
+      mihomo: {
+        url: `${ACL_RAW}/OneDrive.list`,
+        behavior: 'classical',
+        format: 'text',
+        intervalSec: 86400,
+      },
       singbox: { url: `${MCX_SING}/geosite/onedrive.srs`, format: 'binary', updateInterval: '24h' },
     },
   },
@@ -541,8 +713,17 @@ export const OPENCLASH_RULESET_CATALOG: readonly CatalogRuleSetEntry[] = [
     noResolve: true,
     useLiveConverter: false,
     sources: {
-      mihomo: { url: `${ACL_RAW}/Microsoft.list`, behavior: 'classical', format: 'text', intervalSec: 86400 },
-      singbox: { url: `${MCX_SING}/geosite/microsoft.srs`, format: 'binary', updateInterval: '24h' },
+      mihomo: {
+        url: `${ACL_RAW}/Microsoft.list`,
+        behavior: 'classical',
+        format: 'text',
+        intervalSec: 86400,
+      },
+      singbox: {
+        url: `${MCX_SING}/geosite/microsoft.srs`,
+        format: 'binary',
+        updateInterval: '24h',
+      },
     },
   },
   {
@@ -556,7 +737,12 @@ export const OPENCLASH_RULESET_CATALOG: readonly CatalogRuleSetEntry[] = [
     noResolve: true,
     useLiveConverter: true,
     sources: {
-      mihomo: { url: `${ACL_RAW}/Ruleset/GoogleFCM.list`, behavior: 'classical', format: 'text', intervalSec: 86400 },
+      mihomo: {
+        url: `${ACL_RAW}/Ruleset/GoogleFCM.list`,
+        behavior: 'classical',
+        format: 'text',
+        intervalSec: 86400,
+      },
     },
   },
   {
@@ -570,7 +756,12 @@ export const OPENCLASH_RULESET_CATALOG: readonly CatalogRuleSetEntry[] = [
     noResolve: true,
     useLiveConverter: false,
     sources: {
-      mihomo: { url: `${BM7_RAW}/Google/Google.list`, behavior: 'classical', format: 'text', intervalSec: 86400 },
+      mihomo: {
+        url: `${BM7_RAW}/Google/Google.list`,
+        behavior: 'classical',
+        format: 'text',
+        intervalSec: 86400,
+      },
       singbox: { url: `${MCX_SING}/geosite/google.srs`, format: 'binary', updateInterval: '24h' },
     },
   },
@@ -585,7 +776,12 @@ export const OPENCLASH_RULESET_CATALOG: readonly CatalogRuleSetEntry[] = [
     noResolve: true,
     useLiveConverter: false,
     sources: {
-      mihomo: { url: `${ACL_RAW}/ProxyGFWlist.list`, behavior: 'classical', format: 'text', intervalSec: 86400 },
+      mihomo: {
+        url: `${ACL_RAW}/ProxyGFWlist.list`,
+        behavior: 'classical',
+        format: 'text',
+        intervalSec: 86400,
+      },
       singbox: { url: `${MCX_SING}/geosite/gfw.srs`, format: 'binary', updateInterval: '24h' },
     },
   },
@@ -606,7 +802,12 @@ export const OPENCLASH_RULESET_CATALOG: readonly CatalogRuleSetEntry[] = [
       note: '近似映射 MetaCubeX geolocation-!cn.srs',
     },
     sources: {
-      mihomo: { url: `${ACL_RAW}/ProxyLite.list`, behavior: 'classical', format: 'text', intervalSec: 86400 },
+      mihomo: {
+        url: `${ACL_RAW}/ProxyLite.list`,
+        behavior: 'classical',
+        format: 'text',
+        intervalSec: 86400,
+      },
     },
   },
   {
@@ -620,7 +821,12 @@ export const OPENCLASH_RULESET_CATALOG: readonly CatalogRuleSetEntry[] = [
     noResolve: true,
     useLiveConverter: false,
     sources: {
-      mihomo: { url: `${ACL_RAW}/Ruleset/SteamCN.list`, behavior: 'classical', format: 'text', intervalSec: 86400 },
+      mihomo: {
+        url: `${ACL_RAW}/Ruleset/SteamCN.list`,
+        behavior: 'classical',
+        format: 'text',
+        intervalSec: 86400,
+      },
       singbox: { url: `${MCX_SING}/geosite/steam@cn.srs`, format: 'binary', updateInterval: '24h' },
     },
   },
@@ -692,8 +898,17 @@ export const OPENCLASH_RULESET_CATALOG: readonly CatalogRuleSetEntry[] = [
     noResolve: true,
     useLiveConverter: false,
     sources: {
-      mihomo: { url: `${ACL_RAW}/GoogleCN.list`, behavior: 'classical', format: 'text', intervalSec: 86400 },
-      singbox: { url: `${MCX_SING}/geosite/google-cn.srs`, format: 'binary', updateInterval: '24h' },
+      mihomo: {
+        url: `${ACL_RAW}/GoogleCN.list`,
+        behavior: 'classical',
+        format: 'text',
+        intervalSec: 86400,
+      },
+      singbox: {
+        url: `${MCX_SING}/geosite/google-cn.srs`,
+        format: 'binary',
+        updateInterval: '24h',
+      },
     },
   },
   {
@@ -707,7 +922,12 @@ export const OPENCLASH_RULESET_CATALOG: readonly CatalogRuleSetEntry[] = [
     noResolve: true,
     useLiveConverter: false,
     sources: {
-      mihomo: { url: `${ACL_RAW}/ChinaDomain.list`, behavior: 'classical', format: 'text', intervalSec: 86400 },
+      mihomo: {
+        url: `${ACL_RAW}/ChinaDomain.list`,
+        behavior: 'classical',
+        format: 'text',
+        intervalSec: 86400,
+      },
       singbox: { url: `${MCX_SING}/geosite/cn.srs`, format: 'binary', updateInterval: '24h' },
     },
   },
@@ -722,7 +942,12 @@ export const OPENCLASH_RULESET_CATALOG: readonly CatalogRuleSetEntry[] = [
     noResolve: true,
     useLiveConverter: true,
     sources: {
-      mihomo: { url: `${ACL_RAW}/Download.list`, behavior: 'classical', format: 'text', intervalSec: 86400 },
+      mihomo: {
+        url: `${ACL_RAW}/Download.list`,
+        behavior: 'classical',
+        format: 'text',
+        intervalSec: 86400,
+      },
     },
   },
   {
@@ -736,7 +961,12 @@ export const OPENCLASH_RULESET_CATALOG: readonly CatalogRuleSetEntry[] = [
     noResolve: true,
     useLiveConverter: false,
     sources: {
-      mihomo: { url: `${ACL_RAW}/ChinaIp.list`, behavior: 'classical', format: 'text', intervalSec: 86400 },
+      mihomo: {
+        url: `${ACL_RAW}/ChinaIp.list`,
+        behavior: 'classical',
+        format: 'text',
+        intervalSec: 86400,
+      },
       singbox: { url: `${MCX_SING}/geoip/cn.srs`, format: 'binary', updateInterval: '24h' },
     },
   },
@@ -757,7 +987,12 @@ export const OPENCLASH_RULESET_CATALOG: readonly CatalogRuleSetEntry[] = [
       note: '近似映射 MetaCubeX geoip/cn.srs 超集',
     },
     sources: {
-      mihomo: { url: `${ACL_RAW}/ChinaCompanyIp.list`, behavior: 'classical', format: 'text', intervalSec: 86400 },
+      mihomo: {
+        url: `${ACL_RAW}/ChinaCompanyIp.list`,
+        behavior: 'classical',
+        format: 'text',
+        intervalSec: 86400,
+      },
     },
   },
   {
@@ -772,8 +1007,17 @@ export const OPENCLASH_RULESET_CATALOG: readonly CatalogRuleSetEntry[] = [
     useLiveConverter: false,
     caveat: '包含 3 条带双反斜杠转义的 DOMAIN-REGEX 规则',
     sources: {
-      mihomo: { url: `${OC_RAW}/rules/androidcn-allow.list`, behavior: 'classical', format: 'text', intervalSec: 86400 },
-      singbox: { url: `${OC_RAW}/sing-box/rule-set/androidcn-allow.json`, format: 'source', updateInterval: '24h' },
+      mihomo: {
+        url: `${OC_RAW}/rules/androidcn-allow.list`,
+        behavior: 'classical',
+        format: 'text',
+        intervalSec: 86400,
+      },
+      singbox: {
+        url: `${OC_RAW}/sing-box/rule-set/androidcn-allow.json`,
+        format: 'source',
+        updateInterval: '24h',
+      },
     },
   },
   {
@@ -817,7 +1061,12 @@ export const YOUKO_RULESET_CATALOG: readonly CatalogRuleSetEntry[] = [
     noResolve: false,
     useLiveConverter: true,
     sources: {
-      mihomo: { url: YOUKO_EMBY_DIRECT_URL, behavior: 'classical', format: 'yaml', intervalSec: 86400 },
+      mihomo: {
+        url: YOUKO_EMBY_DIRECT_URL,
+        behavior: 'classical',
+        format: 'yaml',
+        intervalSec: 86400,
+      },
     },
   },
   {
@@ -831,7 +1080,12 @@ export const YOUKO_RULESET_CATALOG: readonly CatalogRuleSetEntry[] = [
     noResolve: false,
     useLiveConverter: true,
     sources: {
-      mihomo: { url: YOUKO_EMBY_PROXY_URL, behavior: 'classical', format: 'yaml', intervalSec: 86400 },
+      mihomo: {
+        url: YOUKO_EMBY_PROXY_URL,
+        behavior: 'classical',
+        format: 'yaml',
+        intervalSec: 86400,
+      },
     },
   },
   {
@@ -845,7 +1099,12 @@ export const YOUKO_RULESET_CATALOG: readonly CatalogRuleSetEntry[] = [
     noResolve: false,
     useLiveConverter: true,
     sources: {
-      mihomo: { url: `${BM7_RAW}/AdvertisingLite/AdvertisingLite.yaml`, behavior: 'classical', format: 'yaml', intervalSec: 86400 },
+      mihomo: {
+        url: `${BM7_RAW}/AdvertisingLite/AdvertisingLite.yaml`,
+        behavior: 'classical',
+        format: 'yaml',
+        intervalSec: 86400,
+      },
     },
   },
   {
@@ -859,7 +1118,12 @@ export const YOUKO_RULESET_CATALOG: readonly CatalogRuleSetEntry[] = [
     noResolve: false,
     useLiveConverter: true,
     sources: {
-      mihomo: { url: `${BM7_RAW}/Privacy/Privacy.yaml`, behavior: 'classical', format: 'yaml', intervalSec: 86400 },
+      mihomo: {
+        url: `${BM7_RAW}/Privacy/Privacy.yaml`,
+        behavior: 'classical',
+        format: 'yaml',
+        intervalSec: 86400,
+      },
     },
   },
   {
@@ -873,7 +1137,12 @@ export const YOUKO_RULESET_CATALOG: readonly CatalogRuleSetEntry[] = [
     noResolve: false,
     useLiveConverter: true,
     sources: {
-      mihomo: { url: `${ACC_RAW}/BlockHttpDNSPlus/BlockHttpDNSPlus.yaml`, behavior: 'classical', format: 'yaml', intervalSec: 86400 },
+      mihomo: {
+        url: `${ACC_RAW}/BlockHttpDNSPlus/BlockHttpDNSPlus.yaml`,
+        behavior: 'classical',
+        format: 'yaml',
+        intervalSec: 86400,
+      },
     },
   },
   {
@@ -887,7 +1156,12 @@ export const YOUKO_RULESET_CATALOG: readonly CatalogRuleSetEntry[] = [
     noResolve: false,
     useLiveConverter: true,
     sources: {
-      mihomo: { url: `${ACC_RAW}/ChinaDNS/ChinaDNS_Domain.yaml`, behavior: 'domain', format: 'yaml', intervalSec: 86400 },
+      mihomo: {
+        url: `${ACC_RAW}/ChinaDNS/ChinaDNS_Domain.yaml`,
+        behavior: 'domain',
+        format: 'yaml',
+        intervalSec: 86400,
+      },
     },
   },
   {
@@ -901,7 +1175,12 @@ export const YOUKO_RULESET_CATALOG: readonly CatalogRuleSetEntry[] = [
     noResolve: true,
     useLiveConverter: true,
     sources: {
-      mihomo: { url: `${ACC_RAW}/ChinaDNS/ChinaDNS_IP.yaml`, behavior: 'ipcidr', format: 'yaml', intervalSec: 86400 },
+      mihomo: {
+        url: `${ACC_RAW}/ChinaDNS/ChinaDNS_IP.yaml`,
+        behavior: 'ipcidr',
+        format: 'yaml',
+        intervalSec: 86400,
+      },
     },
   },
   {
@@ -915,7 +1194,12 @@ export const YOUKO_RULESET_CATALOG: readonly CatalogRuleSetEntry[] = [
     noResolve: false,
     useLiveConverter: true,
     sources: {
-      mihomo: { url: `${ACC_RAW}/HijackingPlus/HijackingPlus.yaml`, behavior: 'classical', format: 'yaml', intervalSec: 86400 },
+      mihomo: {
+        url: `${ACC_RAW}/HijackingPlus/HijackingPlus.yaml`,
+        behavior: 'classical',
+        format: 'yaml',
+        intervalSec: 86400,
+      },
     },
   },
   {
@@ -929,7 +1213,12 @@ export const YOUKO_RULESET_CATALOG: readonly CatalogRuleSetEntry[] = [
     noResolve: false,
     useLiveConverter: true,
     sources: {
-      mihomo: { url: `${ACC_RAW}/Gemini/Gemini_Domain.yaml`, behavior: 'domain', format: 'yaml', intervalSec: 86400 },
+      mihomo: {
+        url: `${ACC_RAW}/Gemini/Gemini_Domain.yaml`,
+        behavior: 'domain',
+        format: 'yaml',
+        intervalSec: 86400,
+      },
     },
   },
   {
@@ -943,7 +1232,12 @@ export const YOUKO_RULESET_CATALOG: readonly CatalogRuleSetEntry[] = [
     noResolve: false,
     useLiveConverter: true,
     sources: {
-      mihomo: { url: `${ACC_RAW}/Grok/Grok_Domain.yaml`, behavior: 'domain', format: 'yaml', intervalSec: 86400 },
+      mihomo: {
+        url: `${ACC_RAW}/Grok/Grok_Domain.yaml`,
+        behavior: 'domain',
+        format: 'yaml',
+        intervalSec: 86400,
+      },
     },
   },
   {
@@ -957,7 +1251,12 @@ export const YOUKO_RULESET_CATALOG: readonly CatalogRuleSetEntry[] = [
     noResolve: false,
     useLiveConverter: true,
     sources: {
-      mihomo: { url: `${ACC_RAW}/Copilot/Copilot_Domain.yaml`, behavior: 'domain', format: 'yaml', intervalSec: 86400 },
+      mihomo: {
+        url: `${ACC_RAW}/Copilot/Copilot_Domain.yaml`,
+        behavior: 'domain',
+        format: 'yaml',
+        intervalSec: 86400,
+      },
     },
   },
   {
@@ -971,7 +1270,12 @@ export const YOUKO_RULESET_CATALOG: readonly CatalogRuleSetEntry[] = [
     noResolve: false,
     useLiveConverter: true,
     sources: {
-      mihomo: { url: `${ACC_RAW}/AppleAI/AppleAI_Domain.yaml`, behavior: 'domain', format: 'yaml', intervalSec: 86400 },
+      mihomo: {
+        url: `${ACC_RAW}/AppleAI/AppleAI_Domain.yaml`,
+        behavior: 'domain',
+        format: 'yaml',
+        intervalSec: 86400,
+      },
     },
   },
   {
@@ -985,7 +1289,12 @@ export const YOUKO_RULESET_CATALOG: readonly CatalogRuleSetEntry[] = [
     noResolve: false,
     useLiveConverter: false,
     sources: {
-      mihomo: { url: `${BM7_RAW}/OpenAI/OpenAI.yaml`, behavior: 'classical', format: 'yaml', intervalSec: 86400 },
+      mihomo: {
+        url: `${BM7_RAW}/OpenAI/OpenAI.yaml`,
+        behavior: 'classical',
+        format: 'yaml',
+        intervalSec: 86400,
+      },
       singbox: { url: `${MCX_SING}/geosite/openai.srs`, format: 'binary', updateInterval: '24h' },
     },
   },
@@ -1000,8 +1309,17 @@ export const YOUKO_RULESET_CATALOG: readonly CatalogRuleSetEntry[] = [
     noResolve: false,
     useLiveConverter: false,
     sources: {
-      mihomo: { url: `${BM7_RAW}/Claude/Claude.yaml`, behavior: 'classical', format: 'yaml', intervalSec: 86400 },
-      singbox: { url: `${MCX_SING}/geosite/anthropic.srs`, format: 'binary', updateInterval: '24h' },
+      mihomo: {
+        url: `${BM7_RAW}/Claude/Claude.yaml`,
+        behavior: 'classical',
+        format: 'yaml',
+        intervalSec: 86400,
+      },
+      singbox: {
+        url: `${MCX_SING}/geosite/anthropic.srs`,
+        format: 'binary',
+        updateInterval: '24h',
+      },
     },
   },
   {
@@ -1015,7 +1333,12 @@ export const YOUKO_RULESET_CATALOG: readonly CatalogRuleSetEntry[] = [
     noResolve: false,
     useLiveConverter: false,
     sources: {
-      mihomo: { url: `${BM7_RAW}/Telegram/Telegram.yaml`, behavior: 'classical', format: 'yaml', intervalSec: 86400 },
+      mihomo: {
+        url: `${BM7_RAW}/Telegram/Telegram.yaml`,
+        behavior: 'classical',
+        format: 'yaml',
+        intervalSec: 86400,
+      },
       singbox: { url: `${MCX_SING}/geosite/telegram.srs`, format: 'binary', updateInterval: '24h' },
     },
   },
@@ -1030,7 +1353,12 @@ export const YOUKO_RULESET_CATALOG: readonly CatalogRuleSetEntry[] = [
     noResolve: false,
     useLiveConverter: false,
     sources: {
-      mihomo: { url: `${BM7_RAW}/YouTube/YouTube.yaml`, behavior: 'classical', format: 'yaml', intervalSec: 86400 },
+      mihomo: {
+        url: `${BM7_RAW}/YouTube/YouTube.yaml`,
+        behavior: 'classical',
+        format: 'yaml',
+        intervalSec: 86400,
+      },
       singbox: { url: `${MCX_SING}/geosite/youtube.srs`, format: 'binary', updateInterval: '24h' },
     },
   },
@@ -1045,7 +1373,12 @@ export const YOUKO_RULESET_CATALOG: readonly CatalogRuleSetEntry[] = [
     noResolve: false,
     useLiveConverter: true,
     sources: {
-      mihomo: { url: `${ACC_RAW}/AppleNews/AppleNews_Domain.yaml`, behavior: 'domain', format: 'yaml', intervalSec: 86400 },
+      mihomo: {
+        url: `${ACC_RAW}/AppleNews/AppleNews_Domain.yaml`,
+        behavior: 'domain',
+        format: 'yaml',
+        intervalSec: 86400,
+      },
     },
   },
   {
@@ -1059,7 +1392,12 @@ export const YOUKO_RULESET_CATALOG: readonly CatalogRuleSetEntry[] = [
     noResolve: false,
     useLiveConverter: true,
     sources: {
-      mihomo: { url: `${ACC_RAW}/Signal/Signal_Domain.yaml`, behavior: 'domain', format: 'yaml', intervalSec: 86400 },
+      mihomo: {
+        url: `${ACC_RAW}/Signal/Signal_Domain.yaml`,
+        behavior: 'domain',
+        format: 'yaml',
+        intervalSec: 86400,
+      },
     },
   },
   {
@@ -1073,7 +1411,12 @@ export const YOUKO_RULESET_CATALOG: readonly CatalogRuleSetEntry[] = [
     noResolve: false,
     useLiveConverter: true,
     sources: {
-      mihomo: { url: `${ACC_RAW}/Kwai/Kwai_Domain.yaml`, behavior: 'domain', format: 'yaml', intervalSec: 86400 },
+      mihomo: {
+        url: `${ACC_RAW}/Kwai/Kwai_Domain.yaml`,
+        behavior: 'domain',
+        format: 'yaml',
+        intervalSec: 86400,
+      },
     },
   },
   {
@@ -1087,7 +1430,12 @@ export const YOUKO_RULESET_CATALOG: readonly CatalogRuleSetEntry[] = [
     noResolve: false,
     useLiveConverter: true,
     sources: {
-      mihomo: { url: `${ACC_RAW}/Pornhub/Pornhub_Domain.yaml`, behavior: 'domain', format: 'yaml', intervalSec: 86400 },
+      mihomo: {
+        url: `${ACC_RAW}/Pornhub/Pornhub_Domain.yaml`,
+        behavior: 'domain',
+        format: 'yaml',
+        intervalSec: 86400,
+      },
     },
   },
   {
@@ -1101,7 +1449,12 @@ export const YOUKO_RULESET_CATALOG: readonly CatalogRuleSetEntry[] = [
     noResolve: false,
     useLiveConverter: true,
     sources: {
-      mihomo: { url: `${ACC_RAW}/WaybackMachine/WaybackMachine_Domain.yaml`, behavior: 'domain', format: 'yaml', intervalSec: 86400 },
+      mihomo: {
+        url: `${ACC_RAW}/WaybackMachine/WaybackMachine_Domain.yaml`,
+        behavior: 'domain',
+        format: 'yaml',
+        intervalSec: 86400,
+      },
     },
   },
   {
@@ -1115,7 +1468,12 @@ export const YOUKO_RULESET_CATALOG: readonly CatalogRuleSetEntry[] = [
     noResolve: true,
     useLiveConverter: true,
     sources: {
-      mihomo: { url: `${ACC_RAW}/WaybackMachine/WaybackMachine_IP.yaml`, behavior: 'ipcidr', format: 'yaml', intervalSec: 86400 },
+      mihomo: {
+        url: `${ACC_RAW}/WaybackMachine/WaybackMachine_IP.yaml`,
+        behavior: 'ipcidr',
+        format: 'yaml',
+        intervalSec: 86400,
+      },
     },
   },
   {
@@ -1129,7 +1487,12 @@ export const YOUKO_RULESET_CATALOG: readonly CatalogRuleSetEntry[] = [
     noResolve: false,
     useLiveConverter: true,
     sources: {
-      mihomo: { url: `${ACC_RAW}/Parsec/Parsec_Domain.yaml`, behavior: 'domain', format: 'yaml', intervalSec: 86400 },
+      mihomo: {
+        url: `${ACC_RAW}/Parsec/Parsec_Domain.yaml`,
+        behavior: 'domain',
+        format: 'yaml',
+        intervalSec: 86400,
+      },
     },
   },
   {
@@ -1143,7 +1506,12 @@ export const YOUKO_RULESET_CATALOG: readonly CatalogRuleSetEntry[] = [
     noResolve: false,
     useLiveConverter: true,
     sources: {
-      mihomo: { url: `${ACC_RAW}/RustDesk/RustDesk_Domain.yaml`, behavior: 'domain', format: 'yaml', intervalSec: 86400 },
+      mihomo: {
+        url: `${ACC_RAW}/RustDesk/RustDesk_Domain.yaml`,
+        behavior: 'domain',
+        format: 'yaml',
+        intervalSec: 86400,
+      },
     },
   },
   {
@@ -1157,7 +1525,12 @@ export const YOUKO_RULESET_CATALOG: readonly CatalogRuleSetEntry[] = [
     noResolve: false,
     useLiveConverter: true,
     sources: {
-      mihomo: { url: `${ACC_RAW}/MacAppUpgrade/MacAppUpgrade_Domain.yaml`, behavior: 'domain', format: 'yaml', intervalSec: 86400 },
+      mihomo: {
+        url: `${ACC_RAW}/MacAppUpgrade/MacAppUpgrade_Domain.yaml`,
+        behavior: 'domain',
+        format: 'yaml',
+        intervalSec: 86400,
+      },
     },
   },
   {
@@ -1171,7 +1544,12 @@ export const YOUKO_RULESET_CATALOG: readonly CatalogRuleSetEntry[] = [
     noResolve: false,
     useLiveConverter: true,
     sources: {
-      mihomo: { url: `${ACC_RAW}/GlobalDNS/GlobalDNS_Domain.yaml`, behavior: 'domain', format: 'yaml', intervalSec: 86400 },
+      mihomo: {
+        url: `${ACC_RAW}/GlobalDNS/GlobalDNS_Domain.yaml`,
+        behavior: 'domain',
+        format: 'yaml',
+        intervalSec: 86400,
+      },
     },
   },
   {
@@ -1185,7 +1563,12 @@ export const YOUKO_RULESET_CATALOG: readonly CatalogRuleSetEntry[] = [
     noResolve: true,
     useLiveConverter: true,
     sources: {
-      mihomo: { url: `${ACC_RAW}/GlobalDNS/GlobalDNS_IP.yaml`, behavior: 'ipcidr', format: 'yaml', intervalSec: 86400 },
+      mihomo: {
+        url: `${ACC_RAW}/GlobalDNS/GlobalDNS_IP.yaml`,
+        behavior: 'ipcidr',
+        format: 'yaml',
+        intervalSec: 86400,
+      },
     },
   },
   {
@@ -1199,7 +1582,12 @@ export const YOUKO_RULESET_CATALOG: readonly CatalogRuleSetEntry[] = [
     noResolve: false,
     useLiveConverter: false,
     sources: {
-      mihomo: { url: `${ACC_RAW}/Apple/Apple_Domain.yaml`, behavior: 'domain', format: 'yaml', intervalSec: 86400 },
+      mihomo: {
+        url: `${ACC_RAW}/Apple/Apple_Domain.yaml`,
+        behavior: 'domain',
+        format: 'yaml',
+        intervalSec: 86400,
+      },
       singbox: { url: `${MCX_SING}/geosite/apple.srs`, format: 'binary', updateInterval: '24h' },
     },
   },
@@ -1214,7 +1602,12 @@ export const YOUKO_RULESET_CATALOG: readonly CatalogRuleSetEntry[] = [
     noResolve: true,
     useLiveConverter: true,
     sources: {
-      mihomo: { url: `${ACC_RAW}/Apple/Apple_IP.yaml`, behavior: 'ipcidr', format: 'yaml', intervalSec: 86400 },
+      mihomo: {
+        url: `${ACC_RAW}/Apple/Apple_IP.yaml`,
+        behavior: 'ipcidr',
+        format: 'yaml',
+        intervalSec: 86400,
+      },
     },
   },
   {
@@ -1228,7 +1621,12 @@ export const YOUKO_RULESET_CATALOG: readonly CatalogRuleSetEntry[] = [
     noResolve: false,
     useLiveConverter: true,
     sources: {
-      mihomo: { url: `${ACC_RAW}/MicrosoftAPPs/MicrosoftAPPs_Domain.yaml`, behavior: 'domain', format: 'yaml', intervalSec: 86400 },
+      mihomo: {
+        url: `${ACC_RAW}/MicrosoftAPPs/MicrosoftAPPs_Domain.yaml`,
+        behavior: 'domain',
+        format: 'yaml',
+        intervalSec: 86400,
+      },
     },
   },
   {
@@ -1242,7 +1640,12 @@ export const YOUKO_RULESET_CATALOG: readonly CatalogRuleSetEntry[] = [
     noResolve: false,
     useLiveConverter: true,
     sources: {
-      mihomo: { url: `${ACC_RAW}/Alipan/Alipan_Domain.yaml`, behavior: 'domain', format: 'yaml', intervalSec: 86400 },
+      mihomo: {
+        url: `${ACC_RAW}/Alipan/Alipan_Domain.yaml`,
+        behavior: 'domain',
+        format: 'yaml',
+        intervalSec: 86400,
+      },
     },
   },
   {
@@ -1256,7 +1659,12 @@ export const YOUKO_RULESET_CATALOG: readonly CatalogRuleSetEntry[] = [
     noResolve: false,
     useLiveConverter: true,
     sources: {
-      mihomo: { url: `${ACC_RAW}/BaiduNetDisk/BaiduNetDisk_Domain.yaml`, behavior: 'domain', format: 'yaml', intervalSec: 86400 },
+      mihomo: {
+        url: `${ACC_RAW}/BaiduNetDisk/BaiduNetDisk_Domain.yaml`,
+        behavior: 'domain',
+        format: 'yaml',
+        intervalSec: 86400,
+      },
     },
   },
   {
@@ -1270,7 +1678,12 @@ export const YOUKO_RULESET_CATALOG: readonly CatalogRuleSetEntry[] = [
     noResolve: false,
     useLiveConverter: true,
     sources: {
-      mihomo: { url: `${ACC_RAW}/WeiYun/WeiYun_Domain.yaml`, behavior: 'domain', format: 'yaml', intervalSec: 86400 },
+      mihomo: {
+        url: `${ACC_RAW}/WeiYun/WeiYun_Domain.yaml`,
+        behavior: 'domain',
+        format: 'yaml',
+        intervalSec: 86400,
+      },
     },
   },
   {
@@ -1284,7 +1697,12 @@ export const YOUKO_RULESET_CATALOG: readonly CatalogRuleSetEntry[] = [
     noResolve: true,
     useLiveConverter: true,
     sources: {
-      mihomo: { url: `${ACC_RAW}/WeiYun/WeiYun_IP.yaml`, behavior: 'ipcidr', format: 'yaml', intervalSec: 86400 },
+      mihomo: {
+        url: `${ACC_RAW}/WeiYun/WeiYun_IP.yaml`,
+        behavior: 'ipcidr',
+        format: 'yaml',
+        intervalSec: 86400,
+      },
     },
   },
   {
@@ -1298,7 +1716,12 @@ export const YOUKO_RULESET_CATALOG: readonly CatalogRuleSetEntry[] = [
     noResolve: false,
     useLiveConverter: true,
     sources: {
-      mihomo: { url: `${ACC_RAW}/Aqara/AqaraCN._Domain.yaml`, behavior: 'domain', format: 'yaml', intervalSec: 86400 },
+      mihomo: {
+        url: `${ACC_RAW}/Aqara/AqaraCN._Domain.yaml`,
+        behavior: 'domain',
+        format: 'yaml',
+        intervalSec: 86400,
+      },
     },
   },
   {
@@ -1312,7 +1735,12 @@ export const YOUKO_RULESET_CATALOG: readonly CatalogRuleSetEntry[] = [
     noResolve: false,
     useLiveConverter: true,
     sources: {
-      mihomo: { url: `${ACC_RAW}/Aqara/AqaraGlobal._Domain.yaml`, behavior: 'domain', format: 'yaml', intervalSec: 86400 },
+      mihomo: {
+        url: `${ACC_RAW}/Aqara/AqaraGlobal._Domain.yaml`,
+        behavior: 'domain',
+        format: 'yaml',
+        intervalSec: 86400,
+      },
     },
   },
   {
@@ -1326,7 +1754,12 @@ export const YOUKO_RULESET_CATALOG: readonly CatalogRuleSetEntry[] = [
     noResolve: true,
     useLiveConverter: true,
     sources: {
-      mihomo: { url: `${ACC_RAW}/Aqara/AqaraGlobal._IP.yaml`, behavior: 'ipcidr', format: 'yaml', intervalSec: 86400 },
+      mihomo: {
+        url: `${ACC_RAW}/Aqara/AqaraGlobal._IP.yaml`,
+        behavior: 'ipcidr',
+        format: 'yaml',
+        intervalSec: 86400,
+      },
     },
   },
   {
@@ -1340,7 +1773,12 @@ export const YOUKO_RULESET_CATALOG: readonly CatalogRuleSetEntry[] = [
     noResolve: false,
     useLiveConverter: true,
     sources: {
-      mihomo: { url: `${ACC_RAW}/UnsupportVPN/UnsupportVPN_Domain.yaml`, behavior: 'domain', format: 'yaml', intervalSec: 86400 },
+      mihomo: {
+        url: `${ACC_RAW}/UnsupportVPN/UnsupportVPN_Domain.yaml`,
+        behavior: 'domain',
+        format: 'yaml',
+        intervalSec: 86400,
+      },
     },
   },
   {
@@ -1354,7 +1792,12 @@ export const YOUKO_RULESET_CATALOG: readonly CatalogRuleSetEntry[] = [
     noResolve: false,
     useLiveConverter: false,
     sources: {
-      mihomo: { url: `${BM7_RAW}/BiliBili/BiliBili.yaml`, behavior: 'classical', format: 'yaml', intervalSec: 86400 },
+      mihomo: {
+        url: `${BM7_RAW}/BiliBili/BiliBili.yaml`,
+        behavior: 'classical',
+        format: 'yaml',
+        intervalSec: 86400,
+      },
       singbox: { url: `${MCX_SING}/geosite/bilibili.srs`, format: 'binary', updateInterval: '24h' },
     },
   },
@@ -1369,8 +1812,17 @@ export const YOUKO_RULESET_CATALOG: readonly CatalogRuleSetEntry[] = [
     noResolve: false,
     useLiveConverter: false,
     sources: {
-      mihomo: { url: `${BM7_RAW}/XiaoHongShu/XiaoHongShu.yaml`, behavior: 'classical', format: 'yaml', intervalSec: 86400 },
-      singbox: { url: `${MCX_SING}/geosite/xiaohongshu.srs`, format: 'binary', updateInterval: '24h' },
+      mihomo: {
+        url: `${BM7_RAW}/XiaoHongShu/XiaoHongShu.yaml`,
+        behavior: 'classical',
+        format: 'yaml',
+        intervalSec: 86400,
+      },
+      singbox: {
+        url: `${MCX_SING}/geosite/xiaohongshu.srs`,
+        format: 'binary',
+        updateInterval: '24h',
+      },
     },
   },
   {
@@ -1384,7 +1836,12 @@ export const YOUKO_RULESET_CATALOG: readonly CatalogRuleSetEntry[] = [
     noResolve: false,
     useLiveConverter: false,
     sources: {
-      mihomo: { url: `${BM7_RAW}/TikTok/TikTok.yaml`, behavior: 'classical', format: 'yaml', intervalSec: 86400 },
+      mihomo: {
+        url: `${BM7_RAW}/TikTok/TikTok.yaml`,
+        behavior: 'classical',
+        format: 'yaml',
+        intervalSec: 86400,
+      },
       singbox: { url: `${MCX_SING}/geosite/tiktok.srs`, format: 'binary', updateInterval: '24h' },
     },
   },
@@ -1399,7 +1856,12 @@ export const YOUKO_RULESET_CATALOG: readonly CatalogRuleSetEntry[] = [
     noResolve: false,
     useLiveConverter: true,
     sources: {
-      mihomo: { url: `${ACC_RAW}/GeoRouting_For_Domain/GeoRouting_Asia_China_ccTLD_Domain.yaml`, behavior: 'domain', format: 'yaml', intervalSec: 86400 },
+      mihomo: {
+        url: `${ACC_RAW}/GeoRouting_For_Domain/GeoRouting_Asia_China_ccTLD_Domain.yaml`,
+        behavior: 'domain',
+        format: 'yaml',
+        intervalSec: 86400,
+      },
     },
   },
   {
@@ -1413,7 +1875,12 @@ export const YOUKO_RULESET_CATALOG: readonly CatalogRuleSetEntry[] = [
     noResolve: true,
     useLiveConverter: false,
     sources: {
-      mihomo: { url: `${ACC_RAW}/GeoRouting_For_IP/GeoRouting_Asia_China_GeoIP.yaml`, behavior: 'classical', format: 'yaml', intervalSec: 86400 },
+      mihomo: {
+        url: `${ACC_RAW}/GeoRouting_For_IP/GeoRouting_Asia_China_GeoIP.yaml`,
+        behavior: 'classical',
+        format: 'yaml',
+        intervalSec: 86400,
+      },
       singbox: { url: `${MCX_SING}/geoip/cn.srs`, format: 'binary', updateInterval: '24h' },
     },
   },
@@ -1428,7 +1895,12 @@ export const YOUKO_RULESET_CATALOG: readonly CatalogRuleSetEntry[] = [
     noResolve: false,
     useLiveConverter: false,
     sources: {
-      mihomo: { url: `${ACC_RAW}/GeositeCN/GeositeCN_Domain.yaml`, behavior: 'domain', format: 'yaml', intervalSec: 86400 },
+      mihomo: {
+        url: `${ACC_RAW}/GeositeCN/GeositeCN_Domain.yaml`,
+        behavior: 'domain',
+        format: 'yaml',
+        intervalSec: 86400,
+      },
       singbox: { url: `${MCX_SING}/geosite/cn.srs`, format: 'binary', updateInterval: '24h' },
     },
   },
@@ -1443,7 +1915,12 @@ export const YOUKO_RULESET_CATALOG: readonly CatalogRuleSetEntry[] = [
     noResolve: false,
     useLiveConverter: true,
     sources: {
-      mihomo: { url: `${ACC_RAW}/China/China_Domain.yaml`, behavior: 'domain', format: 'yaml', intervalSec: 86400 },
+      mihomo: {
+        url: `${ACC_RAW}/China/China_Domain.yaml`,
+        behavior: 'domain',
+        format: 'yaml',
+        intervalSec: 86400,
+      },
     },
   },
   {
@@ -1457,7 +1934,12 @@ export const YOUKO_RULESET_CATALOG: readonly CatalogRuleSetEntry[] = [
     noResolve: false,
     useLiveConverter: true,
     sources: {
-      mihomo: { url: `${ACC_RAW}/ChinaMax/ChinaMax_Domain.yaml`, behavior: 'domain', format: 'yaml', intervalSec: 86400 },
+      mihomo: {
+        url: `${ACC_RAW}/ChinaMax/ChinaMax_Domain.yaml`,
+        behavior: 'domain',
+        format: 'yaml',
+        intervalSec: 86400,
+      },
     },
   },
   {
@@ -1471,7 +1953,12 @@ export const YOUKO_RULESET_CATALOG: readonly CatalogRuleSetEntry[] = [
     noResolve: true,
     useLiveConverter: true,
     sources: {
-      mihomo: { url: CHINA_ASN_RULE_URL, behavior: 'classical', format: 'yaml', intervalSec: 86400 },
+      mihomo: {
+        url: CHINA_ASN_RULE_URL,
+        behavior: 'classical',
+        format: 'yaml',
+        intervalSec: 86400,
+      },
     },
   },
 ];
@@ -1484,7 +1971,10 @@ function mcxGeosite(
   geoPath = id,
 ): CatalogRuleSetEntry {
   return {
-    id: `mcx-${id.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase()}`,
+    id: `mcx-${id
+      .replace(/[^a-z0-9]+/gi, '-')
+      .replace(/^-|-$/g, '')
+      .toLowerCase()}`,
     name,
     description: `MetaCubeX meta-rules-dat geosite/${geoPath}`,
     origin: 'metacubex',
@@ -1494,8 +1984,17 @@ function mcxGeosite(
     noResolve: true,
     useLiveConverter: false,
     sources: {
-      mihomo: { url: `${MCX_META}/geosite/${geoPath}.mrs`, behavior: 'domain', format: 'mrs', intervalSec: 86400 },
-      singbox: { url: `${MCX_SING}/geosite/${geoPath}.srs`, format: 'binary', updateInterval: '24h' },
+      mihomo: {
+        url: `${MCX_META}/geosite/${geoPath}.mrs`,
+        behavior: 'domain',
+        format: 'mrs',
+        intervalSec: 86400,
+      },
+      singbox: {
+        url: `${MCX_SING}/geosite/${geoPath}.srs`,
+        format: 'binary',
+        updateInterval: '24h',
+      },
     },
   };
 }
@@ -1508,7 +2007,10 @@ function mcxGeoip(
   geoPath = id,
 ): CatalogRuleSetEntry {
   return {
-    id: `mcx-${id.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase()}-ip`,
+    id: `mcx-${id
+      .replace(/[^a-z0-9]+/gi, '-')
+      .replace(/^-|-$/g, '')
+      .toLowerCase()}-ip`,
     name,
     description: `MetaCubeX meta-rules-dat geoip/${geoPath}`,
     origin: 'metacubex',
@@ -1518,7 +2020,12 @@ function mcxGeoip(
     noResolve: true,
     useLiveConverter: false,
     sources: {
-      mihomo: { url: `${MCX_META}/geoip/${geoPath}.mrs`, behavior: 'ipcidr', format: 'mrs', intervalSec: 86400 },
+      mihomo: {
+        url: `${MCX_META}/geoip/${geoPath}.mrs`,
+        behavior: 'ipcidr',
+        format: 'mrs',
+        intervalSec: 86400,
+      },
       singbox: { url: `${MCX_SING}/geoip/${geoPath}.srs`, format: 'binary', updateInterval: '24h' },
     },
   };
@@ -1565,11 +2072,11 @@ export function toRuleSetBinding(
   entry: CatalogRuleSetEntry,
   targetOverride?: TargetRef,
 ): RuleSetBinding {
-  const target: TargetRef = targetOverride ?? (
-    entry.defaultTargetGroupId === 'DIRECT' || entry.defaultTargetGroupId === 'REJECT'
+  const target: TargetRef =
+    targetOverride ??
+    (entry.defaultTargetGroupId === 'DIRECT' || entry.defaultTargetGroupId === 'REJECT'
       ? { kind: 'builtin', target: entry.defaultTargetGroupId }
-      : { kind: 'group', groupId: entry.defaultTargetGroupId }
-  );
+      : { kind: 'group', groupId: entry.defaultTargetGroupId });
   return {
     id: entry.id,
     catalogId: entry.id,

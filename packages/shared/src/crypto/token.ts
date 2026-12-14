@@ -7,7 +7,10 @@ export function generateRandomToken(byteLength = 32): string {
 
 export async function sha256Hex(input: string | Uint8Array): Promise<string> {
   const subtle = getSubtleCrypto();
-  const data = typeof input === 'string' ? utf8ToBytes(input) : (new Uint8Array(input) as Uint8Array<ArrayBuffer>);
+  const data =
+    typeof input === 'string'
+      ? utf8ToBytes(input)
+      : (new Uint8Array(input) as Uint8Array<ArrayBuffer>);
   const digest = await subtle.digest('SHA-256', data);
   const bytes = new Uint8Array(digest);
   let hex = '';

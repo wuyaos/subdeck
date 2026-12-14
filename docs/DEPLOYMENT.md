@@ -50,14 +50,14 @@ pnpm --filter @subdeck/server-node build
 
 `apps/server-node/src/index.ts` 支持以下环境变量：
 
-| 变量名 | 默认值 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| `PORT` | `3000` | 否 | HTTP 监听端口。 |
-| `HOST` | `0.0.0.0` | 否 | HTTP 监听地址；如仅由本机 Nginx/Caddy 反代，建议设为 `127.0.0.1`。 |
-| `DB_PATH` | `./data/subdeck.db` | 否 | SQLite 数据库文件路径（支持 `:memory:`）。启动时会自动创建父目录、`INITIAL_SCHEMA_SQL` 建表与内置模板初始化。 |
-| `APP_SECRET` | 自动生成到 `.app_secret` | 生产强烈建议 | 用于加密存储数据库中的订阅 URL、节点凭据、Profile Token 及签发登录会话的密钥，建议至少 32 字节随机字符串。若未设置且 `DB_PATH` 不是 `:memory:`，服务端会在 `DB_PATH` 同目录自动生成 `.app_secret`（权限 `0600`）以保持重启后会话与密文可用。 |
-| `WEB_DIST_DIR` | 自动探测 | 否 | 显式指定前端 `dist` 目录路径。未设置时会自动检查 `../../web/dist`、`../../../apps/web/dist`、`./apps/web/dist` 等相对位置。 |
-| `PUBLIC_BASE_URL` | 按请求头推导 | 否 | 显式指定对外访问的完整基础 URL（例如 `https://sub.example.com`），用于生成分享链接与 Sing-box `/ruleset/:id.json` 地址。 |
+| 变量名            | 默认值                   | 必填         | 说明                                                                                                                                                                                                                                         |
+| ----------------- | ------------------------ | ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PORT`            | `3000`                   | 否           | HTTP 监听端口。                                                                                                                                                                                                                              |
+| `HOST`            | `0.0.0.0`                | 否           | HTTP 监听地址；如仅由本机 Nginx/Caddy 反代，建议设为 `127.0.0.1`。                                                                                                                                                                           |
+| `DB_PATH`         | `./data/subdeck.db`      | 否           | SQLite 数据库文件路径（支持 `:memory:`）。启动时会自动创建父目录、`INITIAL_SCHEMA_SQL` 建表与内置模板初始化。                                                                                                                                |
+| `APP_SECRET`      | 自动生成到 `.app_secret` | 生产强烈建议 | 用于加密存储数据库中的订阅 URL、节点凭据、Profile Token 及签发登录会话的密钥，建议至少 32 字节随机字符串。若未设置且 `DB_PATH` 不是 `:memory:`，服务端会在 `DB_PATH` 同目录自动生成 `.app_secret`（权限 `0600`）以保持重启后会话与密文可用。 |
+| `WEB_DIST_DIR`    | 自动探测                 | 否           | 显式指定前端 `dist` 目录路径。未设置时会自动检查 `../../web/dist`、`../../../apps/web/dist`、`./apps/web/dist` 等相对位置。                                                                                                                  |
+| `PUBLIC_BASE_URL` | 按请求头推导             | 否           | 显式指定对外访问的完整基础 URL（例如 `https://sub.example.com`），用于生成分享链接与 Sing-box `/ruleset/:id.json` 地址。                                                                                                                     |
 
 ### 1.4 前台试运行
 

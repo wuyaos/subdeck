@@ -1,30 +1,22 @@
-import { useEffect, useState } from 'react';
+import type { BackupInspectResponse, RuleMirror } from '@subdeck/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  Save,
-  KeyRound,
-  Download,
-  Upload,
-  CheckCircle2,
-  AlertTriangle,
   Activity,
-  Zap,
+  AlertTriangle,
+  CheckCircle2,
+  Download,
+  KeyRound,
   RefreshCw,
+  Save,
+  Upload,
+  Zap,
 } from 'lucide-react';
-import type { BackupInspectResponse, RuleMirror } from '@subdeck/shared';
-import { api, ApiError } from '@/api/client';
+import { useEffect, useState } from 'react';
+import { ApiError, api } from '@/api/client';
 import { queryKeys } from '@/api/query-keys';
-import { downloadTextFile, formatDateTime } from '@/lib/format';
-import {
-  Badge,
-  Button,
-  Card,
-  FieldLabel,
-  Input,
-  Select,
-  Switch,
-} from '@/components/ui/Primitives';
+import { Badge, Button, Card, FieldLabel, Input, Select, Switch } from '@/components/ui/Primitives';
 import { useToast } from '@/components/ui/Toast';
+import { downloadTextFile, formatDateTime } from '@/lib/format';
 
 export function SettingsPage() {
   const qc = useQueryClient();
@@ -54,8 +46,14 @@ export function SettingsPage() {
   const [restorePassphrase, setRestorePassphrase] = useState('');
   const [inspectResult, setInspectResult] = useState<BackupInspectResponse | null>(null);
 
-  const settingsQuery = useQuery({ queryKey: queryKeys.system.settings(), queryFn: api.getSettings });
-  const logsQuery = useQuery({ queryKey: queryKeys.system.auditLogs.all(), queryFn: () => api.listAuditLogs(40) });
+  const settingsQuery = useQuery({
+    queryKey: queryKeys.system.settings(),
+    queryFn: api.getSettings,
+  });
+  const logsQuery = useQuery({
+    queryKey: queryKeys.system.auditLogs.all(),
+    queryFn: () => api.listAuditLogs(40),
+  });
 
   // Domestic mirror connectivity test query
   const mirrorTestQuery = useQuery({
@@ -133,7 +131,10 @@ export function SettingsPage() {
         text,
         'application/json;charset=utf-8',
       );
-      toast.success('全库备份已导出', exportPassphrase ? '已使用 PBKDF2 + AES-256-GCM 加密' : '明文 JSON 备份');
+      toast.success(
+        '全库备份已导出',
+        exportPassphrase ? '已使用 PBKDF2 + AES-256-GCM 加密' : '明文 JSON 备份',
+      );
     },
     onError: (err) => toast.error('导出备份失败', err instanceof Error ? err.message : undefined),
   });
@@ -184,7 +185,9 @@ export function SettingsPage() {
     <div className="space-y-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">系统设置与加密备份</h1>
+          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
+            系统设置与加密备份
+          </h1>
           <p className="mt-1 text-xs sm:text-sm text-slate-500 dark:text-slate-400">
             配置全局拉取代理、修改管理员密码，或导出/恢复独立加密的全库迁移备份
           </p>
@@ -194,7 +197,9 @@ export function SettingsPage() {
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         {/* Global Settings */}
         <Card className="space-y-4 p-5">
-          <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">全局拉取与外观设置</h2>
+          <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+            全局拉取与外观设置
+          </h2>
           <FieldLabel label="控制台标题">
             <Input value={brandingTitle} onChange={(e) => setBrandingTitle(e.target.value)} />
           </FieldLabel>
@@ -229,7 +234,11 @@ export function SettingsPage() {
             </FieldLabel>
           </div>
           <div className="flex justify-end">
-            <Button size="sm" loading={updateSettingsMutation.isPending} onClick={() => updateSettingsMutation.mutate()}>
+            <Button
+              size="sm"
+              loading={updateSettingsMutation.isPending}
+              onClick={() => updateSettingsMutation.mutate()}
+            >
               <Save className="h-3.5 w-3.5" /> 保存设置
             </Button>
           </div>
@@ -237,7 +246,9 @@ export function SettingsPage() {
 
         {/* Password Change */}
         <Card className="space-y-4 p-5">
-          <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">管理员密码安全</h2>
+          <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+            管理员密码安全
+          </h2>
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -270,7 +281,12 @@ export function SettingsPage() {
               />
             </FieldLabel>
             <div className="flex justify-end pt-2">
-              <Button type="submit" size="sm" variant="primary" loading={changePasswordMutation.isPending}>
+              <Button
+                type="submit"
+                size="sm"
+                variant="primary"
+                loading={changePasswordMutation.isPending}
+              >
                 <KeyRound className="h-3.5 w-3.5" /> 更新密码
               </Button>
             </div>
@@ -284,10 +300,13 @@ export function SettingsPage() {
           <div>
             <div className="flex items-center gap-2">
               <Zap className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
-              <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">规则源镜像加速</h2>
+              <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                规则源镜像加速
+              </h2>
             </div>
             <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-              编译订阅时自动将 GitHub 规则文件地址改写为镜像源，解决国内客户端直连 GitHub 缓慢或超时的问题，Sing-box 改写后的规则集将自动走直连下载。
+              编译订阅时自动将 GitHub 规则文件地址改写为镜像源，解决国内客户端直连 GitHub
+              缓慢或超时的问题，Sing-box 改写后的规则集将自动走直连下载。
             </p>
           </div>
           <Button
@@ -342,7 +361,8 @@ export function SettingsPage() {
                           : 'amber'
                     }
                   >
-                    当前生效: {selectedMirrorStatus.ok ? `${selectedMirrorStatus.latencyMs}ms` : '不可达'}
+                    当前生效:{' '}
+                    {selectedMirrorStatus.ok ? `${selectedMirrorStatus.latencyMs}ms` : '不可达'}
                   </Badge>
                 )}
               </div>
@@ -354,20 +374,21 @@ export function SettingsPage() {
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
               {mirrorResults.length === 0 ? (
                 <div className="col-span-full py-2 text-center text-xs text-slate-400">
-                  {mirrorTestQuery.isFetching ? '正在检测国内镜像连通性...' : '点击上方「测速连接性」进行连通性检测'}
+                  {mirrorTestQuery.isFetching
+                    ? '正在检测国内镜像连通性...'
+                    : '点击上方「测速连接性」进行连通性检测'}
                 </div>
               ) : (
                 mirrorResults.map((m) => {
                   const isSelected = ruleMirror === m.id;
                   const latency = m.latencyMs;
-                  const quality =
-                    !m.ok
-                      ? { text: '连接超时', tone: 'rose' as const }
-                      : latency !== null && latency < 100
-                        ? { text: `${latency}ms 极佳`, tone: 'emerald' as const }
-                        : latency !== null && latency < 250
-                          ? { text: `${latency}ms 良好`, tone: 'amber' as const }
-                          : { text: `${latency}ms 偏慢`, tone: 'neutral' as const };
+                  const quality = !m.ok
+                    ? { text: '连接超时', tone: 'rose' as const }
+                    : latency !== null && latency < 100
+                      ? { text: `${latency}ms 极佳`, tone: 'emerald' as const }
+                      : latency !== null && latency < 250
+                        ? { text: `${latency}ms 良好`, tone: 'amber' as const }
+                        : { text: `${latency}ms 偏慢`, tone: 'neutral' as const };
 
                   return (
                     <div
@@ -380,7 +401,9 @@ export function SettingsPage() {
                       }`}
                     >
                       <div className="min-w-0 pr-1">
-                        <p className="truncate text-xs font-semibold text-slate-900 dark:text-slate-100">{m.name}</p>
+                        <p className="truncate text-xs font-semibold text-slate-900 dark:text-slate-100">
+                          {m.name}
+                        </p>
                         <p className="truncate font-mono text-[10px] text-slate-400 dark:text-slate-500">
                           {m.url.replace('/geoip.dat', '').replace('https://', '')}
                         </p>
@@ -414,7 +437,8 @@ export function SettingsPage() {
               一键导出全库备份 (.subdeck-backup.json)
             </h2>
             <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-              解密当前库中的订阅 URL、Token 与自建节点后重新打包，可跨不同 APP_SECRET 的服务器无损迁移
+              解密当前库中的订阅 URL、Token 与自建节点后重新打包，可跨不同 APP_SECRET
+              的服务器无损迁移
             </p>
           </div>
 
@@ -434,7 +458,11 @@ export function SettingsPage() {
           />
 
           <div className="flex justify-end">
-            <Button size="sm" loading={exportBackupMutation.isPending} onClick={() => exportBackupMutation.mutate()}>
+            <Button
+              size="sm"
+              loading={exportBackupMutation.isPending}
+              onClick={() => exportBackupMutation.mutate()}
+            >
               <Download className="h-3.5 w-3.5" /> 导出全库备份
             </Button>
           </div>
@@ -443,7 +471,9 @@ export function SettingsPage() {
         {/* Inspect + Restore Wizard */}
         <Card className="space-y-4 p-5">
           <div>
-            <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">校验并恢复全库备份</h2>
+            <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+              校验并恢复全库备份
+            </h2>
             <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
               先预览备份包内容统计，确认无误后再以目标服务器密钥重新加密入库
             </p>
@@ -487,7 +517,9 @@ export function SettingsPage() {
             {inspectResult && (
               <div className="space-y-3 rounded-xl border border-amber-200 bg-amber-50/70 p-3.5 text-xs text-amber-950 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-100">
                 <div className="flex items-center justify-between">
-                  <span className="font-semibold">备份解析成功 (v{inspectResult.formatVersion})</span>
+                  <span className="font-semibold">
+                    备份解析成功 (v{inspectResult.formatVersion})
+                  </span>
                   <Badge tone={inspectResult.encrypted ? 'emerald' : 'neutral'}>
                     {inspectResult.encrypted ? '加密信封' : '明文信封'}
                   </Badge>
@@ -529,7 +561,9 @@ export function SettingsPage() {
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Activity className="h-4 w-4 text-slate-500 dark:text-slate-400" />
-            <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">近期审计日志</h2>
+            <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+              近期审计日志
+            </h2>
           </div>
           <Button size="xs" variant="outline" onClick={() => logsQuery.refetch()}>
             刷新
@@ -569,7 +603,9 @@ export function SettingsPage() {
                       </Badge>
                     </td>
                     <td className="px-3 py-2 text-slate-700 dark:text-slate-300">{log.category}</td>
-                    <td className="px-3 py-2 font-medium text-slate-900 dark:text-slate-100">{log.action}</td>
+                    <td className="px-3 py-2 font-medium text-slate-900 dark:text-slate-100">
+                      {log.action}
+                    </td>
                     <td className="px-3 py-2 font-mono text-[11px] text-slate-500 dark:text-slate-400">
                       {log.targetId ?? '-'}
                     </td>

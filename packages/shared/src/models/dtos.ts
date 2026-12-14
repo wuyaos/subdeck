@@ -1,8 +1,8 @@
 import { z } from 'zod';
 import { PlatformFilterSchema, TemplateIRv1Schema } from '../ir/schema';
+import { NodeHealthDtoSchema } from '../schemas/probe.schema';
 import { DiagnosticSchema } from './diagnostics';
 import { ProxyNodeSchema, ProxyProtocolSchema } from './proxy-node';
-import { NodeHealthDtoSchema } from '../schemas/probe.schema';
 
 export const SourceKindSchema = z.enum(['subscription', 'manual_collection']);
 export type SourceKind = z.infer<typeof SourceKindSchema>;
@@ -515,10 +515,12 @@ export type PreviewTemplateResponse = z.infer<typeof PreviewTemplateResponseSche
 export const AuthStatusDtoSchema = z.object({
   initialized: z.boolean(),
   authenticated: z.boolean(),
-  user: z.object({
-    id: z.string(),
-    username: z.string(),
-  }).optional(),
+  user: z
+    .object({
+      id: z.string(),
+      username: z.string(),
+    })
+    .optional(),
 });
 export type AuthStatusDto = z.infer<typeof AuthStatusDtoSchema>;
 

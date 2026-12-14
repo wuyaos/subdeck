@@ -44,7 +44,9 @@ export const PROBE_DIMENSIONS = [
   },
 ] as const satisfies readonly { id: string; label: string; description: string }[];
 
-export const ProbeDimensionIdSchema = z.enum(PROBE_DIMENSIONS.map((d) => d.id) as [string, ...string[]]);
+export const ProbeDimensionIdSchema = z.enum(
+  PROBE_DIMENSIONS.map((d) => d.id) as [string, ...string[]],
+);
 export type ProbeDimensionId = z.infer<typeof ProbeDimensionIdSchema>;
 
 /** 与 `PROBE_DIMENSIONS` 顺序一致，供前端分组渲染。 */

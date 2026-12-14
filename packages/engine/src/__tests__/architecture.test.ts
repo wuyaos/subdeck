@@ -1,17 +1,17 @@
-import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
-import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_PROBE_PLUGIN_IDS,
   PLATFORM_ROLE_IDS,
   PLATFORM_ROLES,
-  PROBE_DIMENSIONS,
-  PROBE_DIMENSION_ORDER,
-  PROBE_PLUGIN_CATALOG,
   PlatformFilterSchema,
+  PROBE_DIMENSION_ORDER,
+  PROBE_DIMENSIONS,
+  PROBE_PLUGIN_CATALOG,
   ProbeCategorySchema,
   ProbePluginInfoSchema,
 } from '@subdeck/shared';
+import { describe, expect, it } from 'vitest';
 
 const REPO_ROOT = join(__dirname, '..', '..', '..', '..');
 
@@ -51,7 +51,9 @@ describe('architecture: 纯 TS 包零 node:* 依赖', () => {
     for (const pkg of ['packages/shared/package.json', 'packages/engine/package.json']) {
       const manifest = JSON.parse(sourceOf(pkg)) as { dependencies?: Record<string, string> };
       const names = Object.keys(manifest.dependencies ?? {});
-      expect(names.filter((n) => /better-sqlite3|drizzle|engine-adapters|@subdeck\/db/.test(n))).toEqual([]);
+      expect(
+        names.filter((n) => /better-sqlite3|drizzle|engine-adapters|@subdeck\/db/.test(n)),
+      ).toEqual([]);
     }
   });
 });

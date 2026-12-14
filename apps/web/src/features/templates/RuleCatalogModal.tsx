@@ -1,4 +1,15 @@
-import { useEffect, useMemo, useState } from 'react';
+import type {
+  ProxyGroupSpec,
+  RelayGroupSpec,
+  RuleSetBinding,
+  RuleSetCategory,
+  TargetRef,
+} from '@subdeck/shared';
+import {
+  type CatalogCollection,
+  type CatalogRuleSetEntry,
+  toRuleSetBinding,
+} from '@subdeck/shared/presets';
 import {
   ArrowRightLeft,
   Check,
@@ -11,18 +22,7 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
-import type {
-  ProxyGroupSpec,
-  RelayGroupSpec,
-  RuleSetBinding,
-  RuleSetCategory,
-  TargetRef,
-} from '@subdeck/shared';
-import {
-  toRuleSetBinding,
-  type CatalogCollection,
-  type CatalogRuleSetEntry,
-} from '@subdeck/shared/presets';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Badge,
   Button,
@@ -148,7 +148,9 @@ export function RuleCatalogModal({
   const [customTargetVal, setCustomTargetVal] = useState(() => serializeTargetRef(defaultTarget));
   const [customNoResolve, setCustomNoResolve] = useState(true);
   const [mihomoUrl, setMihomoUrl] = useState('');
-  const [mihomoBehavior, setMihomoBehavior] = useState<'classical' | 'domain' | 'ipcidr'>('classical');
+  const [mihomoBehavior, setMihomoBehavior] = useState<'classical' | 'domain' | 'ipcidr'>(
+    'classical',
+  );
   const [mihomoFormat, setMihomoFormat] = useState<'yaml' | 'text' | 'mrs'>('yaml');
   const [singboxUrl, setSingboxUrl] = useState('');
   const [singboxFormat, setSingboxFormat] = useState<'binary' | 'source'>('binary');
@@ -400,7 +402,9 @@ export function RuleCatalogModal({
               ) : (
                 filteredCatalog.map((entry) => {
                   const existing = boundByCatalogId.get(entry.id);
-                  const targetsCurrent = existing ? targetsEqual(existing.target, defaultTarget) : false;
+                  const targetsCurrent = existing
+                    ? targetsEqual(existing.target, defaultTarget)
+                    : false;
 
                   const actionControls = !existing ? (
                     <Button
@@ -417,7 +421,8 @@ export function RuleCatalogModal({
                       disabled={readOnly}
                       onClick={() => onRemoveRuleSet(existing.id)}
                     >
-                      <Check className="h-3 w-3 text-emerald-600 dark:text-emerald-400" /> 已指向此组 (移除)
+                      <Check className="h-3 w-3 text-emerald-600 dark:text-emerald-400" />{' '}
+                      已指向此组 (移除)
                     </Button>
                   ) : (
                     <>
@@ -603,7 +608,8 @@ export function RuleCatalogModal({
             {importMode === 'url' ? (
               <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/60 p-3.5 dark:border-slate-800 dark:bg-slate-800/35">
                 <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                  支持导入外部 `.yaml` / `.list` / `.mrs`（Mihomo）或 `.srs` / `.json`（Sing-box）规则集地址；GitHub 链接将自动套用全局国内镜像加速设置。
+                  支持导入外部 `.yaml` / `.list` / `.mrs`（Mihomo）或 `.srs` /
+                  `.json`（Sing-box）规则集地址；GitHub 链接将自动套用全局国内镜像加速设置。
                 </p>
 
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-12">
@@ -642,9 +648,7 @@ export function RuleCatalogModal({
                       <Select
                         disabled={readOnly}
                         value={mihomoFormat}
-                        onChange={(e) =>
-                          setMihomoFormat(e.target.value as 'yaml' | 'text' | 'mrs')
-                        }
+                        onChange={(e) => setMihomoFormat(e.target.value as 'yaml' | 'text' | 'mrs')}
                       >
                         <option value="yaml">yaml</option>
                         <option value="text">text (.list)</option>
@@ -675,9 +679,7 @@ export function RuleCatalogModal({
                       <Select
                         disabled={readOnly}
                         value={singboxFormat}
-                        onChange={(e) =>
-                          setSingboxFormat(e.target.value as 'binary' | 'source')
-                        }
+                        onChange={(e) => setSingboxFormat(e.target.value as 'binary' | 'source')}
                       >
                         <option value="binary">binary (.srs)</option>
                         <option value="source">source (.json)</option>

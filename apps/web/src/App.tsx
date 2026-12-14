@@ -1,14 +1,14 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { api, setUnauthorizedHandler } from '@/api/client';
 import { queryKeys } from '@/api/query-keys';
-import { ToastProvider, useToast } from '@/components/ui/Toast';
-import { I18nProvider } from '@/lib/i18n';
-import { ThemeProvider } from '@/lib/theme';
 import { AppShell, type NavTab } from '@/components/layout/AppShell';
 import type { PreviewDrawerState } from '@/components/PreviewDrawer';
+import { ToastProvider, useToast } from '@/components/ui/Toast';
 import { AuthScreen } from '@/features/auth/AuthScreen';
 import { DashboardPage } from '@/features/dashboard/DashboardPage';
+import { I18nProvider } from '@/lib/i18n';
+import { ThemeProvider } from '@/lib/theme';
 
 const SourcesPage = lazy(() =>
   import('@/features/sources/SourcesPage').then((m) => ({ default: m.SourcesPage })),
@@ -164,10 +164,7 @@ function SubDeckConsole() {
 
       {previewDrawer.open && (
         <Suspense fallback={null}>
-          <PreviewDrawer
-            state={previewDrawer}
-            onClose={() => setPreviewDrawer({ open: false })}
-          />
+          <PreviewDrawer state={previewDrawer} onClose={() => setPreviewDrawer({ open: false })} />
         </Suspense>
       )}
     </>

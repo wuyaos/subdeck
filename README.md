@@ -115,15 +115,15 @@ pnpm --filter @subdeck/web build && pnpm --filter @subdeck/server-cf deploy
 
 每个分发配置（Profile）都会生成唯一订阅地址 `https://<域名>/sub/<token>`，支持通过 URL 查询参数动态覆盖输出行为：
 
-| 参数 | 可选值 / 类型 | 默认行为 | 说明 |
-| --- | --- | --- | --- |
-| `target` | `auto` / `mihomo` / `singbox` / `surge` / `loon` / `shadowrocket` / `quanx` / `base64` | Profile 默认目标或按 `User-Agent` 自动识别 | 指定输出格式，同时兼容常见别名（如 `clash`、`stash`、`sb`、`sfa`、`sr`、`qx`、`uri`、`v2rayn` 等）。 |
-| `ipv6` | `true` / `false` / `1` / `0` | 继承 Profile 或模板 DNS 设置 | 强制开启或关闭输出配置中的 IPv6 支持。 |
-| `threshold` | 非负整数（如 `3`） | 继承 Profile 或模板设置（默认 `0` 不折叠） | 弱区域折叠阈值：节点数量少于该值的可折叠地区策略组会被归并进兜底选择组。 |
-| `groupemoji` | `true` / `false` / `1` / `0` | 继承 Profile 或模板设置（默认 `true`） | 控制策略组名称是否保留前置 Emoji（设为 `false` 时自动去除组名前缀 Emoji）。 |
-| `full` | `true` / `false` / `1` / `0` | 继承 Profile 或模板设置（默认 `true`） | 设为 `false` 时仅输出精简配置或节点片段，适合二次接入外部模板。 |
-| `mirror` | `off` / `jsdelivr` / `jsdelivr-testingcf` / `jsdelivr-fastly` / `ghproxy` | 继承 Profile 或全局系统设置（默认 `jsdelivr-testingcf`） | 动态切换规则集上游 GitHub URL 的镜像加速源。 |
-| `download` | `true` / `false` / `1` / `0` | `false` | 设为 `true` 时响应头使用 `Content-Disposition: attachment`，触发客户端或浏览器直接保存文件。 |
+| 参数         | 可选值 / 类型                                                                          | 默认行为                                                 | 说明                                                                                                 |
+| ------------ | -------------------------------------------------------------------------------------- | -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `target`     | `auto` / `mihomo` / `singbox` / `surge` / `loon` / `shadowrocket` / `quanx` / `base64` | Profile 默认目标或按 `User-Agent` 自动识别               | 指定输出格式，同时兼容常见别名（如 `clash`、`stash`、`sb`、`sfa`、`sr`、`qx`、`uri`、`v2rayn` 等）。 |
+| `ipv6`       | `true` / `false` / `1` / `0`                                                           | 继承 Profile 或模板 DNS 设置                             | 强制开启或关闭输出配置中的 IPv6 支持。                                                               |
+| `threshold`  | 非负整数（如 `3`）                                                                     | 继承 Profile 或模板设置（默认 `0` 不折叠）               | 弱区域折叠阈值：节点数量少于该值的可折叠地区策略组会被归并进兜底选择组。                             |
+| `groupemoji` | `true` / `false` / `1` / `0`                                                           | 继承 Profile 或模板设置（默认 `true`）                   | 控制策略组名称是否保留前置 Emoji（设为 `false` 时自动去除组名前缀 Emoji）。                          |
+| `full`       | `true` / `false` / `1` / `0`                                                           | 继承 Profile 或模板设置（默认 `true`）                   | 设为 `false` 时仅输出精简配置或节点片段，适合二次接入外部模板。                                      |
+| `mirror`     | `off` / `jsdelivr` / `jsdelivr-testingcf` / `jsdelivr-fastly` / `ghproxy`              | 继承 Profile 或全局系统设置（默认 `jsdelivr-testingcf`） | 动态切换规则集上游 GitHub URL 的镜像加速源。                                                         |
+| `download`   | `true` / `false` / `1` / `0`                                                           | `false`                                                  | 设为 `true` 时响应头使用 `Content-Disposition: attachment`，触发客户端或浏览器直接保存文件。         |
 
 **使用示例**：
 

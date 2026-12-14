@@ -28,13 +28,9 @@ async function derivePbkdf2Bits(
 ): Promise<Uint8Array<ArrayBuffer>> {
   assertValidIterations(iterations);
   const subtle = getSubtleCrypto();
-  const baseKey = await subtle.importKey(
-    'raw',
-    utf8ToBytes(secret),
-    { name: 'PBKDF2' },
-    false,
-    ['deriveBits'],
-  );
+  const baseKey = await subtle.importKey('raw', utf8ToBytes(secret), { name: 'PBKDF2' }, false, [
+    'deriveBits',
+  ]);
   const bits = await subtle.deriveBits(
     {
       name: 'PBKDF2',
@@ -81,7 +77,9 @@ export async function hashPassword(
   iterations: number = MAX_PBKDF2_ITERATIONS,
 ): Promise<string> {
   assertValidIterations(iterations);
-  const salt = globalThis.crypto.getRandomValues(new Uint8Array(new ArrayBuffer(PBKDF2_SALT_BYTES)));
+  const salt = globalThis.crypto.getRandomValues(
+    new Uint8Array(new ArrayBuffer(PBKDF2_SALT_BYTES)),
+  );
   const derived = await derivePbkdf2Bits(password, salt, iterations);
   return `${PBKDF2_HASH_PREFIX}$${iterations}$${base64UrlEncode(salt)}$${base64UrlEncode(derived)}`;
 }

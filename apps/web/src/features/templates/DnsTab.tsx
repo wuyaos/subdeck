@@ -1,7 +1,16 @@
-import { useState } from 'react';
-import { Plus, ShieldCheck, Trash2 } from 'lucide-react';
 import type { DnsConfig, TemplateIRv1 } from '@subdeck/shared';
-import { Badge, Button, Card, ChipInput, FieldLabel, Input, Select, Switch } from '@/components/ui/Primitives';
+import { Plus, ShieldCheck, Trash2 } from 'lucide-react';
+import { useState } from 'react';
+import {
+  Badge,
+  Button,
+  Card,
+  ChipInput,
+  FieldLabel,
+  Input,
+  Select,
+  Switch,
+} from '@/components/ui/Primitives';
 
 const DNS_PRESETS: Array<{
   id: DnsConfig['preset'];
@@ -84,7 +93,9 @@ export function DnsTab({
           <div className="flex items-center gap-2">
             <ShieldCheck className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
             <div>
-              <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">DNS 防泄漏预设模式</h3>
+              <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                DNS 防泄漏预设模式
+              </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400">
                 同时自动编译为 Mihomo Anti-Leak DNS 与 Sing-box 1.12+ Typed DNS
               </p>
@@ -115,7 +126,9 @@ export function DnsTab({
               >
                 <div>
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-slate-900 dark:text-slate-100">{preset.title}</span>
+                    <span className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                      {preset.title}
+                    </span>
                     <Badge tone={active ? 'indigo' : 'neutral'}>{preset.badge}</Badge>
                   </div>
                   <p className="mt-1.5 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
@@ -130,7 +143,9 @@ export function DnsTab({
 
       {/* Core Switches */}
       <Card className="space-y-4 p-5">
-        <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">防泄漏与兼容开关</h3>
+        <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+          防泄漏与兼容开关
+        </h3>
 
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
           <FieldLabel label="DNS 增强模式">
@@ -146,7 +161,10 @@ export function DnsTab({
             </Select>
           </FieldLabel>
 
-          <FieldLabel label="海外 DoH 代理策略组 (respectRules)" hint="Sing-box detour 与 Mihomo respect-rules">
+          <FieldLabel
+            label="海外 DoH 代理策略组 (respectRules)"
+            hint="Sing-box detour 与 Mihomo respect-rules"
+          >
             <Select
               disabled={readOnly || !dns.respectRules}
               value={dns.dnsProxyGroupId ?? ''}
@@ -195,7 +213,9 @@ export function DnsTab({
 
       {/* DNS Server Lists */}
       <Card className="space-y-4 p-5">
-        <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">上游 DNS 服务器组</h3>
+        <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+          上游 DNS 服务器组
+        </h3>
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <FieldLabel label="Bootstrap DNS (引导 IP，用于解析 DoH 域名)">
             <ChipInput
@@ -249,7 +269,9 @@ export function DnsTab({
 
       {/* Custom Hosts */}
       <Card className="space-y-3 p-5">
-        <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">自定义 Hosts 静态映射</h3>
+        <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+          自定义 Hosts 静态映射
+        </h3>
         {!readOnly && (
           <div className="flex flex-wrap gap-2">
             <Input

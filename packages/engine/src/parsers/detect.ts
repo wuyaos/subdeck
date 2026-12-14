@@ -37,9 +37,7 @@ const TARGET_ALIASES: ReadonlyMap<string, TargetFormat> = new Map([
 /**
  * Normalize a `?target=` query alias to a canonical `TargetFormat`, or `null` if unknown.
  */
-export function normalizeTargetAlias(
-  raw: string | null | undefined,
-): TargetFormat | null {
+export function normalizeTargetAlias(raw: string | null | undefined): TargetFormat | null {
   if (!raw) return null;
   const key = raw.trim().toLowerCase();
   if (!key) return null;
@@ -50,9 +48,7 @@ export function normalizeTargetAlias(
  * Auto-detect client `TargetFormat` from an HTTP `User-Agent` header.
  * Order matters (e.g. Karing/Hiddify/NekoBox match Sing-box before generic checks).
  */
-export function detectTargetFromUserAgent(
-  ua: string | null | undefined,
-): TargetFormat {
+export function detectTargetFromUserAgent(ua: string | null | undefined): TargetFormat {
   if (!ua) return 'mihomo';
   if (/sing-box|SFA|SFI|SFM|SFT|Hiddify|nekobox|NekoRay|Karing/i.test(ua)) {
     return 'singbox';

@@ -27,7 +27,11 @@ function extractRuleLines(rawText: string, format: 'text' | 'yaml'): string[] {
     if (Array.isArray(parsed)) {
       return parsed.map((x) => String(x).trim()).filter(Boolean);
     }
-    if (parsed && typeof parsed === 'object' && Array.isArray((parsed as Record<string, unknown>).payload)) {
+    if (
+      parsed &&
+      typeof parsed === 'object' &&
+      Array.isArray((parsed as Record<string, unknown>).payload)
+    ) {
       return ((parsed as Record<string, unknown>).payload as unknown[])
         .map((x) => String(x).trim())
         .filter(Boolean);
@@ -40,10 +44,7 @@ function extractRuleLines(rawText: string, format: 'text' | 'yaml'): string[] {
     .map((line) => line.trim())
     .filter(
       (line) =>
-        line.length > 0 &&
-        !line.startsWith('#') &&
-        !line.startsWith(';') &&
-        !line.startsWith('//'),
+        line.length > 0 && !line.startsWith('#') && !line.startsWith(';') && !line.startsWith('//'),
     );
 }
 

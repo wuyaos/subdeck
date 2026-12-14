@@ -1,15 +1,15 @@
 import {
-  ClientBaseSchema,
-  DnsConfigSchema,
-  GroupDefaultsSchema,
-  NodePipelineSchema,
-  TemplateIRv1Schema,
   type AdvancedOverrides,
   type ClientBase,
+  ClientBaseSchema,
   type DnsConfig,
+  DnsConfigSchema,
   type GroupDefaults,
+  GroupDefaultsSchema,
   type NodePipeline,
+  NodePipelineSchema,
   type TemplateIRv1,
+  TemplateIRv1Schema,
 } from './schema';
 
 export const DEFAULT_TEST_URL = 'https://connectivitycheck.platform.hicloud.com/generate_204';

@@ -1,5 +1,4 @@
 import {
-  TemplateIRv1Schema,
   type Diagnostic,
   type NodeHealthDto,
   type ProxyNode,
@@ -7,6 +6,7 @@ import {
   type RuleMirror,
   type TargetFormat,
   type TemplateIRv1,
+  TemplateIRv1Schema,
 } from '@subdeck/shared';
 import yaml from 'yaml';
 import { filterPlanByProtocolMatrix } from './compilers/protocol-matrix';
@@ -17,43 +17,70 @@ import { analyzeGroupDag, validateGroupReferences } from './graph/dag';
 import { expandRelayGroups } from './graph/relay';
 import { resolveTemplateGraph } from './graph/resolve';
 
+export { DEFAULT_GHPROXY_PREFIX, rewriteRuleSourceUrl } from './compilers/mirror';
+export { COMPILERS, type CompilerMeta } from './compilers/registry';
+export type { CapabilityLevel, CompileResult, CompilerPlugin } from './compilers/types';
 export {
-  parseSubscription,
-  parseUserinfoHeader,
-  parseSubscriptionName,
-  parseUpdateIntervalHeader,
-  detectTargetFromUserAgent,
-  normalizeTargetAlias,
-  parseProxyUri,
-  encodeProxyUri,
+  type ConvertedRuleSetResult,
+  convertClashRulesetToSingbox,
+} from './converters/clash-ruleset-to-singbox';
+export { buildClientViewSnapshot } from './graph/client-view';
+export { normalizeGroupNameNoEmoji, resolveGroupDisplayNames } from './graph/group-names';
+export {
+  hasQualityCriteria,
+  matchNode,
+  matchNodes,
+  matchNodesWithHealth,
+  type QualityMatchResult,
+  scoreNodeQuality,
+  sortNodesByQuality,
+} from './graph/matcher';
+export { expandRelayGroups, getRelayExitGroupId } from './graph/relay';
+export { resolveTemplateGraph } from './graph/resolve';
+export {
   decodeBase64Utf8,
+  detectTargetFromUserAgent,
   encodeBase64Utf8,
+  encodeProxyUri,
+  normalizeTargetAlias,
   type ParsedSubscription,
   type ParseSourceMeta,
+  parseProxyUri,
+  parseSubscription,
+  parseSubscriptionName,
+  parseUpdateIntervalHeader,
+  parseUserinfoHeader,
 } from './parsers/index';
-
-export { runNodePipeline, type PipelineRunResult, type PipelineRenameEntry } from './pipeline/run-pipeline';
 export {
   computeNodeHealthKey,
   extractUpstreamQualityTags,
   fnv1aHex,
   type UpstreamExtractedQuality,
 } from './pipeline/dedup';
-export { matchBuiltinEmoji, detectNodeRegion, flagEmojiToIso2 } from './pipeline/emoji';
-export { detectMultiplier, filterNodes, toJsFlagRegex, type FilteredNodeEntry } from './pipeline/filter';
+export { detectNodeRegion, flagEmojiToIso2, matchBuiltinEmoji } from './pipeline/emoji';
+export {
+  detectMultiplier,
+  type FilteredNodeEntry,
+  filterNodes,
+  toJsFlagRegex,
+} from './pipeline/filter';
 export {
   applyFlagFronting,
   applySourcePrefix,
   buildCleanBadgeName,
+  type CleanBadgeNameInput,
   disambiguateNodeNames,
   extractLineTags,
   insertEmojiAfterPrefix,
   iso2ToFlagEmoji,
   regionCodeToLabel,
   sanitizeP1NodeName,
-  type CleanBadgeNameInput,
 } from './pipeline/rename';
-
+export {
+  type PipelineRenameEntry,
+  type PipelineRunResult,
+  runNodePipeline,
+} from './pipeline/run-pipeline';
 export {
   ANDROID_PKG_RE,
   detectPlatformFromUserAgent,
@@ -71,41 +98,18 @@ export {
   ruleValueAppliesToPlatform,
 } from './rules/custom-rules';
 export {
+  type CustomRulesYamlParseResult,
   clashYamlToCustomRules,
   customRulesToClashYaml,
-  parseClashRuleEntry,
-  type CustomRulesYamlParseResult,
   type ParsedClashRuleEntry,
+  parseClashRuleEntry,
   type YamlParseError,
 } from './rules/custom-rules-yaml';
 export {
   isSafePublicHttpUrl,
-  simulateRoute,
   type RouteSimulationInput,
+  simulateRoute,
 } from './rules/route-simulator';
-
-export { resolveTemplateGraph } from './graph/resolve';
-export { buildClientViewSnapshot } from './graph/client-view';
-export { expandRelayGroups, getRelayExitGroupId } from './graph/relay';
-export {
-  hasQualityCriteria,
-  matchNode,
-  matchNodes,
-  matchNodesWithHealth,
-  scoreNodeQuality,
-  sortNodesByQuality,
-  type QualityMatchResult,
-} from './graph/matcher';
-export { normalizeGroupNameNoEmoji, resolveGroupDisplayNames } from './graph/group-names';
-
-export {
-  convertClashRulesetToSingbox,
-  type ConvertedRuleSetResult,
-} from './converters/clash-ruleset-to-singbox';
-
-export { COMPILERS, type CompilerMeta } from './compilers/registry';
-export type { CompileResult, CapabilityLevel, CompilerPlugin } from './compilers/types';
-export { DEFAULT_GHPROXY_PREFIX, rewriteRuleSourceUrl } from './compilers/mirror';
 
 export interface CompileInput {
   ir: TemplateIRv1;
@@ -123,9 +127,10 @@ export interface CompileInput {
  * Validate a `TemplateIRv1` structure, group/rule references, unified member+dialer DAG,
  * and optional YAML/JSON overrides without requiring live nodes.
  */
-export function validateTemplateIR(
-  ir: TemplateIRv1,
-): { valid: boolean; diagnostics: Diagnostic[] } {
+export function validateTemplateIR(ir: TemplateIRv1): {
+  valid: boolean;
+  diagnostics: Diagnostic[];
+} {
   const diagnostics: Diagnostic[] = [];
   const parsed = TemplateIRv1Schema.safeParse(ir);
   if (!parsed.success) {

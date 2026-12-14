@@ -1,13 +1,13 @@
-import { useMemo, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
 import type { SourceHealthScorecard } from '@subdeck/shared';
+import { useQuery } from '@tanstack/react-query';
+import { useMemo, useState } from 'react';
 import { api } from '@/api/client';
 import { queryKeys } from '@/api/query-keys';
 import { Badge, Button, Card } from '@/components/ui/Primitives';
-import { NodeQualityToolbar } from './NodeQualityToolbar';
-import { NodeQualityVirtualTable } from './NodeQualityVirtualTable';
 import { useNodeQualityFilter } from '../hooks/useNodeQualityFilter';
 import { useProbeStream } from '../hooks/useProbeStream';
+import { NodeQualityToolbar } from './NodeQualityToolbar';
+import { NodeQualityVirtualTable } from './NodeQualityVirtualTable';
 
 interface NodeQualityScorecardsProps {
   scorecards: SourceHealthScorecard[];

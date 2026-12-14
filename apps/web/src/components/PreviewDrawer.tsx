@@ -1,21 +1,17 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { PreviewTemplateResponse, TargetFormat, TemplateIRv1 } from '@subdeck/shared';
 import { useQuery } from '@tanstack/react-query';
 import {
-  X,
+  AlertCircle,
+  Code,
   Copy,
   Download,
-  Code,
-  GitBranch,
-  RefreshCw,
-  Loader2,
-  AlertCircle,
   Eye,
+  GitBranch,
+  Loader2,
+  RefreshCw,
+  X,
 } from 'lucide-react';
-import type {
-  PreviewTemplateResponse,
-  TargetFormat,
-  TemplateIRv1,
-} from '@subdeck/shared';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '@/api/client';
 import { queryKeys } from '@/api/query-keys';
 import {
@@ -24,10 +20,10 @@ import {
   formatRelativeTime,
   TARGET_FORMAT_META,
 } from '@/lib/format';
-import { Badge, Button, Input, Select } from './ui/Primitives';
-import { useToast } from './ui/Toast';
 import { DiagnosticPanel } from './DiagnosticPanel';
 import { TopologyGraphView } from './TopologyGraph';
+import { Badge, Button, Input, Select } from './ui/Primitives';
+import { useToast } from './ui/Toast';
 
 export type PreviewDrawerState =
   | { open: false }
@@ -237,9 +233,7 @@ export function PreviewDrawer({
 
   const stats = previewResult?.stats;
   const headerTitle =
-    state.mode === 'profile'
-      ? activeProfile?.name ?? '分发配置预览'
-      : activeTemplateName;
+    state.mode === 'profile' ? (activeProfile?.name ?? '分发配置预览') : activeTemplateName;
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end">
@@ -264,9 +258,7 @@ export function PreviewDrawer({
               <Badge tone={state.mode === 'profile' ? 'emerald' : 'indigo'}>
                 {state.mode === 'profile' ? 'Profile 分发预览' : '模板编译预览'}
               </Badge>
-              {state.mode === 'template' && state.ir && (
-                <Badge tone="amber">实时草稿</Badge>
-              )}
+              {state.mode === 'template' && state.ir && <Badge tone="amber">实时草稿</Badge>}
             </div>
             <p className="mt-1 truncate text-xs text-slate-500 dark:text-slate-400">
               {state.mode === 'profile' && activeProfile
@@ -276,12 +268,7 @@ export function PreviewDrawer({
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
-            <Button
-              size="xs"
-              variant="outline"
-              loading={loading}
-              onClick={() => void runPreview()}
-            >
+            <Button size="xs" variant="outline" loading={loading} onClick={() => void runPreview()}>
               <RefreshCw className="h-3.5 w-3.5" />
               重新编译
             </Button>

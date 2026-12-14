@@ -31,7 +31,11 @@ export const AlertConfigSchema = z.object({
   alertOnDegradation: z.boolean().default(true),
   /** 主力策略组存活黄金节点数跌破该值即视为降级。 */
   minSurvivingNodes: z.number().int().min(0).max(50).default(2),
-  cooldownMs: z.number().int().min(0).default(24 * 60 * 60 * 1000),
+  cooldownMs: z
+    .number()
+    .int()
+    .min(0)
+    .default(24 * 60 * 60 * 1000),
 });
 export type AlertConfig = z.infer<typeof AlertConfigSchema>;
 

@@ -73,7 +73,13 @@ export function runEmptyGroupGuard(
 
       // If this group requires a dialer group that was pruned, prune it too
       if (group.dialer?.kind === 'group' && prunedGroupIds.has(group.dialer.groupId)) {
-        if (pruneGroup(id, group, `Pruned group "${group.name}" because its relay entry group was empty.`)) {
+        if (
+          pruneGroup(
+            id,
+            group,
+            `Pruned group "${group.name}" because its relay entry group was empty.`,
+          )
+        ) {
           changed = true;
         }
         continue;
@@ -83,7 +89,8 @@ export function runEmptyGroupGuard(
       const pairedExitId = options.relayEntryToExitId?.get(id);
       if (pairedExitId && prunedGroupIds.has(pairedExitId)) {
         const referencedElsewhere = orderedIds.some((otherId) => {
-          if (otherId === id || otherId === pairedExitId || prunedGroupIds.has(otherId)) return false;
+          if (otherId === id || otherId === pairedExitId || prunedGroupIds.has(otherId))
+            return false;
           const otherGroup = groupById.get(otherId);
           if (otherGroup?.dialer?.kind === 'group' && otherGroup.dialer.groupId === id) return true;
           return (membersByGroupId.get(otherId) ?? []).some(
@@ -91,7 +98,13 @@ export function runEmptyGroupGuard(
           );
         });
         if (!referencedElsewhere) {
-          if (pruneGroup(id, group, `Pruned relay group "${group.name}" because its landing nodes were empty.`)) {
+          if (
+            pruneGroup(
+              id,
+              group,
+              `Pruned relay group "${group.name}" because its landing nodes were empty.`,
+            )
+          ) {
             changed = true;
           }
           continue;
@@ -116,7 +129,13 @@ export function runEmptyGroupGuard(
             message: `Select group "${group.name}" had 0 members and fell back to DIRECT.`,
           });
         } else {
-          if (pruneGroup(id, group, `Pruned empty ${group.type} group "${group.name}" (0 surviving members).`)) {
+          if (
+            pruneGroup(
+              id,
+              group,
+              `Pruned empty ${group.type} group "${group.name}" (0 surviving members).`,
+            )
+          ) {
             changed = true;
           }
         }

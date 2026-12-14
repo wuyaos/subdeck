@@ -1,18 +1,21 @@
-import type { ReactNode } from 'react';
 import {
-  DndContext,
-  PointerSensor,
   closestCenter,
+  DndContext,
+  type DragEndEvent,
+  PointerSensor,
   useSensor,
   useSensors,
-  type DragEndEvent,
 } from '@dnd-kit/core';
-import {
-  SortableContext,
-  useSortable,
-  verticalListSortingStrategy,
-} from '@dnd-kit/sortable';
+import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
+import type {
+  ManualNodeDto,
+  ProxyGroupSpec,
+  SourceSummaryDto,
+  TargetRef,
+  TemplateIRv1,
+} from '@subdeck/shared';
+import { QURE_ICON_RULES, qureIconUrl } from '@subdeck/shared/presets';
 import {
   ArrowDown,
   ArrowUp,
@@ -26,22 +29,8 @@ import {
   Settings2,
   Trash2,
 } from 'lucide-react';
-import type {
-  ManualNodeDto,
-  ProxyGroupSpec,
-  SourceSummaryDto,
-  TargetRef,
-  TemplateIRv1,
-} from '@subdeck/shared';
-import { QURE_ICON_RULES, qureIconUrl } from '@subdeck/shared/presets';
-import {
-  Badge,
-  Button,
-  FieldLabel,
-  Input,
-  Select,
-  Switch,
-} from '@/components/ui/Primitives';
+import type { ReactNode } from 'react';
+import { Badge, Button, FieldLabel, Input, Select, Switch } from '@/components/ui/Primitives';
 import { GroupMemberBuilder } from '../GroupMemberBuilder';
 import { GROUP_TYPE_META, wouldDialerCreateCycle } from '../strategy-utils';
 
@@ -344,7 +333,9 @@ export function ProxyGroupListSection({
                                       consistent-hashing (按目标哈希)
                                     </option>
                                     <option value="round-robin">round-robin (轮询)</option>
-                                    <option value="sticky-sessions">sticky-sessions (会话粘滞)</option>
+                                    <option value="sticky-sessions">
+                                      sticky-sessions (会话粘滞)
+                                    </option>
                                   </Select>
                                 </FieldLabel>
                               )}
@@ -561,7 +552,10 @@ export function ProxyGroupListSection({
                                         onChange={(e) => {
                                           const val = e.target.value;
                                           if (!val) {
-                                            onUpdateGroup(group.id, (g) => ({ ...g, dialer: null }));
+                                            onUpdateGroup(group.id, (g) => ({
+                                              ...g,
+                                              dialer: null,
+                                            }));
                                             return;
                                           }
                                           if (wouldDialerCreateCycle(ir.groups, group.id, val)) {

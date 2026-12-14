@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
 import type { NodeHealthListResponse } from '@subdeck/shared';
+import { useMemo, useState } from 'react';
 
 export type NodeQualityRow = NodeHealthListResponse['nodes'][number];
 

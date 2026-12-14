@@ -1,19 +1,15 @@
 import {
-  CustomRuleTypeSchema,
-  DevicePlatformSchema,
   type BuiltinTarget,
   type CustomRule,
   type CustomRuleType,
+  CustomRuleTypeSchema,
   type DevicePlatform,
+  DevicePlatformSchema,
   type ProxyGroupSpec,
   type TargetRef,
 } from '@subdeck/shared';
 import yaml, { isMap, isScalar, isSeq } from 'yaml';
-import {
-  expandCustomRuleValues,
-  getCustomRulePorts,
-  inferDefaultPlatforms,
-} from './custom-rules';
+import { expandCustomRuleValues, getCustomRulePorts, inferDefaultPlatforms } from './custom-rules';
 
 export interface YamlParseError {
   line?: number;
@@ -40,9 +36,7 @@ function parseTargetName(raw: string, groups: readonly ProxyGroupSpec[]): Target
   const upper = trimmed.toUpperCase();
   if (BUILTIN_TARGETS.has(upper)) {
     const normalized: BuiltinTarget =
-      upper === 'REJECT-DROP' || upper === 'REJECT_DROP'
-        ? 'REJECT_DROP'
-        : (upper as BuiltinTarget);
+      upper === 'REJECT-DROP' || upper === 'REJECT_DROP' ? 'REJECT_DROP' : (upper as BuiltinTarget);
     return { kind: 'builtin', target: normalized };
   }
   const byExact = groups.find(
@@ -55,7 +49,7 @@ function parseTargetName(raw: string, groups: readonly ProxyGroupSpec[]): Target
     (g) =>
       g.id.toLowerCase() === lower ||
       g.name.toLowerCase() === lower ||
-      (g.plainName?.toLowerCase() === lower),
+      g.plainName?.toLowerCase() === lower,
   );
   if (byFuzzy) return { kind: 'group', groupId: byFuzzy.id };
 
@@ -277,7 +271,10 @@ export function clashYamlToCustomRules(
       if (k === 'rules' || k === '+rules') {
         if (isSeq(pair.value)) {
           seqNode = pair.value;
-          rootComment = pair.key && isScalar(pair.key) ? pair.key.commentBefore || doc.commentBefore : doc.commentBefore;
+          rootComment =
+            pair.key && isScalar(pair.key)
+              ? pair.key.commentBefore || doc.commentBefore
+              : doc.commentBefore;
           break;
         }
       }
@@ -347,7 +344,12 @@ export function clashYamlToCustomRules(
     }
     return {
       rules: [],
-      errors: [{ line: 1, message: 'Expected a YAML sequence of rules (or a mapping with rules / +rules).' }],
+      errors: [
+        {
+          line: 1,
+          message: 'Expected a YAML sequence of rules (or a mapping with rules / +rules).',
+        },
+      ],
     };
   }
 
@@ -360,7 +362,9 @@ export function clashYamlToCustomRules(
   for (const item of seqNode.items) {
     itemIdx += 1;
     if (!isScalar(item)) {
-      errors.push({ message: `Rule #${itemIdx}: expected a string entry like "DOMAIN-SUFFIX,example.com,DIRECT".` });
+      errors.push({
+        message: `Rule #${itemIdx}: expected a string entry like "DOMAIN-SUFFIX,example.com,DIRECT".`,
+      });
       continue;
     }
 

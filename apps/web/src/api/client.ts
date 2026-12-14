@@ -142,7 +142,10 @@ export const api = {
   listSources: async () =>
     unwrapArray<SourceSummaryDto>(await request<unknown>('/api/sources'), 'sources'),
   getSource: async (id: string) =>
-    unwrapItem<SourceDetailDto>(await request<unknown>(`/api/sources/${encodeURIComponent(id)}`), 'source'),
+    unwrapItem<SourceDetailDto>(
+      await request<unknown>(`/api/sources/${encodeURIComponent(id)}`),
+      'source',
+    ),
   probeSource: (body: ProbeSourceRequest) =>
     request<ProbeSourceResponse>('/api/sources/probe', {
       method: 'POST',
@@ -208,10 +211,7 @@ export const api = {
       count?: number;
       nodes?: ManualNodeDto[];
       warnings?: string[];
-    }>(
-      '/api/manual-nodes/import-uri',
-      { method: 'POST', body: JSON.stringify(body) },
-    ),
+    }>('/api/manual-nodes/import-uri', { method: 'POST', body: JSON.stringify(body) }),
   updateManualNode: async (id: string, body: UpdateManualNodeRequest) =>
     unwrapItem<ManualNodeDto>(
       await request<unknown>(`/api/manual-nodes/${encodeURIComponent(id)}`, {

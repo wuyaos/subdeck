@@ -1,6 +1,6 @@
+import { OPENCLASH_GENERAL_TEMPLATE_IR, type ProxyNode } from '@subdeck/shared';
 import { describe, expect, it } from 'vitest';
 import yaml from 'yaml';
-import { OPENCLASH_GENERAL_TEMPLATE_IR, type ProxyNode } from '@subdeck/shared';
 import { compileTemplate, rewriteRuleSourceUrl } from '../src/index';
 
 function sampleNodes(): ProxyNode[] {
@@ -30,13 +30,13 @@ function sampleNodes(): ProxyNode[] {
 }
 
 describe('rewriteRuleSourceUrl', () => {
-  const rawMain = 'https://raw.githubusercontent.com/wuyaos/OpenClash-Rules/main/rules/android-block.list';
+  const rawMain =
+    'https://raw.githubusercontent.com/wuyaos/OpenClash-Rules/main/rules/android-block.list';
   const rawRefsHeads =
     'https://raw.githubusercontent.com/Kwisma/ASN-List/refs/heads/main/country/CN/CN_ASN.yaml';
   const githubRawRefsHeads =
     'https://github.com/MetaCubeX/meta-rules-dat/raw/refs/heads/sing/geo/geosite/cn.srs';
-  const githubRawBranch =
-    'https://github.com/MetaCubeX/meta-rules-dat/raw/meta/geo/geosite/cn.mrs';
+  const githubRawBranch = 'https://github.com/MetaCubeX/meta-rules-dat/raw/meta/geo/geosite/cn.mrs';
   const liveConverter = 'https://sub.example.com/ruleset/acl-ban-ad.json';
   const thirdParty = 'https://rules.example.org/custom/list.yaml';
   const qureIcon = 'https://cdn.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/Proxy.png';
@@ -81,7 +81,12 @@ describe('rewriteRuleSourceUrl', () => {
   });
 
   it('leaves non-GitHub URLs, SubDeck live converter URLs, and existing jsDelivr URLs untouched', () => {
-    for (const mirror of ['jsdelivr', 'jsdelivr-testingcf', 'jsdelivr-fastly', 'ghproxy'] as const) {
+    for (const mirror of [
+      'jsdelivr',
+      'jsdelivr-testingcf',
+      'jsdelivr-fastly',
+      'ghproxy',
+    ] as const) {
       expect(rewriteRuleSourceUrl(liveConverter, mirror)).toBe(liveConverter);
       expect(rewriteRuleSourceUrl(thirdParty, mirror)).toBe(thirdParty);
       expect(rewriteRuleSourceUrl(qureIcon, mirror)).toBe(qureIcon);
@@ -161,7 +166,9 @@ describe('Compiled output rule-source mirror integration', () => {
       'rule-providers': Record<string, { url: string }>;
     };
     const providers = Object.values(doc['rule-providers']);
-    expect(providers.some((p) => p.url.startsWith('https://raw.githubusercontent.com/'))).toBe(true);
+    expect(providers.some((p) => p.url.startsWith('https://raw.githubusercontent.com/'))).toBe(
+      true,
+    );
     expect(providers.some((p) => p.url.includes('testingcf.jsdelivr.net'))).toBe(false);
   });
 });

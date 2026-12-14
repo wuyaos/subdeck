@@ -22,10 +22,10 @@ apps/web         (Vite；禁止 engine-adapters / better-sqlite3)
 
 ## 2. 硬性红线（由 `biome.json` 的 `noRestrictedImports` 与 `architecture.test.ts` 双重守护）
 
-| 范围 | 禁止引入 | 原因 |
-| --- | --- | --- |
+| 范围                                         | 禁止引入                                                                   | 原因                                                       |
+| -------------------------------------------- | -------------------------------------------------------------------------- | ---------------------------------------------------------- |
 | `packages/shared/src`、`packages/engine/src` | 任何 `node:*`、`better-sqlite3`、`@subdeck/db`、`@subdeck/engine-adapters` | 必须能被浏览器沙盒（`runNodePipeline`）与 Workers 直接加载 |
-| `apps/server-cf/src`、`apps/web/src` | `@subdeck/engine-adapters`、`better-sqlite3` | Workers / 浏览器无法承载 Node 子进程与原生 SQLite 绑定 |
+| `apps/server-cf/src`、`apps/web/src`         | `@subdeck/engine-adapters`、`better-sqlite3`                               | Workers / 浏览器无法承载 Node 子进程与原生 SQLite 绑定     |
 
 - Lint 护栏：`pnpm lint`（根目录 `biome.json`，实际安装 `@biomejs/biome` 2.x：用 `overrides[].includes` + `preset` 语法，与方案 3.1 节示例的 1.9.4 写法不同但规则等价）。`apps/web/src` 额外把 `noArrayIndexKey` / `useExhaustiveDependencies` 等 a11y / hooks 规则降为 `warn`，强度低于其余包，收紧前不要参照 web 的告警数判断全仓健康度。
 - 测试护栏：`packages/engine/src/__tests__/architecture.test.ts` 扫描源码文本，断言 shared / engine 零 `node:*` 引用、server-cf / web 零越界导入；`packages/engine-adapters/test/architecture.test.ts` 断言 `PROBE_PLUGIN_CATALOG` 与后端插件注册表 ID 集合 100% 一致。
@@ -43,13 +43,13 @@ apps/web         (Vite；禁止 engine-adapters / better-sqlite3)
 
 ## 4. 单文件行数上限
 
-| 类型 | 上限 |
-| --- | --- |
-| 路由文件（`*.routes.ts`） | 200 |
-| 服务与探测模块（`services/*`、`engine-adapters/src/probe/**`） | 350 |
-| Repository（`packages/db/src/repositories/*.repo.ts`） | 320 |
-| 前端组件（`apps/web/src/**/*.tsx`） | 300 |
-| 前端 Hooks（`apps/web/src/**/hooks/*.ts`） | 260 |
+| 类型                                                           | 上限 |
+| -------------------------------------------------------------- | ---- |
+| 路由文件（`*.routes.ts`）                                      | 200  |
+| 服务与探测模块（`services/*`、`engine-adapters/src/probe/**`） | 350  |
+| Repository（`packages/db/src/repositories/*.repo.ts`）         | 320  |
+| 前端组件（`apps/web/src/**/*.tsx`）                            | 300  |
+| 前端 Hooks（`apps/web/src/**/hooks/*.ts`）                     | 260  |
 
 超限的处理方式是继续按职责拆分（路由 → 服务 → repository；组件 → hooks + 子组件），而不是提高上限。
 

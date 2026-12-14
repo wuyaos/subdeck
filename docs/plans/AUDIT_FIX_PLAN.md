@@ -155,22 +155,26 @@
 ## 三、🟡 P2 架构加固、测试补齐与前端瘦身（建议同步完成）
 
 ### P2-1：补齐 Iteration 2 的 DB 与 API 自动化集成测试
+
 - 在 `packages/db/test/db.test.ts` 或新增 `packages/api/test/v2-probes-and-sim.test.ts` 中覆盖以下用例：
   1. `node_health` 与 `ip_cache` 的 `upsertNodeHealthBatch` 批量幂等更新、防脏写阈值（≥10 节点且存活率 <10% 时跳过覆盖既有健康记录）；
   2. `POST /api/probes/ingest`：验证未登录无 Token 返回 `401`、管理员 Cookie 登录态返回 `200`、使用 `deriveProbeIngestToken` 派生 Token 返回 `200`、错误 Bearer 返回 `401`；
   3. `POST /api/templates/simulate-route`：验证自定义进程规则跨平台过滤（`desktop` vs `router` vs `mobile`）、`7890` 与 `17890`（`sub-rules`）约定自动路由以及内联/缓存规则集命中返回。
 
 ### P2-2：`simulate-route` 远程规则集拉取 SSRF 拦截与内存缓存容量上限
+
 - **定位**：`packages/api/src/routes/templates.ts` L37–95（`fetchRuleSetTexts`）
 - **修复**：
   1. 拉取前校验 `url`：仅允许 `https:`（或显式允许的公网 `http:`），解析 `hostname` 严禁为 `localhost`、`127.0.0.1`、`0.0.0.0`、`::1`、`.local` 或用 `ipaddr.js` 判定为非 `unicast` 的私有/链路本地 IP（如 `10.x`、`172.16-31.x`、`192.168.x`、`169.254.169.254`），防止通过构造恶意 `ir.ruleSets` 探测宿主机内网；
   2. 为 `RULESET_TEXT_CACHE` 增加最大容量上限（例如 `MAX_CACHE_ENTRIES = 120`，超出时先清理过期项或淘汰最早插入的 Map 首项 `RULESET_TEXT_CACHE.keys().next().value`）。
 
 ### P2-3：多值气泡 `CustomRule` 展开后逐值判定默认平台
+
 - **定位**：`packages/engine/src/rules/custom-rules.ts` L64–74、`packages/engine/src/compilers/mihomo.ts`、`singbox.ts`、`route-simulator.ts`
 - **修复**：当一条多值 `CustomRule` 未显式手改锁死 `rule.platforms` 时，在展开 `values[]` 编译时支持按每个具体 `val` 调用 `inferDefaultPlatforms(rule.type, val)` 判断是否适用于目标平台（例如同一张直连进程卡里同时填了 `Weixin.exe` 和 `com.tencent.mm` 时，桌面端输出 `Weixin.exe`，手机端输出 `com.tencent.mm`，互不污染）。
 
 ### P2-4：`StrategyRoutingTab.tsx`（1,900 行）拆分与 `App.tsx` 页面级懒加载
+
 - **定位**：`apps/web/src/features/templates/StrategyRoutingTab.tsx`、`apps/web/src/App.tsx`
 - **修复**：
   1. 将 `StrategyRoutingTab.tsx` 中的「多端口绑定配置区（PortBindingsSection）」与「策略组列表编辑区（ProxyGroupListSection）」抽离到 `apps/web/src/features/templates/routing/` 独立子文件中，把主文件行数压回清爽可维护的规模；

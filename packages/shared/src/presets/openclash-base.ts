@@ -1,5 +1,12 @@
 import { createDefaultTemplateIR } from '../ir/defaults';
-import type { GroupMemberRef, NodeMatcher, PortBinding, ProxyGroupSpec, RuleSetBinding, TemplateIRv1 } from '../ir/schema';
+import type {
+  GroupMemberRef,
+  NodeMatcher,
+  PortBinding,
+  ProxyGroupSpec,
+  RuleSetBinding,
+  TemplateIRv1,
+} from '../ir/schema';
 import { qureIconUrl } from './icon-map';
 import { OPENCLASH_RULESET_CATALOG, toRuleSetBinding } from './ruleset-catalog';
 
@@ -569,13 +576,18 @@ export function buildOpenClashGroups(options: { includeAdBlock: boolean }): Prox
 }
 
 export function buildOpenClashRuleSets(excludedIds: ReadonlySet<string>): RuleSetBinding[] {
-  return OPENCLASH_RULESET_CATALOG
-    .filter((entry) => !excludedIds.has(entry.id))
-    .map((entry) => toRuleSetBinding(entry));
+  return OPENCLASH_RULESET_CATALOG.filter((entry) => !excludedIds.has(entry.id)).map((entry) =>
+    toRuleSetBinding(entry),
+  );
 }
 
 export function buildOpenClashPreset(params: {
-  presetOrigin: 'openclash-general' | 'openclash-router' | 'openclash-app-proxy' | 'openclash-multiport' | 'openclash-router-multiport';
+  presetOrigin:
+    | 'openclash-general'
+    | 'openclash-router'
+    | 'openclash-app-proxy'
+    | 'openclash-multiport'
+    | 'openclash-router-multiport';
   name: string;
   description: string;
   tags: string[];

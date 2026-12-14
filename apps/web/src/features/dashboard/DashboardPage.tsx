@@ -1,7 +1,9 @@
-import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Activity,
+  AlertTriangle,
+  CheckCircle2,
+  Clock,
   Database,
   Eye,
   Gauge,
@@ -9,21 +11,14 @@ import {
   RefreshCw,
   Server,
   Share2,
-  CheckCircle2,
-  AlertTriangle,
-  Clock,
 } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { api } from '@/api/client';
+import { queryKeys } from '@/api/query-keys';
 import type { NavTab } from '@/components/layout/AppShell';
 import { Badge, Button, Card } from '@/components/ui/Primitives';
 import { useToast } from '@/components/ui/Toast';
-import { api } from '@/api/client';
-import { queryKeys } from '@/api/query-keys';
-import {
-  formatBytes,
-  formatExpiry,
-  formatRelativeTime,
-  TARGET_FORMAT_META,
-} from '@/lib/format';
+import { formatBytes, formatExpiry, formatRelativeTime, TARGET_FORMAT_META } from '@/lib/format';
 
 export function DashboardPage({
   onNavigate,
@@ -37,9 +32,15 @@ export function DashboardPage({
   const [syncingId, setSyncingId] = useState<string | null>(null);
 
   const sourcesQuery = useQuery({ queryKey: queryKeys.sources.all(), queryFn: api.listSources });
-  const manualNodesQuery = useQuery({ queryKey: queryKeys.manualNodes.all(), queryFn: api.listManualNodes });
+  const manualNodesQuery = useQuery({
+    queryKey: queryKeys.manualNodes.all(),
+    queryFn: api.listManualNodes,
+  });
   const profilesQuery = useQuery({ queryKey: queryKeys.profiles.all(), queryFn: api.listProfiles });
-  const templatesQuery = useQuery({ queryKey: queryKeys.templates.all(), queryFn: api.listTemplates });
+  const templatesQuery = useQuery({
+    queryKey: queryKeys.templates.all(),
+    queryFn: api.listTemplates,
+  });
   const logsQuery = useQuery({
     queryKey: queryKeys.system.auditLogs.dashboard(),
     queryFn: () => api.listAuditLogs(8),
@@ -141,7 +142,9 @@ export function DashboardPage({
       {/* Header & Quick Actions */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">总览面板</h1>
+          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
+            总览面板
+          </h1>
           <p className="mt-1 text-xs sm:text-sm text-slate-500 dark:text-slate-400">
             集中掌握订阅源健康状态、节点资产规模、分发链接调用与系统审计动态
           </p>
@@ -190,7 +193,9 @@ export function DashboardPage({
           </div>
           <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">
             已启用 {summary.enabledSourcesCount} 个
-            {summary.issueSources > 0 ? ` | 异常或回退 ${summary.issueSources} 个` : ' | 全部运行正常'}
+            {summary.issueSources > 0
+              ? ` | 异常或回退 ${summary.issueSources} 个`
+              : ' | 全部运行正常'}
           </p>
         </Card>
 
@@ -207,14 +212,17 @@ export function DashboardPage({
             </div>
           </div>
           <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">
-            订阅节点 {summary.subNodeCount} / 自建节点 {manualNodes.length} (启用 {summary.enabledManualCount})
+            订阅节点 {summary.subNodeCount} / 自建节点 {manualNodes.length} (启用{' '}
+            {summary.enabledManualCount})
           </p>
         </Card>
 
         <Card className="p-5">
           <div className="flex items-start justify-between">
             <div>
-              <p className="text-xs font-medium text-slate-500 dark:text-slate-400">总流量与最近到期</p>
+              <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                总流量与最近到期
+              </p>
               <p className="mt-1.5 text-2xl font-bold tabular-nums text-slate-900 dark:text-slate-100">
                 {summary.totalQuota > 0 ? `${usagePct}%` : '-'}
               </p>
@@ -239,7 +247,9 @@ export function DashboardPage({
                   />
                 </div>
                 <p className="flex flex-wrap items-center gap-x-1.5 text-[11px] text-slate-500 dark:text-slate-400">
-                  <span>已用 {formatBytes(summary.totalUsed)} / {formatBytes(summary.totalQuota)}</span>
+                  <span>
+                    已用 {formatBytes(summary.totalUsed)} / {formatBytes(summary.totalQuota)}
+                  </span>
                   <span className="opacity-40">|</span>
                   <span>{summary.nearestExpire ? expiryInfo.label : '未报告到期时间'}</span>
                 </p>
@@ -255,7 +265,9 @@ export function DashboardPage({
         <Card className="p-5">
           <div className="flex items-start justify-between">
             <div>
-              <p className="text-xs font-medium text-slate-500 dark:text-slate-400">分发 Profile 与拉取</p>
+              <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                分发 Profile 与拉取
+              </p>
               <p className="mt-1.5 text-2xl font-bold tabular-nums text-slate-900 dark:text-slate-100">
                 {summary.enabledProfiles}{' '}
                 <span className="text-sm font-medium text-slate-400 dark:text-slate-500">
@@ -410,7 +422,10 @@ export function DashboardPage({
             ) : (
               <div className="mt-3 divide-y divide-slate-100 dark:divide-slate-800">
                 {profiles.slice(0, 6).map((p) => (
-                  <div key={p.id} className="flex items-center justify-between gap-3 py-2.5 first:pt-1 last:pb-1">
+                  <div
+                    key={p.id}
+                    className="flex items-center justify-between gap-3 py-2.5 first:pt-1 last:pb-1"
+                  >
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5">
                         <span className="truncate text-sm font-medium text-slate-900 dark:text-slate-100">
@@ -421,7 +436,9 @@ export function DashboardPage({
                         </Badge>
                       </div>
                       <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[11px] text-slate-500 dark:text-slate-400">
-                        <span className="max-w-[140px] truncate">{p.templateName || templateNameMap.get(p.templateId) || p.templateId}</span>
+                        <span className="max-w-[140px] truncate">
+                          {p.templateName || templateNameMap.get(p.templateId) || p.templateId}
+                        </span>
                         <span className="opacity-40">|</span>
                         <span>
                           {p.defaultTarget === 'auto'

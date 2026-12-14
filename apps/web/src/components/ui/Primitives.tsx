@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from 'react';
-import { X, Loader2 } from 'lucide-react';
+import { Loader2, X } from 'lucide-react';
+import type React from 'react';
+import { useEffect, useState } from 'react';
 
 type ButtonVariant = 'primary' | 'secondary' | 'outline' | 'ghost' | 'danger';
 type ButtonSize = 'xs' | 'sm' | 'md';
@@ -71,10 +72,8 @@ export function Badge({
       'bg-emerald-50 text-emerald-700 border-emerald-200/90 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800/60',
     amber:
       'bg-amber-50 text-amber-800 border-amber-200/90 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800/60',
-    rose:
-      'bg-rose-50 text-rose-700 border-rose-200/90 dark:bg-rose-950/60 dark:text-rose-300 dark:border-rose-800/60',
-    sky:
-      'bg-sky-50 text-sky-700 border-sky-200/90 dark:bg-sky-950/60 dark:text-sky-300 dark:border-sky-800/60',
+    rose: 'bg-rose-50 text-rose-700 border-rose-200/90 dark:bg-rose-950/60 dark:text-rose-300 dark:border-rose-800/60',
+    sky: 'bg-sky-50 text-sky-700 border-sky-200/90 dark:bg-sky-950/60 dark:text-sky-300 dark:border-sky-800/60',
     violet:
       'bg-violet-50 text-violet-700 border-violet-200/90 dark:bg-violet-950/60 dark:text-violet-300 dark:border-violet-800/60',
   };
@@ -88,11 +87,7 @@ export function Badge({
   );
 }
 
-export function Card({
-  className = '',
-  children,
-  ...rest
-}: React.HTMLAttributes<HTMLDivElement>) {
+export function Card({ className = '', children, ...rest }: React.HTMLAttributes<HTMLDivElement>) {
   return (
     <div
       className={`rounded-2xl border border-slate-200/80 bg-white shadow-xs transition-shadow dark:border-slate-800/80 dark:bg-slate-900/90 ${className}`}
@@ -103,10 +98,7 @@ export function Card({
   );
 }
 
-export function Input({
-  className = '',
-  ...rest
-}: React.InputHTMLAttributes<HTMLInputElement>) {
+export function Input({ className = '', ...rest }: React.InputHTMLAttributes<HTMLInputElement>) {
   return (
     <input
       className={`h-9 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/15 focus:outline-none disabled:bg-slate-50 disabled:text-slate-500 dark:border-slate-800 dark:bg-slate-950/60 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-indigo-400 dark:disabled:bg-slate-800/60 dark:disabled:text-slate-500 ${className}`}
@@ -154,7 +146,9 @@ export function Switch({
   label?: string;
 }) {
   return (
-    <label className={`inline-flex items-center gap-2 ${disabled ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'}`}>
+    <label
+      className={`inline-flex items-center gap-2 ${disabled ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'}`}
+    >
       <button
         type="button"
         role="switch"
@@ -171,7 +165,11 @@ export function Switch({
           }`}
         />
       </button>
-      {label && <span className="text-sm font-medium text-slate-700 select-none dark:text-slate-300">{label}</span>}
+      {label && (
+        <span className="text-sm font-medium text-slate-700 select-none dark:text-slate-300">
+          {label}
+        </span>
+      )}
     </label>
   );
 }
@@ -212,7 +210,9 @@ export function Modal({
         <div className="flex items-start justify-between border-b border-slate-100 px-6 py-4 dark:border-slate-800/80">
           <div>
             <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">{title}</h3>
-            {subtitle && <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{subtitle}</p>}
+            {subtitle && (
+              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{subtitle}</p>
+            )}
           </div>
           <button
             type="button"
@@ -263,8 +263,7 @@ export function ChipInput({
   const chipColors = {
     indigo:
       'bg-indigo-50 text-indigo-700 border-indigo-200/90 dark:bg-indigo-950/60 dark:text-indigo-300 dark:border-indigo-800/60',
-    rose:
-      'bg-rose-50 text-rose-700 border-rose-200/90 dark:bg-rose-950/60 dark:text-rose-300 dark:border-rose-800/60',
+    rose: 'bg-rose-50 text-rose-700 border-rose-200/90 dark:bg-rose-950/60 dark:text-rose-300 dark:border-rose-800/60',
     emerald:
       'bg-emerald-50 text-emerald-700 border-emerald-200/90 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800/60',
     neutral:

@@ -38,7 +38,8 @@ export const base64Compiler: CompilerPlugin = {
           code: 'CAPABILITY_DOWNGRADE',
           severity: 'info',
           stage: 'compile',
-          message: 'Base64 target emits clean node URIs only; proxy groups, rules, DNS, and chain-proxy clones are omitted.',
+          message:
+            'Base64 target emits clean node URIs only; proxy groups, rules, DNS, and chain-proxy clones are omitted.',
         },
       ],
     };

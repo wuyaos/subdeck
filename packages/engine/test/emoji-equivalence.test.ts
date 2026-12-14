@@ -1,6 +1,6 @@
 import fs from 'node:fs';
-import { describe, expect, it } from 'vitest';
 import { DEFAULT_NODE_PIPELINE, type ProxyNode } from '@subdeck/shared';
+import { describe, expect, it } from 'vitest';
 import { matchBuiltinEmoji, runNodePipeline } from '../src/index';
 
 const GENERAL_INI_PATH = 'D:\\work\\project\\person\\OpenClash-Rules\\config\\general.ini';
@@ -123,10 +123,10 @@ describe('5-Stage Node Pipeline Ordering', () => {
   it('runs exclude_remarks BEFORE source prefixing, then prefixes, flag-fronts, emoji-tags, and disambiguates', () => {
     const nodes: ProxyNode[] = [
       makeNode('n1', '剩余流量：100 GB', '1.1.1.1', 443), // should be excluded even though sourceName is ISP-Sub
-      makeNode('n2', '香港 🇭🇰 01', '2.2.2.2', 443),      // flag-fronted preserving [AirportA] + collapsed double space
-      makeNode('n3', '香港 01', '3.3.3.3', 443),         // emoji tagged after [AirportA]
-      makeNode('n4', '香港 01', '4.4.4.4', 443),         // duplicate name -> disambiguated to 02
-      makeNode('n5', '香港 01', '4.4.4.4', 443),         // duplicate server+port+creds -> deduped
+      makeNode('n2', '香港 🇭🇰 01', '2.2.2.2', 443), // flag-fronted preserving [AirportA] + collapsed double space
+      makeNode('n3', '香港 01', '3.3.3.3', 443), // emoji tagged after [AirportA]
+      makeNode('n4', '香港 01', '4.4.4.4', 443), // duplicate name -> disambiguated to 02
+      makeNode('n5', '香港 01', '4.4.4.4', 443), // duplicate server+port+creds -> deduped
       makeNode('n6', '美国中转-日本 2x', '5.5.5.5', 443),
       makeNode('n7', '新加坡 0.1x', '6.6.6.6', 443),
     ];

@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
 import { createDefaultTemplateIR, type ProxyNode } from '@subdeck/shared';
+import { describe, expect, it } from 'vitest';
 import yaml from 'yaml';
 import { compileTemplate, getRelayExitGroupId, validateTemplateIR } from '../src';
 
@@ -48,7 +48,18 @@ describe('First-class Relay Groups & ClientViewSnapshot', () => {
           members: [
             { kind: 'group', groupId: 'hk-auto' },
             { kind: 'group', groupId: exitId },
-            { kind: 'dynamic', matcher: { includeAll: true, regions: [], excludeRegions: [], keywords: [], excludeKeywords: [], sourceIds: [], protocols: [] } },
+            {
+              kind: 'dynamic',
+              matcher: {
+                includeAll: true,
+                regions: [],
+                excludeRegions: [],
+                keywords: [],
+                excludeKeywords: [],
+                sourceIds: [],
+                protocols: [],
+              },
+            },
           ],
           dialer: null,
           foldWhenWeak: false,
@@ -61,7 +72,18 @@ describe('First-class Relay Groups & ClientViewSnapshot', () => {
           type: 'url-test',
           hidden: false,
           members: [
-            { kind: 'dynamic', matcher: { includeAll: false, regions: ['HK'], excludeRegions: [], keywords: [], excludeKeywords: [], sourceIds: [], protocols: [] } },
+            {
+              kind: 'dynamic',
+              matcher: {
+                includeAll: false,
+                regions: ['HK'],
+                excludeRegions: [],
+                keywords: [],
+                excludeKeywords: [],
+                sourceIds: [],
+                protocols: [],
+              },
+            },
           ],
           dialer: null,
           foldWhenWeak: false,
@@ -77,7 +99,18 @@ describe('First-class Relay Groups & ClientViewSnapshot', () => {
           enabled: true,
           relayMembers: [{ kind: 'group', groupId: 'hk-auto' }],
           landingMembers: [
-            { kind: 'dynamic', matcher: { includeAll: false, regions: [], excludeRegions: [], keywords: ['住宅'], excludeKeywords: [], sourceIds: [], protocols: [] } },
+            {
+              kind: 'dynamic',
+              matcher: {
+                includeAll: false,
+                regions: [],
+                excludeRegions: [],
+                keywords: ['住宅'],
+                excludeKeywords: [],
+                sourceIds: [],
+                protocols: [],
+              },
+            },
           ],
           isolateLandingNodes: true,
         },
@@ -115,8 +148,9 @@ describe('First-class Relay Groups & ClientViewSnapshot', () => {
     const rawUnchained = doc.proxies.find((p) => p.name === '🇺🇸 美国家宽住宅-01');
     expect(rawUnchained).toBeUndefined();
 
-    const chainedProxy = doc.proxies.find((p) =>
-      String(p.name).includes('美国家宽住宅-01') && String(p.name).includes('🔗 美国家宽中转'),
+    const chainedProxy = doc.proxies.find(
+      (p) =>
+        String(p.name).includes('美国家宽住宅-01') && String(p.name).includes('🔗 美国家宽中转'),
     );
     expect(chainedProxy).toBeDefined();
     expect(chainedProxy?.['dialer-proxy']).toBe('🔗 美国家宽中转');
@@ -130,7 +164,11 @@ describe('First-class Relay Groups & ClientViewSnapshot', () => {
     expect(doc.rules.some((r) => r === 'DOMAIN,ip.sb,🔗 美国家宽中转 落地')).toBe(true);
 
     // ClientView snapshot accuracy
-    expect(mihomoRes.clientView.groups.some((g) => g.editorKind === 'relay-exit' && g.relayChain?.entryName === '🔗 美国家宽中转')).toBe(true);
+    expect(
+      mihomoRes.clientView.groups.some(
+        (g) => g.editorKind === 'relay-exit' && g.relayChain?.entryName === '🔗 美国家宽中转',
+      ),
+    ).toBe(true);
     const exitCard = mihomoRes.clientView.groups.find((g) => g.id === exitId);
     expect(exitCard?.boundRules.map((r) => r.label)).toContain('DOMAIN,ip.sb');
     expect(exitCard?.members[0]?.dialerTarget).toBe('🔗 美国家宽中转');
@@ -146,11 +184,18 @@ describe('First-class Relay Groups & ClientViewSnapshot', () => {
       outbounds: Array<Record<string, unknown>>;
       route: { rules: Array<Record<string, unknown>> };
     };
-    const sbChained = sbDoc.outbounds.find((o) =>
-      String(o.tag).includes('美国家宽住宅-01') && String(o.tag).includes('🔗 美国家宽中转'),
+    const sbChained = sbDoc.outbounds.find(
+      (o) => String(o.tag).includes('美国家宽住宅-01') && String(o.tag).includes('🔗 美国家宽中转'),
     );
     expect(sbChained?.detour).toBe('🔗 美国家宽中转');
-    expect(sbDoc.route.rules.some((r) => Array.isArray(r.domain) && r.domain[0] === 'ip.sb' && r.outbound === '🔗 美国家宽中转 落地')).toBe(true);
+    expect(
+      sbDoc.route.rules.some(
+        (r) =>
+          Array.isArray(r.domain) &&
+          r.domain[0] === 'ip.sb' &&
+          r.outbound === '🔗 美国家宽中转 落地',
+      ),
+    ).toBe(true);
   });
 
   it('prunes empty relay groups cleanly and reports them in clientView.prunedGroups', () => {
@@ -176,7 +221,18 @@ describe('First-class Relay Groups & ClientViewSnapshot', () => {
           enabled: true,
           relayMembers: [{ kind: 'builtin', target: 'DIRECT' }],
           landingMembers: [
-            { kind: 'dynamic', matcher: { includeAll: false, regions: [], excludeRegions: [], keywords: ['不存在的节点'], excludeKeywords: [], sourceIds: [], protocols: [] } },
+            {
+              kind: 'dynamic',
+              matcher: {
+                includeAll: false,
+                regions: [],
+                excludeRegions: [],
+                keywords: ['不存在的节点'],
+                excludeKeywords: [],
+                sourceIds: [],
+                protocols: [],
+              },
+            },
           ],
           isolateLandingNodes: true,
         },

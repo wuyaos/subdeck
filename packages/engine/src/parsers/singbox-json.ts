@@ -1,7 +1,9 @@
 import type { ProxyNode, TlsConfig, TransportConfig } from '@subdeck/shared';
 
 function asRecord(val: unknown): Record<string, unknown> | null {
-  return val && typeof val === 'object' && !Array.isArray(val) ? (val as Record<string, unknown>) : null;
+  return val && typeof val === 'object' && !Array.isArray(val)
+    ? (val as Record<string, unknown>)
+    : null;
 }
 
 function asString(val: unknown): string | undefined {
@@ -20,7 +22,8 @@ function parseSingboxTls(raw: unknown): TlsConfig | undefined {
   const realityRec = asRecord(tls.reality);
   const pbk = asString(realityRec?.public_key);
   const sid = asString(realityRec?.short_id);
-  const reality = realityRec?.enabled && pbk ? { publicKey: pbk, ...(sid ? { shortId: sid } : {}) } : undefined;
+  const reality =
+    realityRec?.enabled && pbk ? { publicKey: pbk, ...(sid ? { shortId: sid } : {}) } : undefined;
 
   return {
     enabled,
@@ -50,7 +53,9 @@ function parseSingboxTransport(raw: unknown): TransportConfig | undefined {
       ...(path ? { path } : {}),
       ...(Object.keys(headers).length ? { headers } : {}),
       ...(typeof tr.max_early_data === 'number' ? { maxEarlyData: tr.max_early_data } : {}),
-      ...(asString(tr.early_data_header_name) ? { earlyDataHeaderName: asString(tr.early_data_header_name) } : {}),
+      ...(asString(tr.early_data_header_name)
+        ? { earlyDataHeaderName: asString(tr.early_data_header_name) }
+        : {}),
     };
   }
   if (type === 'grpc') {
