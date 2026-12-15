@@ -48,7 +48,6 @@ export interface PipelineSandboxState {
  */
 export function usePipelineSandbox(pipeline: NodePipeline): PipelineSandboxState {
   const [mode, setMode] = useState<SandboxMode>('sample');
-  const [realPoolEmpty, setRealPoolEmpty] = useState(false);
   const realEnabled = mode === 'real';
 
   const sourcesQuery = useQuery({
@@ -121,16 +120,13 @@ export function usePipelineSandbox(pipeline: NodePipeline): PipelineSandboxState
     sourceNodesQueries.find((q) => q.error)?.error?.message ??
     null;
 
-  // 真实池加载完成且为空：记住结论，之后在示例模式也禁用真实选项。
   const realSettled =
     realEnabled &&
     !realLoading &&
     !realError &&
     sourcesQuery.isSuccess &&
     manualNodesQuery.isSuccess;
-  if (realSettled && realNodes.length === 0 && !realPoolEmpty) {
-    setRealPoolEmpty(true);
-  }
+  const realPoolEmpty = realSettled && realNodes.length === 0;
 
   const view = useMemo(
     () =>
@@ -155,7 +151,7 @@ export function usePipelineSandbox(pipeline: NodePipeline): PipelineSandboxState
   return {
     mode,
     setMode,
-    realPoolEmpty: realPoolEmpty && !realLoading,
+    realPoolEmpty,
     realLoading,
     realError,
     view,

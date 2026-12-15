@@ -92,14 +92,11 @@ export function SandboxPanel({ sandbox }: { sandbox: PipelineSandboxState }) {
         </button>
         <button
           type="button"
-          disabled={realPoolEmpty}
           onClick={() => setMode('real')}
-          className={`flex items-center justify-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-colors ${
-            realPoolEmpty
-              ? 'cursor-not-allowed text-slate-300 dark:text-slate-600'
-              : isReal
-                ? 'bg-white text-indigo-600 shadow-xs dark:bg-slate-900 dark:text-indigo-400'
-                : 'cursor-pointer text-slate-500 hover:text-slate-700 dark:text-slate-400'
+          className={`flex cursor-pointer items-center justify-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-colors ${
+            isReal
+              ? 'bg-white text-indigo-600 shadow-xs dark:bg-slate-900 dark:text-indigo-400'
+              : 'text-slate-500 hover:text-slate-700 dark:text-slate-400'
           }`}
         >
           <Database className="h-3.5 w-3.5" /> 真实节点池

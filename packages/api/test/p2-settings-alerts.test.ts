@@ -100,6 +100,7 @@ describe('P2-B settings routes & probe config API', () => {
     const body = (await res.json()) as {
       config: Record<string, unknown>;
       nextRunAt: number | null;
+      schedulerSupported: boolean;
       schedulerActive: boolean;
     };
     expect(body.config).toMatchObject({
@@ -115,6 +116,7 @@ describe('P2-B settings routes & probe config API', () => {
     });
     // 无 scheduler 端口 → paused Cron 预览默认表达式的下次执行时间。
     expect(body.nextRunAt).not.toBeNull();
+    expect(body.schedulerSupported).toBe(false);
     expect(body.schedulerActive).toBe(false);
   });
 
@@ -181,11 +183,13 @@ describe('P2-B settings routes & probe config API', () => {
     const body = (await res.json()) as {
       config: { enabled: boolean; cron: string };
       nextRunAt: number | null;
+      schedulerSupported: boolean;
       schedulerActive: boolean;
     };
     expect(body.config).toMatchObject({ enabled: false, cron: '*/30 * * * *' });
     // nextRunAt / schedulerActive 来自宿主 scheduler 端口的实时值。
     expect(body.nextRunAt).toBe(1700000000000);
+    expect(body.schedulerSupported).toBe(true);
     expect(body.schedulerActive).toBe(true);
     expect(appliedConfigs).toHaveLength(1);
     expect((appliedConfigs[0] as { cron: string }).cron).toBe('*/30 * * * *');

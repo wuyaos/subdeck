@@ -3,7 +3,7 @@ import { CheckCircle2, Search, ShieldAlert, XCircle } from 'lucide-react';
 import { useMemo, useRef } from 'react';
 import { Badge, Button, Card, Input, Select } from '@/components/ui/Primitives';
 import type { NodeQualityFilter } from '../hooks/useNodeQualityFilter';
-import { deriveBadgeFilterOptionGroups } from '../lib/catalog-options';
+import { deriveBadgeFilterOptionGroups, getVisibleUnlockBadges } from '../lib/catalog-options';
 import { NODE_QUALITY_SORT_OPTIONS, type NodeQualitySortMode } from '../lib/node-quality-sort';
 
 export interface NodeQualityVirtualTableProps {
@@ -141,7 +141,7 @@ export function NodeQualityVirtualTable({
             const n = filteredNodes[vRow.index]!;
             const h = n.health;
             const checked = selectedNodeIds.has(n.id);
-            const okChecks = Object.values(h?.checks ?? {}).filter((c) => c.ok);
+            const okChecks = getVisibleUnlockBadges(h?.checks);
             return (
               <div
                 key={n.id}
@@ -203,11 +203,21 @@ export function NodeQualityVirtualTable({
                       风险 {h.fraudScore}%
                     </Badge>
                   )}
-                  {okChecks.slice(0, 4).map((c, idx) => (
-                    <Badge key={idx} tone="indigo">
+                  {okChecks.slice(0, 4).map((c) => (
+                    <Badge key={c.id} tone="indigo">
                       {c.badge}
                     </Badge>
                   ))}
+                  {okChecks.length > 4 && (
+                    <span
+                      title={okChecks
+                        .slice(4)
+                        .map((c) => c.badge)
+                        .join(' · ')}
+                    >
+                      <Badge tone="neutral">+{okChecks.length - 4}</Badge>
+                    </span>
+                  )}
                   {h?.speedKbps !== null && h?.speedKbps !== undefined && (
                     <Badge tone="sky">{(h.speedKbps / 1024).toFixed(1)} MB/s</Badge>
                   )}

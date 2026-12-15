@@ -16,6 +16,7 @@ function describeProbeScheduler(deps: AppDeps, config: ProbeConfig) {
     nextRunAt: deps.probeScheduler
       ? deps.probeScheduler.nextRunAt()
       : previewNextRunAt(config.cron),
+    schedulerSupported: Boolean(deps.probeScheduler),
     schedulerActive: deps.probeScheduler ? deps.probeScheduler.isActive() : false,
   };
 }

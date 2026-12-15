@@ -1,10 +1,18 @@
-import { DEFAULT_PROBE_PLUGIN_IDS, PROBE_DIMENSIONS, PROBE_PLUGIN_CATALOG } from '@subdeck/shared';
+import {
+  DEFAULT_PROBE_PLUGIN_IDS,
+  PROBE_DIMENSIONS,
+  PROBE_PLUGIN_CATALOG,
+  ProbeConfigSchema,
+} from '@subdeck/shared';
 import { describe, expect, it } from 'vitest';
+import { toProbeConfig } from '../components/ProbeScheduleDrawer';
 import {
   CF_DRIFT_FILTER_VALUE,
   deriveBadgeFilterOptionGroups,
   derivePluginOptionGroups,
   derivePluginOptions,
+  getUnlockBadgeCount,
+  getVisibleUnlockBadges,
   matchesBadgeFilter,
   resolveDefaultPluginIds,
 } from './catalog-options';
@@ -93,5 +101,37 @@ describe('resolveDefaultPluginIds', () => {
     const resolved = resolveDefaultPluginIds(null, persisted);
     expect(resolved).not.toBe(persisted);
     expect(resolved).toEqual(persisted);
+  });
+});
+
+describe('getVisibleUnlockBadges & toProbeConfig 回归断言', () => {
+  it('排除 cf_trace / cn_redirect 内部诊断项，避免挤占流媒体/AI 解锁徽章位', () => {
+    const checks = {
+      cf_trace: { ok: true, badge: 'CF' },
+      cn_redirect: { ok: true, badge: 'NoCN' },
+      openai: { ok: true, badge: 'GPT⁺' },
+      claude: { ok: true, badge: 'Claude' },
+      netflix: { ok: true, badge: 'NF' },
+      disney: { ok: false, badge: 'D+' },
+    };
+    const badges = getVisibleUnlockBadges(checks);
+    expect(badges).toEqual([
+      { id: 'openai', badge: 'GPT⁺' },
+      { id: 'claude', badge: 'Claude' },
+      { id: 'netflix', badge: 'NF' },
+    ]);
+    expect(getUnlockBadgeCount({ checks })).toBe(3);
+  });
+
+  it('toProbeConfig 将抽屉勾选的 selectedPluginIds 写入 enabledPlugins', () => {
+    const base = ProbeConfigSchema.parse({});
+    const updated = toProbeConfig(
+      base,
+      { enabled: true, cron: '0 4 * * *', alertWebhookUrl: '  ' },
+      ['openai', 'netflix', 'bilibili_hmt'],
+    );
+    expect(updated.enabledPlugins).toEqual(['openai', 'netflix', 'bilibili_hmt']);
+    expect(updated.cron).toBe('0 4 * * *');
+    expect(updated.alertWebhookUrl).toBeUndefined();
   });
 });

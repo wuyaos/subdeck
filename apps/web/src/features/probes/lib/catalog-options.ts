@@ -121,11 +121,33 @@ export function matchesBadgeFilter(health: HealthLike, value: string): boolean {
   return health?.checks?.[value]?.ok ?? false;
 }
 
+/** 内部诊断插件（已由存活/漂移徽章独立表达，不挤占服务解锁徽章槽位与解锁排序计数）。 */
+export const INTERNAL_DIAGNOSTIC_CHECK_IDS: ReadonlySet<string> = new Set([
+  'cf_trace',
+  'cn_redirect',
+]);
+
+export interface VisibleUnlockBadge {
+  id: string;
+  badge: string;
+}
+
+/** 提取节点应展示的服务解锁徽章（排除 cf_trace / cn_redirect 内部诊断项）。 */
+export function getVisibleUnlockBadges(
+  checks: Record<string, { ok: boolean; badge?: string }> | null | undefined,
+): VisibleUnlockBadge[] {
+  if (!checks) return [];
+  const out: VisibleUnlockBadge[] = [];
+  for (const [id, chk] of Object.entries(checks)) {
+    if (INTERNAL_DIAGNOSTIC_CHECK_IDS.has(id)) continue;
+    if (chk?.ok && chk.badge) {
+      out.push({ id, badge: chk.badge });
+    }
+  }
+  return out;
+}
+
 /** 解锁徽章计数（排序「解锁数降序」用）：命中的目录插件条目数。 */
 export function getUnlockBadgeCount(health: HealthLike): number {
-  let count = 0;
-  for (const option of derivePluginOptions()) {
-    if (health?.checks?.[option.id]?.ok) count += 1;
-  }
-  return count;
+  return getVisibleUnlockBadges(health?.checks).length;
 }

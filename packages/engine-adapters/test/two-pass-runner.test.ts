@@ -1,7 +1,7 @@
 import type { ProxyNode } from '@subdeck/shared/models';
 import { describe, expect, it } from 'vitest';
 import type { TempMihomoRunConfig } from '../src/probe/core-runner/config-builder';
-import { runUnlockPlugins } from '../src/probe/node-checks';
+import { measureThroughputKbps, runUnlockPlugins } from '../src/probe/node-checks';
 import type { IpCachePort, IpCacheRecord } from '../src/probe/plugins/ip-purity/port';
 import { PROBE_PLUGINS } from '../src/probe/plugins/registry';
 import { runTwoPassProbe } from '../src/probe/scheduler/two-pass-runner';
@@ -323,5 +323,19 @@ describe('two-pass runner', () => {
     expect(h.spawnCalls).toHaveLength(0);
     expect(h.cleanedRunDirs).toEqual(h.runDirs);
     expect(h.released.flat()).toHaveLength(1);
+  });
+
+  it('measureThroughputKbps 响应外部 AbortSignal 立即中断挂起连接', async () => {
+    const controller = new AbortController();
+    const stalledFetch = (_url: string, init?: RequestInit) =>
+      new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => reject(new Error('aborted')), { once: true });
+      });
+    const task = measureThroughputKbps(stalledFetch, 5, {
+      timeoutMs: 30_000,
+      signal: controller.signal,
+    });
+    controller.abort();
+    expect(await task).toBeNull();
   });
 });

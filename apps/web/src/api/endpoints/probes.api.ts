@@ -10,6 +10,7 @@ import { request } from '../request';
 export interface ProbeSettingsResponse {
   config: ProbeConfig;
   nextRunAt: number | null;
+  schedulerSupported?: boolean;
   schedulerActive: boolean;
 }
 

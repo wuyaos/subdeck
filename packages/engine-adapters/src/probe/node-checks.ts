@@ -202,13 +202,22 @@ export async function runUnlockPlugins(params: {
 export async function measureThroughputKbps(
   proxyFetch: ProbePluginContext['proxyFetch'],
   downloadMb = 5,
+  options: { timeoutMs?: number; signal?: AbortSignal } = {},
 ): Promise<number | null> {
   try {
+    const timeoutMs = options.timeoutMs ?? 20_000;
+    const timeoutSignal = AbortSignal.timeout(timeoutMs);
+    const signal = options.signal
+      ? AbortSignal.any([options.signal, timeoutSignal])
+      : timeoutSignal;
     const bytes = Math.round(downloadMb * 1024 * 1024);
     const t0 = Date.now();
-    const res = await proxyFetch(`https://speed.cloudflare.com/__down?bytes=${bytes}`);
+    const res = await proxyFetch(`https://speed.cloudflare.com/__down?bytes=${bytes}`, {
+      signal,
+    });
     if (res.ok) {
       const buf = await res.arrayBuffer();
+      if (signal.aborted) return null;
       const elapsedSec = Math.max(0.05, (Date.now() - t0) / 1000);
       return Math.round(buf.byteLength / 1024 / elapsedSec);
     }

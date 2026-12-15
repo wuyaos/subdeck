@@ -32,6 +32,7 @@ const CRON_PRESETS: ReadonlyArray<{ label: string; cron: string }> = [
 const PROVIDER_LABELS: Record<string, string> = {
   telegram: 'Telegram',
   bark: 'Bark',
+  generic: '通用 Webhook',
   webhook: '通用 Webhook',
   none: '未配置告警通道',
 };
@@ -44,12 +45,17 @@ function toFormState(config: ProbeConfig): ScheduleFormState {
   };
 }
 
-function toConfig(config: ProbeConfig, form: ScheduleFormState): ProbeConfig {
+export function toProbeConfig(
+  config: ProbeConfig,
+  form: ScheduleFormState,
+  selectedPluginIds: readonly string[],
+): ProbeConfig {
   const url = form.alertWebhookUrl.trim();
   return {
     ...config,
     enabled: form.enabled,
     cron: form.cron.trim(),
+    enabledPlugins: [...selectedPluginIds],
     alertWebhookUrl: url === '' ? undefined : url,
   };
 }
@@ -71,7 +77,8 @@ export function ProbeScheduleDrawer({
   const toast = useToast();
   const settingsQuery = useProbeSettings();
   const config = settingsQuery.data?.config;
-  const schedulerActive = settingsQuery.data?.schedulerActive ?? true;
+  const schedulerSupported = settingsQuery.data?.schedulerSupported ?? true;
+  const schedulerActive = settingsQuery.data?.schedulerActive ?? false;
   const nextRunAt = settingsQuery.data?.nextRunAt ?? null;
 
   const [form, setForm] = useState<ScheduleFormState | null>(null);
@@ -85,10 +92,10 @@ export function ProbeScheduleDrawer({
   }, [open, config]);
 
   const nextRunLabel = useMemo(() => {
-    if (!schedulerActive) return '当前环境不支持定时任务';
-    if (!nextRunAt) return '未排程（定时未启用）';
+    if (!schedulerSupported) return '当前环境不支持定时任务';
+    if (!schedulerActive || !nextRunAt) return '未排程（定时未启用）';
     return new Date(nextRunAt).toLocaleString('zh-CN', { hour12: false });
-  }, [schedulerActive, nextRunAt]);
+  }, [schedulerSupported, schedulerActive, nextRunAt]);
 
   if (!open) return null;
 
@@ -97,7 +104,7 @@ export function ProbeScheduleDrawer({
     setSaving(true);
     setCronError(null);
     try {
-      await api.updateProbeSettings(toConfig(config, form));
+      await api.updateProbeSettings(toProbeConfig(config, form, selectedPluginIds));
       await qc.invalidateQueries({ queryKey: queryKeys.settings.probe() });
       toast.success('定时与告警配置已保存');
       onClose();
@@ -149,7 +156,7 @@ export function ProbeScheduleDrawer({
         </div>
 
         <div className="flex-1 space-y-5 overflow-y-auto p-4">
-          {!schedulerActive && (
+          {!schedulerSupported && (
             <div className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-700 dark:border-amber-700 dark:bg-amber-900/30 dark:text-amber-300">
               当前运行环境（server-cf）不支持定时任务，配置仅保存
             </div>

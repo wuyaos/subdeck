@@ -1,4 +1,5 @@
 import type { NodeQualityRow } from '../hooks/useNodeQualityFilter';
+import { getVisibleUnlockBadges } from './catalog-options';
 
 /** 看板排序模式：默认即服务端返回顺序，其余四种按指标排。 */
 export type NodeQualitySortMode =
@@ -28,7 +29,7 @@ function extractMetric(row: NodeQualityRow, mode: NodeQualitySortMode): number |
     case 'risk_asc':
       return h.fraudScore;
     case 'unlocks_desc':
-      return Object.values(h.checks ?? {}).filter((c) => c.ok).length;
+      return getVisibleUnlockBadges(h.checks).length;
     case 'bandwidth_desc':
       return h.speedKbps;
     default:

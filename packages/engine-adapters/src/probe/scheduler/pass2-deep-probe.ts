@@ -19,6 +19,7 @@ import {
   concludePass2,
   PASS2_BATCH_SIZE,
   type Pass1AliveItem,
+  runWithConcurrency,
   type TwoPassRunContext,
 } from './context';
 
@@ -72,58 +73,59 @@ async function runPass2Batch(
       throw err;
     }
 
-    await Promise.all(
-      batch.map(async (entry, idx) => {
+    await runWithConcurrency(batch, Math.max(1, input.concurrency), async (entry, idx) => {
+      if (input.signal?.aborted) return;
+      const item = entry.item;
+      if (!validProxyNames.has(`p_${idx}`)) {
+        // Alive in Pass 1 but failed to recompile here — record a dead conclusion.
+        const dead = makeDeadHealth(item.dedupKey, deps.now());
+        ctx.results.push(dead);
+        concludePass2(ctx, item, dead);
+        return;
+      }
+      const { proxyFetch, close } = createListenerProxyFetch(
+        at(listenerPorts, idx, 'pass2 listener port'),
+      );
+      try {
+        const outcome = await runUnlockPlugins({
+          plugins: ctx.plugins,
+          proxyFetch,
+          timeoutMs: input.timeoutMs,
+          node: item.node,
+          ipCache: input.ipCache,
+        });
+        // Optional on-demand speed test — only when explicitly requested.
+        const speedKbps = input.speedTest
+          ? await measureThroughputKbps(proxyFetch, input.speedTestDownloadMb ?? 5, {
+              timeoutMs: Math.max(input.timeoutMs * 2, 15_000),
+              signal: input.signal,
+            })
+          : null;
+        // C1: results still in flight when abort fires must not land.
         if (input.signal?.aborted) return;
-        const item = entry.item;
-        if (!validProxyNames.has(`p_${idx}`)) {
-          // Alive in Pass 1 but failed to recompile here — record a dead conclusion.
-          const dead = makeDeadHealth(item.dedupKey, deps.now());
-          ctx.results.push(dead);
-          concludePass2(ctx, item, dead);
-          return;
-        }
-        const { proxyFetch, close } = createListenerProxyFetch(
-          at(listenerPorts, idx, 'pass2 listener port'),
-        );
-        try {
-          const outcome = await runUnlockPlugins({
-            plugins: ctx.plugins,
-            proxyFetch,
-            timeoutMs: input.timeoutMs,
-            node: item.node,
-            ipCache: input.ipCache,
-          });
-          // Optional on-demand speed test — only when explicitly requested.
-          const speedKbps = input.speedTest
-            ? await measureThroughputKbps(proxyFetch, input.speedTestDownloadMb ?? 5)
-            : null;
-          // C1: results still in flight when abort fires must not land.
-          if (input.signal?.aborted) return;
-          const health: NodeHealthDto = {
-            dedupKey: item.dedupKey,
-            alive: true,
-            latencyMs: entry.latencyMs,
-            uptimeScore: 100,
-            exitIp: outcome.exitIp,
-            exitRegion: outcome.exitRegion,
-            cfStatus: outcome.cfStatus,
-            cfRegion: outcome.cfRegion,
-            cnRedirect: outcome.cnRedirect,
-            ispType: outcome.ispType,
-            isNativeIp: outcome.isNativeIp,
-            fraudScore: outcome.fraudScore,
-            speedKbps,
-            checks: outcome.checks,
-            checkedAt: deps.now(),
-          };
-          ctx.results.push(health);
-          concludePass2(ctx, item, health);
-        } finally {
-          await close();
-        }
-      }),
-    );
+        const health: NodeHealthDto = {
+          dedupKey: item.dedupKey,
+          alive: true,
+          latencyMs: entry.latencyMs,
+          uptimeScore: 100,
+          exitIp: outcome.exitIp,
+          exitRegion: outcome.exitRegion,
+          cfStatus: outcome.cfStatus,
+          cfRegion: outcome.cfRegion,
+          cnRedirect: outcome.cnRedirect,
+          ispType: outcome.ispType,
+          isNativeIp: outcome.isNativeIp,
+          fraudScore: outcome.fraudScore,
+          speedKbps,
+          checks: outcome.checks,
+          checkedAt: deps.now(),
+        };
+        ctx.results.push(health);
+        concludePass2(ctx, item, health);
+      } finally {
+        await close();
+      }
+    });
   } finally {
     input.signal?.removeEventListener('abort', onAbort);
     // runDir stays null only when the batch failed before the temp dir existed.
