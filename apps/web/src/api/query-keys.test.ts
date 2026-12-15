@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { queryKeys } from './query-keys';
+import { invalidateNodePoolQueries, queryKeys } from './query-keys';
 
 /**
  * queryKeys 是全站缓存键的单一事实源：invalidateQueries 依赖前缀匹配，
@@ -23,5 +23,25 @@ describe('queryKeys', () => {
     const all = queryKeys.system.auditLogs.all();
     const dashboard = queryKeys.system.auditLogs.dashboard();
     expect(dashboard.slice(0, all.length)).toEqual(all);
+  });
+
+  it('uses sources.nodesAll() as prefix of nodes(id) and invalidates all node-pool views together', () => {
+    const prefix = queryKeys.sources.nodesAll();
+    const item = queryKeys.sources.nodes('src-1');
+    expect(item.slice(0, prefix.length)).toEqual(prefix);
+
+    const invalidated: Array<readonly unknown[]> = [];
+    invalidateNodePoolQueries({
+      invalidateQueries: ({ queryKey }) => {
+        invalidated.push(queryKey);
+      },
+    });
+    expect(invalidated).toEqual([
+      ['sources'],
+      ['source-nodes'],
+      ['manual-nodes'],
+      ['probe-health'],
+      ['template-client-view'],
+    ]);
   });
 });

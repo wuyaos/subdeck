@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Activity, Database, Layers, RefreshCw, Share2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { api } from '@/api/client';
-import { queryKeys } from '@/api/query-keys';
+import { invalidateNodePoolQueries, queryKeys } from '@/api/query-keys';
 import type { NavTab } from '@/components/layout/AppShell';
 import { Badge, Button, Card } from '@/components/ui/Primitives';
 import { useToast } from '@/components/ui/Toast';
@@ -46,7 +46,7 @@ export function DashboardPage({
   const syncAllMutation = useMutation({
     mutationFn: api.syncAllSources,
     onSuccess: (results) => {
-      qc.invalidateQueries({ queryKey: queryKeys.sources.all() });
+      invalidateNodePoolQueries(qc);
       qc.invalidateQueries({ queryKey: queryKeys.system.auditLogs.all() });
       const okCount = results.filter((r) => r.status === 'ok').length;
       toast.success('全部订阅同步完成', `成功 ${okCount} / ${results.length}`);
@@ -60,7 +60,7 @@ export function DashboardPage({
       return api.syncSource(id);
     },
     onSuccess: (res) => {
-      qc.invalidateQueries({ queryKey: queryKeys.sources.all() });
+      invalidateNodePoolQueries(qc);
       qc.invalidateQueries({ queryKey: queryKeys.system.auditLogs.all() });
       if (res.status === 'ok') {
         toast.success('订阅同步成功', `解析 ${res.nodeCount} 个节点`);

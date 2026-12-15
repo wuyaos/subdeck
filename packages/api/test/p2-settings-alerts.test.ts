@@ -11,6 +11,7 @@ import {
 } from '@subdeck/db';
 import { createLocalDbRuntime } from '@subdeck/db/local';
 import { ProbeConfigSchema } from '@subdeck/shared';
+import { encryptAesGcm } from '@subdeck/shared/crypto';
 import type { NodeHealthDto } from '@subdeck/shared/models';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
@@ -23,6 +24,7 @@ import {
   gatherNodesForCompile,
   type ProbeSchedulerPort,
   resolveAlertProvider,
+  runScheduledSourceSync,
   sendAlertToProvider,
   upsertNodeHealthBatch,
 } from '../src';
@@ -514,5 +516,73 @@ describe('P2-B alert providers & evaluation', () => {
       Date.now(),
     );
     expect(coldEvents.find((e) => e.kind === 'golden_nodes_degraded')).toBeUndefined();
+  });
+
+  it('runScheduledSourceSync syncs only due enabled subscription sources and skips fresh/disabled ones', async () => {
+    const dbRuntime = createLocalDbRuntime({ dbPath: ':memory:' });
+    cleanups.push(() => dbRuntime.close?.());
+    const appSecret = 'scheduled-sync-secret-0001';
+    const now = 1_750_000_000_000;
+
+    const dueUrlEnc = await encryptAesGcm('https://sub.example.com/due', appSecret);
+    const freshUrlEnc = await encryptAesGcm('https://sub.example.com/fresh', appSecret);
+    const disabledUrlEnc = await encryptAesGcm('https://sub.example.com/disabled', appSecret);
+
+    await dbRuntime.runBatch([
+      insertSource(
+        dbRuntime,
+        sourceInsert('s-due', {
+          urlEnc: dueUrlEnc,
+          syncIntervalMin: 60,
+          lastSyncAt: now - 61 * 60_000,
+        }),
+      ),
+      insertSource(
+        dbRuntime,
+        sourceInsert('s-never', {
+          urlEnc: dueUrlEnc,
+          syncIntervalMin: 60,
+          lastSyncAt: null,
+        }),
+      ),
+      insertSource(
+        dbRuntime,
+        sourceInsert('s-fresh', {
+          urlEnc: freshUrlEnc,
+          syncIntervalMin: 60,
+          lastSyncAt: now - 10 * 60_000,
+        }),
+      ),
+      insertSource(
+        dbRuntime,
+        sourceInsert('s-disabled', {
+          urlEnc: disabledUrlEnc,
+          enabled: 0,
+          syncIntervalMin: 60,
+          lastSyncAt: null,
+        }),
+      ),
+      insertSource(
+        dbRuntime,
+        sourceInsert('s-manual-col', {
+          kind: 'manual_collection',
+          syncIntervalMin: 60,
+          lastSyncAt: null,
+        }),
+      ),
+    ]);
+
+    const requestedUrls: string[] = [];
+    const fetchFn: typeof fetch = async (input) => {
+      const url =
+        typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      requestedUrls.push(url);
+      return new Response(MANUAL_NODE_URI, { status: 200 });
+    };
+
+    const summary = await runScheduledSourceSync({ dbRuntime, appSecret, fetchFn }, now);
+    expect(summary).toEqual({ checked: 3, due: 2, synced: 2, failed: 0 });
+    expect(requestedUrls).toHaveLength(2);
+    expect(requestedUrls.every((u) => u === 'https://sub.example.com/due')).toBe(true);
   });
 });

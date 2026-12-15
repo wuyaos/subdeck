@@ -18,6 +18,3 @@ services:
 
 volumes:
   subdeck_data:
-
-volumes:
-  subdeck_data:

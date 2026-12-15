@@ -14,6 +14,8 @@ export const queryKeys = {
 
   sources: {
     all: () => ['sources'] as const,
+    /** 全部单源节点列表的前缀键：订阅同步/删除后一次性失效所有缓存源节点。 */
+    nodesAll: () => ['source-nodes'] as const,
     /** 某订阅源下的节点列表；`enabled` 由调用方按 sourceId 是否存在决定。 */
     nodes: (sourceId: string | undefined) => ['source-nodes', sourceId] as const,
   },
@@ -25,6 +27,7 @@ export const queryKeys = {
   templates: {
     all: () => ['templates'] as const,
     detail: (templateId: string | null | undefined) => ['template', templateId] as const,
+    clientViewsAll: () => ['template-client-view'] as const,
     clientView: (
       templateId: string | null,
       targetClient: 'mihomo' | 'singbox',
@@ -58,3 +61,17 @@ export const queryKeys = {
     },
   },
 } as const;
+
+/**
+ * 订阅源同步/增删或自建节点变更后，统一失效所有依赖节点池的跨 Tab 缓存
+ * （订阅源列表、单源节点快照、自建节点、质量体检列表、模板拓扑预览）。
+ */
+export function invalidateNodePoolQueries(qc: {
+  invalidateQueries: (opts: { queryKey: readonly unknown[] }) => unknown;
+}): void {
+  void qc.invalidateQueries({ queryKey: queryKeys.sources.all() });
+  void qc.invalidateQueries({ queryKey: queryKeys.sources.nodesAll() });
+  void qc.invalidateQueries({ queryKey: queryKeys.manualNodes.all() });
+  void qc.invalidateQueries({ queryKey: queryKeys.probes.health() });
+  void qc.invalidateQueries({ queryKey: queryKeys.templates.clientViewsAll() });
+}

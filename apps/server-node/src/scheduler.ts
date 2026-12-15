@@ -1,4 +1,9 @@
-import type { ProbeConfig, ProbeSchedulerPort, ScheduledProbeRunResult } from '@subdeck/api';
+import type {
+  ProbeConfig,
+  ProbeSchedulerPort,
+  ScheduledProbeRunResult,
+  ScheduledSourceSyncResult,
+} from '@subdeck/api';
 import { Cron } from 'croner';
 
 const noopLogger = { log: () => {}, warn: () => {}, error: () => {} };
@@ -120,4 +125,87 @@ export function createProbeScheduler(options: CreateProbeSchedulerOptions): Prob
   }
 
   return { start, stop, apply, nextRunAt, isActive };
+}
+
+export const DEFAULT_SOURCE_SYNC_CRON = '*/15 * * * *';
+
+export interface CreateSourceSyncSchedulerOptions {
+  runNow(): Promise<ScheduledSourceSyncResult>;
+  logger?: {
+    log(message: string): void;
+    warn(message: string): void;
+    error(message: string): void;
+  };
+}
+
+export interface SourceSyncScheduler {
+  start(cronExpr?: string): void;
+  stop(): void;
+  nextRunAt(): number | null;
+  isActive(): boolean;
+}
+
+/**
+ * server-node 的机场订阅到期巡检定时调度器（默认每 15 分钟检查一次已到 syncIntervalMin 周期的订阅源）。
+ * 支持通过环境变量 `SOURCE_SYNC_CRON=off` / `false` 关闭，或自定义 Cron 表达式。
+ */
+export function createSourceSyncScheduler(
+  options: CreateSourceSyncSchedulerOptions,
+): SourceSyncScheduler {
+  const { runNow } = options;
+  const log = options.logger ?? noopLogger;
+
+  let job: Cron | null = null;
+  let triggering = false;
+
+  function stop(): void {
+    if (job) {
+      job.stop();
+      job = null;
+    }
+  }
+
+  function trigger(): Promise<void> {
+    if (triggering) return Promise.resolve();
+    triggering = true;
+    return runNow()
+      .then((summary) => {
+        if (summary.skippedBusy || summary.due === 0) return;
+        log.log(
+          `[subdeck] scheduled source sync finished: ${summary.synced}/${summary.due} synced` +
+            (summary.failed > 0 ? ` (${summary.failed} fallback/error)` : ''),
+        );
+      })
+      .catch((err: unknown) => {
+        log.error(
+          `[subdeck] scheduled source sync error: ${err instanceof Error ? err.message : String(err)}`,
+        );
+      })
+      .finally(() => {
+        triggering = false;
+      });
+  }
+
+  function start(rawExpr = DEFAULT_SOURCE_SYNC_CRON): void {
+    stop();
+    const expr = rawExpr.trim();
+    if (!expr || expr === 'off' || expr === 'false') return;
+    try {
+      job = new Cron(expr, { protect: true }, () => {
+        void trigger();
+      });
+    } catch (err) {
+      log.error(
+        `[subdeck] invalid source sync cron expression "${expr}": ${err instanceof Error ? err.message : String(err)}`,
+      );
+      job = null;
+    }
+  }
+
+  return {
+    start,
+    stop,
+    nextRunAt: () => job?.nextRun()?.getTime() ?? null,
+    isActive: () => job !== null,
+  };
 }

@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Sparkles } from 'lucide-react';
 import type { Dispatch, SetStateAction } from 'react';
 import { ApiError, api } from '@/api/client';
-import { queryKeys } from '@/api/query-keys';
+import { invalidateNodePoolQueries } from '@/api/query-keys';
 import { Button, FieldLabel, Input, Modal, Select, Switch } from '@/components/ui/Primitives';
 import { useToast } from '@/components/ui/Toast';
 import type { SourceFormState } from '../hooks/useSourcesActions';
@@ -58,7 +58,7 @@ export function SourceFormModal({
       return api.createSource(payload);
     },
     onSuccess: (saved) => {
-      qc.invalidateQueries({ queryKey: queryKeys.sources.all() });
+      invalidateNodePoolQueries(qc);
       setSourceModalOpen(false);
       toast.success(
         editingSourceId ? '订阅源已更新' : `订阅源「${saved.name}」已创建`,

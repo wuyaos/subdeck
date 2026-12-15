@@ -12,6 +12,11 @@ export { listNodeHealth } from './services/probes/health-view';
 export { createDbIpCachePort } from './services/probes/ip-cache';
 export type { ScheduledProbeDeps, ScheduledProbeRunResult } from './services/probes/scheduled';
 export { runScheduledHealthProbe } from './services/probes/scheduled';
+export type {
+  ScheduledSourceSyncDeps,
+  ScheduledSourceSyncResult,
+} from './services/sources/scheduled-sync';
+export { runScheduledSourceSync } from './services/sources/scheduled-sync';
 export {
   buildSourceScorecards,
   isProbeRunning,

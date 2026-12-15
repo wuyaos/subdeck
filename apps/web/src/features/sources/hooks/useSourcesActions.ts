@@ -2,7 +2,7 @@ import type { ManualNodeDto, SourceSummaryDto } from '@subdeck/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api } from '@/api/client';
-import { queryKeys } from '@/api/query-keys';
+import { invalidateNodePoolQueries, queryKeys } from '@/api/query-keys';
 import { useToast } from '@/components/ui/Toast';
 
 export interface SourceFormState {
@@ -70,7 +70,7 @@ export function useSourcesActions() {
   const syncMutation = useMutation({
     mutationFn: (id: string) => api.syncSource(id),
     onSuccess: (res) => {
-      qc.invalidateQueries({ queryKey: queryKeys.sources.all() });
+      invalidateNodePoolQueries(qc);
       if (res.status === 'ok') {
         toast.success('同步成功', `获取到 ${res.nodeCount} 个节点`);
       } else if (res.status === 'fallback') {
@@ -85,7 +85,7 @@ export function useSourcesActions() {
   const syncAllMutation = useMutation({
     mutationFn: api.syncAllSources,
     onSuccess: (results) => {
-      qc.invalidateQueries({ queryKey: queryKeys.sources.all() });
+      invalidateNodePoolQueries(qc);
       const okCount = results.filter((r) => r.status === 'ok').length;
       const failCount = results.length - okCount;
       if (failCount === 0) {
@@ -100,7 +100,7 @@ export function useSourcesActions() {
   const deleteSourceMutation = useMutation({
     mutationFn: api.deleteSource,
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: queryKeys.sources.all() });
+      invalidateNodePoolQueries(qc);
       toast.success('订阅源已删除');
     },
     onError: (err) => toast.error('删除失败', err instanceof Error ? err.message : undefined),
@@ -118,7 +118,7 @@ export function useSourcesActions() {
         enabled: true,
       }),
     onSuccess: (res) => {
-      qc.invalidateQueries({ queryKey: queryKeys.manualNodes.all() });
+      invalidateNodePoolQueries(qc);
       setImportModalOpen(false);
       setImportInput('');
       const count = res.items?.length ?? res.importedCount ?? res.count ?? res.nodes?.length ?? 0;
@@ -152,7 +152,7 @@ export function useSourcesActions() {
       });
     },
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: queryKeys.manualNodes.all() });
+      invalidateNodePoolQueries(qc);
       setNodeModalOpen(false);
       toast.success(editingNode ? '节点已更新' : '节点已创建');
     },
@@ -162,14 +162,14 @@ export function useSourcesActions() {
   const toggleManualNodeMutation = useMutation({
     mutationFn: ({ id, enabled }: { id: string; enabled: boolean }) =>
       api.updateManualNode(id, { enabled }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.manualNodes.all() }),
+    onSuccess: () => invalidateNodePoolQueries(qc),
     onError: (err) => toast.error('切换状态失败', err instanceof Error ? err.message : undefined),
   });
 
   const deleteManualNodeMutation = useMutation({
     mutationFn: api.deleteManualNode,
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: queryKeys.manualNodes.all() });
+      invalidateNodePoolQueries(qc);
       toast.success('节点已删除');
     },
   });

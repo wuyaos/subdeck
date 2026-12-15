@@ -1,6 +1,6 @@
 import { Cron } from 'croner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createProbeScheduler } from '../src/scheduler';
+import { createProbeScheduler, createSourceSyncScheduler } from '../src/scheduler';
 
 /** 下一个整分钟边界的毫秒时间戳（本地时区）。 */
 function nextMinuteBoundary(from: number): number {
@@ -140,5 +140,38 @@ describe('server-node probe scheduler', () => {
     const job = new Cron('0 */6 * * *', { protect: true, paused: true });
     expect(job.nextRun()).toBeInstanceOf(Date);
     job.stop();
+  });
+});
+
+describe('server-node source sync scheduler', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('fires periodic due-source sync checks and respects off/false/stop()', async () => {
+    const logs: string[] = [];
+    const runNow = vi.fn(async () => ({ checked: 2, due: 1, synced: 1, failed: 0 }));
+    const scheduler = createSourceSyncScheduler({
+      runNow,
+      logger: { log: (m) => logs.push(m), warn: () => {}, error: () => {} },
+    });
+
+    scheduler.start('off');
+    expect(scheduler.isActive()).toBe(false);
+
+    scheduler.start('* * * * *');
+    expect(scheduler.isActive()).toBe(true);
+    const now = Date.now();
+    await vi.advanceTimersByTimeAsync(nextMinuteBoundary(now) - now + 1000);
+    expect(runNow).toHaveBeenCalledTimes(1);
+    expect(logs.join('\n')).toContain('1/1 synced');
+
+    scheduler.stop();
+    expect(scheduler.isActive()).toBe(false);
+    expect(scheduler.nextRunAt()).toBeNull();
   });
 });

@@ -15,6 +15,7 @@ RUN corepack enable
 COPY package.json pnpm-workspace.yaml pnpm-lock.yaml tsconfig.base.json ./
 COPY packages/shared/package.json ./packages/shared/
 COPY packages/engine/package.json ./packages/engine/
+COPY packages/engine-adapters/package.json ./packages/engine-adapters/
 COPY packages/db/package.json ./packages/db/
 COPY packages/api/package.json ./packages/api/
 COPY apps/server-node/package.json ./apps/server-node/

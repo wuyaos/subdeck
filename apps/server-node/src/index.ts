@@ -3,7 +3,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { serve } from '@hono/node-server';
 import { serveStatic } from '@hono/node-server/serve-static';
-import { createApp, runScheduledHealthProbe } from '@subdeck/api';
+import { createApp, runScheduledHealthProbe, runScheduledSourceSync } from '@subdeck/api';
 import {
   getProbeConfig,
   getSystemSetting,
@@ -16,7 +16,11 @@ import { createManagedCoreProbeAdapter } from '@subdeck/engine-adapters';
 import { generateRandomToken } from '@subdeck/shared/crypto';
 import { Cron } from 'croner';
 import { ProxyAgent, fetch as undiciFetch } from 'undici';
-import { createProbeScheduler } from './scheduler';
+import {
+  createProbeScheduler,
+  createSourceSyncScheduler,
+  DEFAULT_SOURCE_SYNC_CRON,
+} from './scheduler';
 
 function resolveAppSecret(dbPath: string): string {
   const envSecret = process.env.APP_SECRET?.trim();
@@ -143,6 +147,16 @@ async function main(): Promise<void> {
         createProxyFetch: proxyFetchFactory,
         probeAdapter,
       }),
+    logger: console,
+  });
+  const sourceSyncScheduler = createSourceSyncScheduler({
+    runNow: () =>
+      runScheduledSourceSync({
+        dbRuntime,
+        appSecret,
+        createProxyFetch: proxyFetchFactory,
+      }),
+    logger: console,
   });
   const { config: startupProbeConfig, seededFromEnv } = await resolveStartupProbeConfig(dbRuntime);
 
@@ -195,6 +209,7 @@ async function main(): Promise<void> {
 
   // 持久化配置驱动定时任务（env 仅用于首次播种，之后以库内配置为准、可经 PUT 热更新）。
   probeScheduler.start(startupProbeConfig);
+  sourceSyncScheduler.start(process.env.SOURCE_SYNC_CRON?.trim() || DEFAULT_SOURCE_SYNC_CRON);
   if (seededFromEnv) {
     console.log(
       `[subdeck] seeded probe config from PROBE_CRON env: enabled=${startupProbeConfig.enabled} cron="${startupProbeConfig.cron}"`,
@@ -203,6 +218,7 @@ async function main(): Promise<void> {
 
   const shutdown = () => {
     probeScheduler.stop();
+    sourceSyncScheduler.stop();
     server.close(() => {
       dbRuntime.close?.();
       process.exit(0);
