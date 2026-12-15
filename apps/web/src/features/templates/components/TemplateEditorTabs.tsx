@@ -1,16 +1,17 @@
 import type { TemplateIRv1 } from '@subdeck/shared';
-import { Filter, Layers, Shield, Sliders } from 'lucide-react';
 import type { Dispatch, SetStateAction } from 'react';
 import { DnsTab } from '../DnsTab';
 import { OverridesTab } from '../OverridesTab';
 import { NodePipelineTab } from '../pipeline-sandbox';
 import { StrategyRoutingTab } from '../strategy-routing';
-
-type EditorTab = 'pipeline' | 'strategy' | 'dns' | 'overrides';
+import { ClientVisualGraph } from '../visual-graph';
+import { TemplateIrYamlEditor } from './TemplateIrYamlEditor';
+import type { WorkbenchTab } from './TemplateWorkbenchBar';
 
 /**
- * 可视化编辑器 Tab 栏与四个 tab 内容区：自 TemplatesPage.tsx 原样搬移。
- * tab 文案、图标、激活样式与各 tab 的 props 接线逐字保持。
+ * 跨 Tab 统一双栏工作台：
+ * - 左栏始终处于同一固定 Grid 子节点位置，避免开关 inspectorOpen 导致输入框失焦重挂载；
+ * - 右栏全局唯一 ClientVisualGraph 常驻，杜绝重复 /preview 请求。
  */
 export function TemplateEditorTabs({
   activeTab,
@@ -20,87 +21,115 @@ export function TemplateEditorTabs({
   selectedGroupId,
   setSelectedGroupId,
   onIrChange,
+  inspectorOpen,
+  irYamlDraft,
+  setIrYamlDraft,
+  irYamlError,
+  setIrYamlError,
   isReadOnly = false,
   onRequestClone,
 }: {
-  activeTab: EditorTab;
-  setActiveTab: Dispatch<SetStateAction<EditorTab>>;
+  activeTab: WorkbenchTab;
+  setActiveTab: Dispatch<SetStateAction<WorkbenchTab>>;
   draftIr: TemplateIRv1;
   selectedId: string | null;
   selectedGroupId: string | null;
   setSelectedGroupId: Dispatch<SetStateAction<string | null>>;
   onIrChange: (ir: TemplateIRv1) => void;
+  inspectorOpen: boolean;
+  irYamlDraft: string;
+  setIrYamlDraft: (v: string) => void;
+  irYamlError: string | null;
+  setIrYamlError: (v: string | null) => void;
   isReadOnly?: boolean;
   onRequestClone?: () => void;
 }) {
-  const editorTabs: Array<{
-    id: EditorTab;
-    label: string;
-    icon: React.ComponentType<{ className?: string }>;
-  }> = [
-    { id: 'pipeline', label: '1. 节点清洗', icon: Filter },
-    { id: 'strategy', label: '2. 策略与分流', icon: Layers },
-    { id: 'dns', label: '3. DNS 与防泄漏', icon: Shield },
-    { id: 'overrides', label: '4. 客户端与高级覆写', icon: Sliders },
-  ];
+  const handleReorderGroups = (fromId: string, toId: string) => {
+    if (fromId === toId) return;
+    const fromIdx = draftIr.groups.findIndex((g) => g.id === fromId);
+    const toIdx = draftIr.groups.findIndex((g) => g.id === toId);
+    if (fromIdx < 0 || toIdx < 0) return;
+    const arr = [...draftIr.groups];
+    const [moved] = arr.splice(fromIdx, 1);
+    if (!moved) return;
+    arr.splice(toIdx, 0, moved);
+    onIrChange({ ...draftIr, groups: arr });
+  };
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white p-1.5 dark:border-slate-800 dark:bg-slate-900">
-        <div className="flex flex-wrap gap-1.5">
-          {editorTabs.map((tab) => {
-            const Icon = tab.icon;
-            const active = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setActiveTab(tab.id)}
-                className={`flex cursor-pointer items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-medium transition-colors ${
-                  active
-                    ? 'bg-indigo-600 text-white shadow-2xs'
-                    : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-slate-100'
-                }`}
-              >
-                <Icon className="h-3.5 w-3.5" />
-                {tab.label}
-              </button>
-            );
-          })}
+    <div className="space-y-3">
+      {isReadOnly && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50/90 px-3 py-1.5 text-[11px] text-amber-800 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-200">
+          <span>内置只读预设 · 修改任意配置将自动引导另存为个人副本</span>
+          {onRequestClone && (
+            <button
+              type="button"
+              onClick={onRequestClone}
+              className="cursor-pointer rounded-md bg-amber-600 px-2 py-0.5 text-[11px] font-medium text-white hover:bg-amber-700 dark:bg-amber-500 dark:hover:bg-amber-600"
+            >
+              立即克隆
+            </button>
+          )}
         </div>
-        {isReadOnly && (
-          <div className="flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50/90 px-2.5 py-1 text-[11px] text-amber-800 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-200">
-            <span>内置只读预设 · 修改自动另存副本</span>
-            {onRequestClone && (
-              <button
-                type="button"
-                onClick={onRequestClone}
-                className="cursor-pointer rounded-md bg-amber-600 px-2 py-0.5 text-[11px] font-medium text-white hover:bg-amber-700 dark:bg-amber-500 dark:hover:bg-amber-600"
-              >
-                立即克隆
-              </button>
-            )}
+      )}
+
+      <div
+        className={`grid items-start gap-3 ${
+          inspectorOpen ? 'grid-cols-1 xl:grid-cols-[minmax(0,1fr)_440px]' : 'grid-cols-1'
+        }`}
+      >
+        <div className="min-w-0">
+          {activeTab === 'yaml' && (
+            <TemplateIrYamlEditor
+              irYamlDraft={irYamlDraft}
+              setIrYamlDraft={setIrYamlDraft}
+              irYamlError={irYamlError}
+              setIrYamlError={setIrYamlError}
+              isReadOnly={isReadOnly}
+              onDraftIrChange={onIrChange}
+            />
+          )}
+          {activeTab === 'pipeline' && (
+            <NodePipelineTab ir={draftIr} readOnly={false} onChange={onIrChange} />
+          )}
+          {activeTab === 'strategy' && (
+            <StrategyRoutingTab
+              templateId={selectedId}
+              ir={draftIr}
+              readOnly={false}
+              selectedGroupId={selectedGroupId}
+              onSelectGroupId={setSelectedGroupId}
+              onChange={onIrChange}
+            />
+          )}
+          {activeTab === 'dns' && <DnsTab ir={draftIr} readOnly={false} onChange={onIrChange} />}
+          {activeTab === 'overrides' && (
+            <OverridesTab ir={draftIr} readOnly={false} onChange={onIrChange} />
+          )}
+        </div>
+
+        {inspectorOpen && (
+          <div className="min-w-0 xl:sticky xl:top-14">
+            <ClientVisualGraph
+              templateId={selectedId}
+              ir={draftIr}
+              readOnly={false}
+              selectedEditorKey={selectedGroupId ? `group:${selectedGroupId}` : null}
+              highlightedGroupId={null}
+              onSelectEditorItem={(kind, id) => {
+                if (kind === 'group') {
+                  setSelectedGroupId(id);
+                  if (activeTab !== 'strategy') setActiveTab('strategy');
+                }
+              }}
+              onReorderNormalGroups={handleReorderGroups}
+              onOpenRuleCatalogForTarget={() => {
+                if (activeTab !== 'strategy') setActiveTab('strategy');
+              }}
+            />
           </div>
         )}
       </div>
-
-      {activeTab === 'pipeline' && (
-        <NodePipelineTab ir={draftIr} readOnly={false} onChange={onIrChange} />
-      )}
-      {activeTab === 'strategy' && (
-        <StrategyRoutingTab
-          templateId={selectedId}
-          ir={draftIr}
-          readOnly={false}
-          selectedGroupId={selectedGroupId}
-          onSelectGroupId={setSelectedGroupId}
-          onChange={onIrChange}
-        />
-      )}
-      {activeTab === 'dns' && <DnsTab ir={draftIr} readOnly={false} onChange={onIrChange} />}
-      {activeTab === 'overrides' && (
-        <OverridesTab ir={draftIr} readOnly={false} onChange={onIrChange} />
-      )}
     </div>
   );
 }

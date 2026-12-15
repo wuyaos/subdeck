@@ -1,7 +1,6 @@
 export { CreateTemplateModal, ImportTemplateModal } from './CreateTemplateModal';
-export { ForkNoticeBar } from './ForkNoticeBar';
 export { TemplateEditorTabs } from './TemplateEditorTabs';
-export { TemplateHeaderToolbar } from './TemplateHeaderToolbar';
 export { TemplateIrYamlEditor } from './TemplateIrYamlEditor';
-export { TemplateSelectorBar } from './TemplateSelectorBar';
+export { TemplateLibraryDrawer } from './TemplateLibraryDrawer';
 export { TemplateSidebarList } from './TemplateSidebarList';
+export { TemplateWorkbenchBar, type WorkbenchTab } from './TemplateWorkbenchBar';
