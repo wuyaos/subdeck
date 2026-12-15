@@ -1,6 +1,7 @@
 import type { ProxyNode } from '@subdeck/shared/models';
 import { describe, expect, it } from 'vitest';
 import type { TempMihomoRunConfig } from '../src/probe/core-runner/config-builder';
+import { buildControllerDelayUrl, PROBE_DELAY_TEST_URL } from '../src/probe/managed-core';
 import { measureThroughputKbps, runUnlockPlugins } from '../src/probe/node-checks';
 import type { IpCachePort, IpCacheRecord } from '../src/probe/plugins/ip-purity/port';
 import { PROBE_PLUGINS } from '../src/probe/plugins/registry';
@@ -337,5 +338,13 @@ describe('two-pass runner', () => {
     });
     controller.abort();
     expect(await task).toBeNull();
+  });
+
+  it('buildControllerDelayUrl 使用完整编码的 HTTP(S) 测活地址而非非法裸字符串', () => {
+    const url = new URL(buildControllerDelayUrl('http://127.0.0.1:19090', 'p_0', 8000));
+    expect(url.pathname).toBe('/proxies/p_0/delay');
+    expect(url.searchParams.get('url')).toBe(PROBE_DELAY_TEST_URL);
+    expect(url.searchParams.get('url')).toMatch(/^https?:\/\//);
+    expect(url.searchParams.get('timeout')).toBe('8000');
   });
 });

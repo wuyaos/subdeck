@@ -19,6 +19,17 @@ import type { ManagedProbeAdapter, ManagedProbeRunInput } from './types';
  */
 const DELAY_HTTP_TIMEOUT_MS = 10000;
 
+/** Full HTTP(S) URL passed to Mihomo controller `/proxies/{name}/delay`. */
+export const PROBE_DELAY_TEST_URL = 'https://www.gstatic.com/generate_204';
+
+export function buildControllerDelayUrl(
+  ctrlUrl: string,
+  proxyName: string,
+  timeoutMs: number,
+): string {
+  return `${ctrlUrl}/proxies/${encodeURIComponent(proxyName)}/delay?url=${encodeURIComponent(PROBE_DELAY_TEST_URL)}&timeout=${timeoutMs}`;
+}
+
 /**
  * Production wiring of the two-pass runner: real temp Mihomo child processes,
  * OS port allocation and external-controller REST calls. Tests inject fakes
@@ -43,7 +54,7 @@ function createDefaultRunnerDeps(): TwoPassRunnerDeps {
 }
 
 /**
- * Controller REST liveness: `GET /proxies/{name}/delay?url=gstatic_204&timeout=`.
+ * Controller REST liveness: `GET /proxies/{name}/delay?url=<encoded_gstatic_204>&timeout=`.
  * Returns the measured delay in ms, or null when the request fails, the answer
  * is non-2xx (proxy handshake timeout) or `delay <= 0`. Aborting the signal
  * also yields null — the caller re-checks the signal before judging a node.
@@ -56,11 +67,12 @@ async function fetchDelay(
   signal?: AbortSignal,
 ): Promise<number | null> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), DELAY_HTTP_TIMEOUT_MS);
+  const httpBudgetMs = Math.max(DELAY_HTTP_TIMEOUT_MS, timeoutMs + 2000);
+  const timer = setTimeout(() => controller.abort(), httpBudgetMs);
   const onOuterAbort = (): void => controller.abort();
   signal?.addEventListener('abort', onOuterAbort, { once: true });
   try {
-    const url = `${ctrlUrl}/proxies/${encodeURIComponent(proxyName)}/delay?url=gstatic_204&timeout=${timeoutMs}`;
+    const url = buildControllerDelayUrl(ctrlUrl, proxyName, timeoutMs);
     const res = await fetch(url, {
       headers: { Authorization: `Bearer ${secret}` },
       signal: controller.signal,

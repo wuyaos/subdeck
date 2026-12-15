@@ -15,6 +15,7 @@ import {
   runScheduledHealthProbe,
   upsertNodeHealthBatch,
 } from '../src';
+import { dedupeProbeTargets, isProbeInfoNode } from '../src/services/probes/targets';
 
 function extractCookie(setCookieHeader: string | null): string {
   if (!setCookieHeader) return '';
@@ -556,5 +557,35 @@ describe('V2 Probes, Ingest Auth, Relay Dialers, DB Health Guard & Simulate-Rout
     // SSRF target must NEVER be passed to fetchFn
     expect(fetchedUrls.some((u) => u.includes('169.254.169.254'))).toBe(false);
     expect(fetchedUrls.filter((u) => u.includes('public-custom.list'))).toHaveLength(1);
+  });
+
+  it('filters subscription info pseudo-nodes from probe targets while keeping real ISP and manual nodes', () => {
+    const mk = (id: string, name: string, isManual = false): ProxyNode => ({
+      id,
+      name,
+      protocol: 'vless',
+      server: `${id}.example.com`,
+      port: 443,
+      uuid: '00000000-0000-0000-0000-000000000001',
+      meta: {
+        sourceId: isManual ? 'manual' : 'src-1',
+        sourceName: isManual ? 'Manual' : 'Sub',
+        isManual,
+      },
+    });
+    const info1 = mk('info-1', '剩余流量：943.45 GB');
+    const info2 = mk('info-2', '距离下次重置剩余：10 天');
+    const info3 = mk('info-3', '套餐到期：2027-02-25');
+    const real1 = mk('real-1', '🇺🇸 美国 ISP 住宅 01');
+    const manual1 = mk('manual-1', '自建测试流量观察节点', true);
+    const nodes = [info1, info2, info3, real1, manual1];
+    expect(isProbeInfoNode(info1)).toBe(true);
+    expect(isProbeInfoNode(info2)).toBe(true);
+    expect(isProbeInfoNode(info3)).toBe(true);
+    expect(isProbeInfoNode(real1)).toBe(false);
+    expect(isProbeInfoNode(manual1)).toBe(false);
+
+    const targets = dedupeProbeTargets(nodes);
+    expect(targets.map((t) => t.node.id)).toEqual(['real-1', 'manual-1']);
   });
 });

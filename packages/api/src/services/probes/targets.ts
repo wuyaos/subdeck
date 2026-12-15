@@ -6,9 +6,22 @@ import { asc } from 'drizzle-orm';
 import type { AppDeps, ProbeTargetItem } from '../../types';
 import { loadNodeHealthMap } from './store';
 
+/**
+ * 机场订阅常见的信息提示伪节点（剩余流量、重置天数、套餐到期、官网/订阅公告等），
+ * 不应参与节点质量体检或在体检看板中拉低存活率；刻意避开 ISP / Premium 等真实节点常见词。
+ */
+const PROBE_INFO_NODE_RE =
+  /剩[余餘]|流量|[到过過效]期|重置|官网|网址|订阅|套餐|客服|公告|通知|续费|Expire|Traffic|Reset|Data Left|Remain:/i;
+
+export function isProbeInfoNode(node: Pick<ProxyNode, 'name' | 'meta'>): boolean {
+  if (node.meta?.isManual) return false;
+  return PROBE_INFO_NODE_RE.test(node.name);
+}
+
 export function dedupeProbeTargets(nodes: readonly ProxyNode[]): ProbeTargetItem[] {
   const deduped = new Map<string, ProbeTargetItem>();
   for (const node of nodes) {
+    if (isProbeInfoNode(node)) continue;
     const dedupKey = computeNodeHealthKey(node);
     if (!deduped.has(dedupKey)) {
       deduped.set(dedupKey, { node, dedupKey });
