@@ -3,7 +3,7 @@ import { CheckCircle2, Search, ShieldAlert, XCircle } from 'lucide-react';
 import { useMemo, useRef } from 'react';
 import { Badge, Button, Card, Input, Select } from '@/components/ui/Primitives';
 import type { NodeQualityFilter } from '../hooks/useNodeQualityFilter';
-import { deriveBadgeFilterOptionGroups, getVisibleUnlockBadges } from '../lib/catalog-options';
+import { deriveBadgeFilterOptionGroups, getDisplayUnlockBadges } from '../lib/catalog-options';
 import { NODE_QUALITY_SORT_OPTIONS, type NodeQualitySortMode } from '../lib/node-quality-sort';
 
 export interface NodeQualityVirtualTableProps {
@@ -141,7 +141,7 @@ export function NodeQualityVirtualTable({
             const n = filteredNodes[vRow.index]!;
             const h = n.health;
             const checked = selectedNodeIds.has(n.id);
-            const okChecks = getVisibleUnlockBadges(h?.checks);
+            const okChecks = getDisplayUnlockBadges(h?.checks);
             return (
               <div
                 key={n.id}
@@ -203,19 +203,25 @@ export function NodeQualityVirtualTable({
                       风险 {h.fraudScore}%
                     </Badge>
                   )}
-                  {okChecks.slice(0, 4).map((c) => (
-                    <Badge key={c.id} tone="indigo">
-                      {c.badge}
-                    </Badge>
-                  ))}
-                  {okChecks.length > 4 && (
+                  {okChecks.slice(0, 5).map((c) =>
+                    c.title ? (
+                      <span key={c.id} title={c.title}>
+                        <Badge tone="indigo">{c.badge}</Badge>
+                      </span>
+                    ) : (
+                      <Badge key={c.id} tone="indigo">
+                        {c.badge}
+                      </Badge>
+                    ),
+                  )}
+                  {okChecks.length > 5 && (
                     <span
                       title={okChecks
-                        .slice(4)
-                        .map((c) => c.badge)
+                        .slice(5)
+                        .map((c) => c.title ?? c.badge)
                         .join(' · ')}
                     >
-                      <Badge tone="neutral">+{okChecks.length - 4}</Badge>
+                      <Badge tone="neutral">+{okChecks.length - 5}</Badge>
                     </span>
                   )}
                   {h?.speedKbps !== null && h?.speedKbps !== undefined && (

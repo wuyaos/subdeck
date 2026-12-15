@@ -93,7 +93,11 @@ export interface ListenerProxyFetch {
 }
 
 export function createListenerProxyFetch(port: number): ListenerProxyFetch {
-  const agent = new ProxyAgent(`http://127.0.0.1:${port}`);
+  const agent = new ProxyAgent({
+    uri: `http://127.0.0.1:${port}`,
+    // Google / Gemini returns ~30 KB of CSP/Link headers, exceeding undici's 16 KB default.
+    maxHeaderSize: 65536,
+  });
   const proxyFetch = (url: string, init?: RequestInit) =>
     undiciFetch(url, {
       ...(init ? (init as Record<string, unknown>) : {}),

@@ -11,6 +11,7 @@ import {
   deriveBadgeFilterOptionGroups,
   derivePluginOptionGroups,
   derivePluginOptions,
+  getDisplayUnlockBadges,
   getUnlockBadgeCount,
   getVisibleUnlockBadges,
   matchesBadgeFilter,
@@ -121,6 +122,24 @@ describe('getVisibleUnlockBadges & toProbeConfig 回归断言', () => {
       { id: 'netflix', badge: 'NF' },
     ]);
     expect(getUnlockBadgeCount({ checks })).toBe(3);
+  });
+
+  it('getDisplayUnlockBadges 将多个 AI 解锁合并为单个 AI 徽章并在 title 保留明细，腾出流媒体槽位', () => {
+    const checks = {
+      cf_trace: { ok: true, badge: 'CF' },
+      openai: { ok: true, badge: 'GPT⁺' },
+      claude: { ok: true, badge: 'Claude' },
+      gemini: { ok: true, badge: 'GM' },
+      netflix: { ok: true, badge: 'NF' },
+      disney: { ok: true, badge: 'D+' },
+      youtube: { ok: true, badge: 'YT' },
+    };
+    expect(getDisplayUnlockBadges(checks)).toEqual([
+      { id: 'ai_group', badge: 'AI', title: 'GPT⁺ · Claude · GM' },
+      { id: 'netflix', badge: 'NF' },
+      { id: 'disney', badge: 'D+' },
+      { id: 'youtube', badge: 'YT' },
+    ]);
   });
 
   it('toProbeConfig 将抽屉勾选的 selectedPluginIds 写入 enabledPlugins', () => {
