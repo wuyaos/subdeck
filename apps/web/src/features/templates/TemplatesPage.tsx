@@ -156,8 +156,9 @@ export function TemplatesPage({
         handleExport={actions.handleExport}
       />
 
-      {/* Quick-Start Builtin Presets Strip */}
+      {/* Custom & Builtin Templates Strip */}
       <TemplateSidebarList
+        userTemplates={userTemplates}
         builtinTemplates={builtinTemplates}
         selectedId={selectedId}
         setSelectedId={setSelectedId}
