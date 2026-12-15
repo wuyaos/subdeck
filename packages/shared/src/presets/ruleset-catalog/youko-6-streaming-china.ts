@@ -1,0 +1,142 @@
+import { ACC_RAW, BM7_RAW, CHINA_ASN_RULE_URL, MCX_SING } from './sources';
+import type { CatalogRuleSetEntry } from './types';
+
+/** Youko 规则集目录分片 6/6（原 YOUKO_RULESET_CATALOG 第 40–46 项）。分片保持原顺序，由 index.ts 按序拼接，禁止重排。 */
+export const YOUKO_RULESET_PART_6: readonly CatalogRuleSetEntry[] = [
+  {
+    id: 'youko-bm-tiktok',
+    name: 'BM_TIKTOK',
+    description: 'blackmatrix7 TikTok 规则',
+    origin: 'blackmatrix7',
+    collection: 'youko',
+    category: 'streaming',
+    defaultTargetGroupId: 'my-tiktok',
+    noResolve: false,
+    useLiveConverter: false,
+    sources: {
+      mihomo: {
+        url: `${BM7_RAW}/TikTok/TikTok.yaml`,
+        behavior: 'classical',
+        format: 'yaml',
+        intervalSec: 86400,
+      },
+      singbox: { url: `${MCX_SING}/geosite/tiktok.srs`, format: 'binary', updateInterval: '24h' },
+    },
+  },
+  {
+    id: 'youko-geo-routing-asia-china-cctld-domain',
+    name: 'GEO_ROUTING_ASIA_CHINA_CCTLD_DOMAIN',
+    description: 'Accademia 中国 ccTLD 直连域名',
+    origin: 'accademia',
+    collection: 'youko',
+    category: 'china',
+    defaultTargetGroupId: 'DIRECT',
+    noResolve: false,
+    useLiveConverter: true,
+    sources: {
+      mihomo: {
+        url: `${ACC_RAW}/GeoRouting_For_Domain/GeoRouting_Asia_China_ccTLD_Domain.yaml`,
+        behavior: 'domain',
+        format: 'yaml',
+        intervalSec: 86400,
+      },
+    },
+  },
+  {
+    id: 'youko-geo-routing-asia-china-geoip',
+    name: 'GEO_ROUTING_ASIA_CHINA_GEOIP',
+    description: 'Accademia 中国 GeoIP 直连规则',
+    origin: 'accademia',
+    collection: 'youko',
+    category: 'china',
+    defaultTargetGroupId: 'DIRECT',
+    noResolve: true,
+    useLiveConverter: false,
+    sources: {
+      mihomo: {
+        url: `${ACC_RAW}/GeoRouting_For_IP/GeoRouting_Asia_China_GeoIP.yaml`,
+        behavior: 'classical',
+        format: 'yaml',
+        intervalSec: 86400,
+      },
+      singbox: { url: `${MCX_SING}/geoip/cn.srs`, format: 'binary', updateInterval: '24h' },
+    },
+  },
+  {
+    id: 'youko-geosite-cn-domain',
+    name: 'GEOSITE_CN_DOMAIN',
+    description: 'Accademia GeositeCN 域名',
+    origin: 'accademia',
+    collection: 'youko',
+    category: 'china',
+    defaultTargetGroupId: 'DIRECT',
+    noResolve: false,
+    useLiveConverter: false,
+    sources: {
+      mihomo: {
+        url: `${ACC_RAW}/GeositeCN/GeositeCN_Domain.yaml`,
+        behavior: 'domain',
+        format: 'yaml',
+        intervalSec: 86400,
+      },
+      singbox: { url: `${MCX_SING}/geosite/cn.srs`, format: 'binary', updateInterval: '24h' },
+    },
+  },
+  {
+    id: 'youko-china-domain',
+    name: 'CHINA_DOMAIN',
+    description: 'Accademia China 域名',
+    origin: 'accademia',
+    collection: 'youko',
+    category: 'china',
+    defaultTargetGroupId: 'DIRECT',
+    noResolve: false,
+    useLiveConverter: true,
+    sources: {
+      mihomo: {
+        url: `${ACC_RAW}/China/China_Domain.yaml`,
+        behavior: 'domain',
+        format: 'yaml',
+        intervalSec: 86400,
+      },
+    },
+  },
+  {
+    id: 'youko-china-max-domain',
+    name: 'CHINA_MAX_DOMAIN',
+    description: 'Accademia ChinaMax 域名',
+    origin: 'accademia',
+    collection: 'youko',
+    category: 'china',
+    defaultTargetGroupId: 'DIRECT',
+    noResolve: false,
+    useLiveConverter: true,
+    sources: {
+      mihomo: {
+        url: `${ACC_RAW}/ChinaMax/ChinaMax_Domain.yaml`,
+        behavior: 'domain',
+        format: 'yaml',
+        intervalSec: 86400,
+      },
+    },
+  },
+  {
+    id: 'youko-cn-asn',
+    name: '中国 ASN',
+    description: 'Kwisma ASN-List 中国大陆 ASN 直连规则',
+    origin: 'kwisma',
+    collection: 'youko',
+    category: 'china',
+    defaultTargetGroupId: 'DIRECT',
+    noResolve: true,
+    useLiveConverter: true,
+    sources: {
+      mihomo: {
+        url: CHINA_ASN_RULE_URL,
+        behavior: 'classical',
+        format: 'yaml',
+        intervalSec: 86400,
+      },
+    },
+  },
+];

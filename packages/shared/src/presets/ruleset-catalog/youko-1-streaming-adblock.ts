@@ -1,0 +1,158 @@
+import { ACC_RAW, BM7_RAW, YOUKO_EMBY_DIRECT_URL, YOUKO_EMBY_PROXY_URL } from './sources';
+import type { CatalogRuleSetEntry } from './types';
+
+/** Youko 规则集目录分片 1/6（原 YOUKO_RULESET_CATALOG 第 0–7 项）。分片保持原顺序，由 index.ts 按序拼接，禁止重排。 */
+export const YOUKO_RULESET_PART_1: readonly CatalogRuleSetEntry[] = [
+  {
+    id: 'youko-emby-direct',
+    name: 'Emby直连',
+    description: 'Youko 远程 Emby 直连规则集',
+    origin: 'youko',
+    collection: 'youko',
+    category: 'streaming',
+    defaultTargetGroupId: 'DIRECT',
+    noResolve: false,
+    useLiveConverter: true,
+    sources: {
+      mihomo: {
+        url: YOUKO_EMBY_DIRECT_URL,
+        behavior: 'classical',
+        format: 'yaml',
+        intervalSec: 86400,
+      },
+    },
+  },
+  {
+    id: 'youko-emby-proxy',
+    name: 'Emby代理',
+    description: 'Youko 远程 Emby 代理规则集',
+    origin: 'youko',
+    collection: 'youko',
+    category: 'streaming',
+    defaultTargetGroupId: 'my-emby',
+    noResolve: false,
+    useLiveConverter: true,
+    sources: {
+      mihomo: {
+        url: YOUKO_EMBY_PROXY_URL,
+        behavior: 'classical',
+        format: 'yaml',
+        intervalSec: 86400,
+      },
+    },
+  },
+  {
+    id: 'youko-bm-advertising-lite',
+    name: 'BM_ADVERTISING_LITE',
+    description: 'blackmatrix7 AdvertisingLite 精简广告拦截',
+    origin: 'blackmatrix7',
+    collection: 'youko',
+    category: 'adblock',
+    defaultTargetGroupId: 'my-block',
+    noResolve: false,
+    useLiveConverter: true,
+    sources: {
+      mihomo: {
+        url: `${BM7_RAW}/AdvertisingLite/AdvertisingLite.yaml`,
+        behavior: 'classical',
+        format: 'yaml',
+        intervalSec: 86400,
+      },
+    },
+  },
+  {
+    id: 'youko-bm-easyprivacy',
+    name: 'BM_PRIVACY',
+    description: 'blackmatrix7 Privacy 隐私追踪拦截',
+    origin: 'blackmatrix7',
+    collection: 'youko',
+    category: 'adblock',
+    defaultTargetGroupId: 'my-block',
+    noResolve: false,
+    useLiveConverter: true,
+    sources: {
+      mihomo: {
+        url: `${BM7_RAW}/Privacy/Privacy.yaml`,
+        behavior: 'classical',
+        format: 'yaml',
+        intervalSec: 86400,
+      },
+    },
+  },
+  {
+    id: 'youko-block-http-dns-plus',
+    name: 'BLOCK_HTTP_DNS_PLUS',
+    description: 'Accademia BlockHttpDNSPlus 拦截规则',
+    origin: 'accademia',
+    collection: 'youko',
+    category: 'adblock',
+    defaultTargetGroupId: 'my-block',
+    noResolve: false,
+    useLiveConverter: true,
+    sources: {
+      mihomo: {
+        url: `${ACC_RAW}/BlockHttpDNSPlus/BlockHttpDNSPlus.yaml`,
+        behavior: 'classical',
+        format: 'yaml',
+        intervalSec: 86400,
+      },
+    },
+  },
+  {
+    id: 'youko-china-dns-domain',
+    name: 'CHINA_DNS_DOMAIN',
+    description: 'Accademia ChinaDNS 域名规则（BLOCK）',
+    origin: 'accademia',
+    collection: 'youko',
+    category: 'adblock',
+    defaultTargetGroupId: 'my-block',
+    noResolve: false,
+    useLiveConverter: true,
+    sources: {
+      mihomo: {
+        url: `${ACC_RAW}/ChinaDNS/ChinaDNS_Domain.yaml`,
+        behavior: 'domain',
+        format: 'yaml',
+        intervalSec: 86400,
+      },
+    },
+  },
+  {
+    id: 'youko-china-dns-ip',
+    name: 'CHINA_DNS_IP',
+    description: 'Accademia ChinaDNS IP 规则（BLOCK）',
+    origin: 'accademia',
+    collection: 'youko',
+    category: 'adblock',
+    defaultTargetGroupId: 'my-block',
+    noResolve: true,
+    useLiveConverter: true,
+    sources: {
+      mihomo: {
+        url: `${ACC_RAW}/ChinaDNS/ChinaDNS_IP.yaml`,
+        behavior: 'ipcidr',
+        format: 'yaml',
+        intervalSec: 86400,
+      },
+    },
+  },
+  {
+    id: 'youko-hijacking-plus',
+    name: 'HIJACKING_PLUS',
+    description: 'Accademia HijackingPlus 运营商劫持拦截',
+    origin: 'accademia',
+    collection: 'youko',
+    category: 'adblock',
+    defaultTargetGroupId: 'my-block',
+    noResolve: false,
+    useLiveConverter: true,
+    sources: {
+      mihomo: {
+        url: `${ACC_RAW}/HijackingPlus/HijackingPlus.yaml`,
+        behavior: 'classical',
+        format: 'yaml',
+        intervalSec: 86400,
+      },
+    },
+  },
+];

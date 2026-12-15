@@ -1,0 +1,243 @@
+import type { Diagnostic } from '@subdeck/shared';
+import type { ResolvedCompilePlan } from '../../graph/types';
+import {
+  expandCustomRuleValuesForPlatform,
+  hasActiveProcessRules,
+  resolvePortCustomRuleTarget,
+  ruleAppliesToPlatform,
+  ruleAppliesToPort,
+} from '../../rules/custom-rules';
+import { resolveTargetName } from './proxies-groups';
+
+export function applyClientBase(doc: Record<string, unknown>, plan: ResolvedCompilePlan): void {
+  const { ir, customRules } = plan;
+  // 1. Client base
+  if (ir.clientBase.fullConfig) {
+    doc['mixed-port'] = ir.clientBase.mixedPort;
+    doc['allow-lan'] = ir.clientBase.allowLan;
+    doc['bind-address'] = '*';
+    doc.mode = 'rule';
+    doc['unified-delay'] = ir.clientBase.unifiedDelay;
+    doc['tcp-concurrent'] = ir.clientBase.tcpConcurrent;
+    doc.ipv6 = ir.dns.ipv6;
+    if (plan.platform === 'router' && !hasActiveProcessRules(customRules, plan.platform)) {
+      doc['find-process-mode'] = 'off';
+    }
+    if (Object.keys(ir.dns.hosts).length > 0) {
+      doc.hosts = ir.dns.hosts;
+    }
+  }
+}
+
+export function applyDns(doc: Record<string, unknown>, plan: ResolvedCompilePlan): void {
+  const { ir } = plan;
+  // 2. Anti-leak DNS (OpenClash-Rules clash/config.yaml)
+  if (ir.dns.enabled) {
+    const dns = ir.dns;
+    const dnsBlock: Record<string, unknown> = {
+      enable: true,
+      listen: '0.0.0.0:1053',
+      'enhanced-mode': dns.mode,
+      'fake-ip-range': dns.fakeIpRangeV4,
+      ...(dns.ipv6 && dns.mode === 'fake-ip' ? { 'fake-ip-range6': dns.fakeIpRangeV6 } : {}),
+      'use-hosts': true,
+      'use-system-hosts': true,
+      ipv6: dns.ipv6,
+      'cache-algorithm': 'arc',
+      'respect-rules': dns.respectRules,
+      'fallback-lazy-query': true,
+      'default-nameserver': dns.bootstrapDns,
+      nameserver: dns.domesticDns,
+      'proxy-server-nameserver': dns.proxyServerDns,
+      'nameserver-policy': {
+        'geosite:cn': dns.domesticDns,
+        'geosite:geolocation-!cn': dns.overseasDns,
+      },
+      fallback: dns.overseasDns,
+      'fallback-filter': {
+        geoip: true,
+        'geoip-code': 'CN',
+        ipcidr: ['240.0.0.0/4', '0.0.0.0/32'],
+      },
+    };
+
+    if (dns.mode === 'fake-ip') {
+      dnsBlock['fake-ip-filter-mode'] = 'blacklist';
+      dnsBlock['fake-ip-filter'] = [
+        '*.lan',
+        '*.localhost',
+        '*.test',
+        '*.local',
+        '*.home.arpa',
+        'geosite:private',
+        'geosite:category-ntp',
+        'stun.*.*',
+        'stun.*.*.*',
+        'WORKGROUP',
+        ...(dns.windowsNcsiBypass
+          ? ['msftconnecttest.com', '*.msftconnecttest.com', 'msftncsi.com', '*.msftncsi.com']
+          : []),
+        ...dns.extraFakeIpBypass,
+      ];
+    }
+
+    doc.dns = dnsBlock;
+  }
+}
+
+export function extractHostFromDnsUrl(rawUrl: string): string | null {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return null;
+  if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(trimmed)) return trimmed;
+  try {
+    const u = new URL(trimmed.includes('://') ? trimmed : `https://${trimmed}`);
+    return u.hostname.replace(/^\[|\]$/g, '') || null;
+  } catch {
+    return null;
+  }
+}
+
+export function isIpv4(host: string): boolean {
+  return /^\d{1,3}(?:\.\d{1,3}){3}$/.test(host);
+}
+
+export function isIpv6(host: string): boolean {
+  return host.includes(':') && /^[0-9a-fA-F:]+$/.test(host);
+}
+
+export function applyPortBindings(
+  doc: Record<string, unknown>,
+  plan: ResolvedCompilePlan,
+  diagnostics: Diagnostic[],
+): void {
+  const { ir, groupById, ruleSets, customRules } = plan;
+  // 6.7 Multi-port listeners & sub-rules (Port Bindings)
+  const activePortBindings = (ir.portBindings ?? []).filter((b) => b.enabled);
+  if (activePortBindings.length > 0) {
+    const usedPorts = new Set<number>();
+    if (ir.clientBase.fullConfig) {
+      usedPorts.add(ir.clientBase.mixedPort);
+    }
+
+    const listeners: Record<string, unknown>[] = [];
+    const subRulesMap: Record<string, string[]> = {};
+    const providerIds = new Set(
+      Object.keys((doc['rule-providers'] as Record<string, unknown> | undefined) ?? {}),
+    );
+
+    const findRuleSetById = (id: string) =>
+      ruleSets.find((rs) => rs.id === id || rs.catalogId === id);
+
+    for (const binding of activePortBindings) {
+      if (usedPorts.has(binding.port)) {
+        diagnostics.push({
+          code: 'PORT_BINDING_CONFLICT',
+          severity: 'warn',
+          stage: 'compile',
+          entityId: binding.id,
+          message: `Port binding "${binding.name}" (${binding.port}) conflicts with an existing port and was skipped.`,
+        });
+        continue;
+      }
+      usedPorts.add(binding.port);
+
+      const listenerName = `port-${binding.id}`;
+      const listen = binding.listen?.trim() || (ir.clientBase.allowLan ? '0.0.0.0' : '127.0.0.1');
+      const resolvedTarget = resolveTargetName(binding.target, groupById);
+
+      if (binding.routingMode === 'direct-proxy') {
+        listeners.push({
+          name: listenerName,
+          type: binding.protocol,
+          port: binding.port,
+          listen,
+          proxy: resolvedTarget,
+        });
+        continue;
+      }
+
+      const subRuleName = `sub-port-${binding.id}`;
+      const subRules: string[] = [];
+
+      if (binding.bypassLanAndCn) {
+        const lanRs = findRuleSetById('acl-lan');
+        if (lanRs && providerIds.has(lanRs.id)) {
+          subRules.push(`RULE-SET,${lanRs.id},DIRECT,no-resolve`);
+        }
+        subRules.push('GEOIP,LAN,DIRECT,no-resolve');
+      }
+
+      // Top custom rules scoped to this secondary port
+      for (const rule of customRules) {
+        if (!rule.enabled || rule.position !== 'top') continue;
+        if (!ruleAppliesToPort(rule, binding.id) || !ruleAppliesToPlatform(rule, plan.platform))
+          continue;
+        const resolvedPortTarget = resolvePortCustomRuleTarget(rule, binding, ir.groups);
+        const targetName = resolveTargetName(resolvedPortTarget, groupById);
+        const suffix = rule.noResolve ? ',no-resolve' : '';
+        for (const val of expandCustomRuleValuesForPlatform(rule, plan.platform)) {
+          subRules.push(`${rule.type},${val},${targetName}${suffix}`);
+        }
+      }
+
+      for (const mapping of binding.ruleMappings ?? []) {
+        const mapTarget = resolveTargetName(mapping.target, groupById);
+        for (const rsId of mapping.ruleSetIds) {
+          const rs = findRuleSetById(rsId);
+          if (!rs) continue;
+          if (rs.sources.mihomo && providerIds.has(rs.id)) {
+            subRules.push(`RULE-SET,${rs.id},${mapTarget}${rs.noResolve ? ',no-resolve' : ''}`);
+          } else if (rs.sources.inlineRules) {
+            for (const inline of rs.sources.inlineRules) {
+              subRules.push(`${inline},${mapTarget}`);
+            }
+          }
+        }
+      }
+
+      if (binding.bypassLanAndCn) {
+        const cnDomainRs = findRuleSetById('acl-china-domain');
+        const cnIpRs = findRuleSetById('acl-china-ip');
+        if (cnDomainRs && providerIds.has(cnDomainRs.id)) {
+          subRules.push(`RULE-SET,${cnDomainRs.id},DIRECT,no-resolve`);
+        } else {
+          subRules.push('GEOSITE,CN,DIRECT');
+        }
+        if (cnIpRs && providerIds.has(cnIpRs.id)) {
+          subRules.push(`RULE-SET,${cnIpRs.id},DIRECT,no-resolve`);
+        }
+        subRules.push('GEOIP,CN,DIRECT,no-resolve');
+      }
+
+      // Before-final custom rules scoped to this secondary port
+      for (const rule of customRules) {
+        if (!rule.enabled || rule.position !== 'before-final') continue;
+        if (!ruleAppliesToPort(rule, binding.id) || !ruleAppliesToPlatform(rule, plan.platform))
+          continue;
+        const resolvedPortTarget = resolvePortCustomRuleTarget(rule, binding, ir.groups);
+        const targetName = resolveTargetName(resolvedPortTarget, groupById);
+        const suffix = rule.noResolve ? ',no-resolve' : '';
+        for (const val of expandCustomRuleValuesForPlatform(rule, plan.platform)) {
+          subRules.push(`${rule.type},${val},${targetName}${suffix}`);
+        }
+      }
+
+      subRules.push(`MATCH,${resolvedTarget}`);
+      subRulesMap[subRuleName] = subRules;
+      listeners.push({
+        name: listenerName,
+        type: binding.protocol,
+        port: binding.port,
+        listen,
+        rule: subRuleName,
+      });
+    }
+
+    if (listeners.length > 0) {
+      doc.listeners = listeners;
+    }
+    if (Object.keys(subRulesMap).length > 0) {
+      doc['sub-rules'] = subRulesMap;
+    }
+  }
+}

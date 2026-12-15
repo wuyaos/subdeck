@@ -1,0 +1,162 @@
+import { ACL_RAW, BM7_RAW, MCX_SING, OC_RAW } from './sources';
+import type { CatalogRuleSetEntry } from './types';
+
+/** OpenClash 规则集目录分片 2/6（原 OPENCLASH_RULESET_CATALOG 第 6–12 项）。分片保持原顺序，由 index.ts 按序拼接，禁止重排。 */
+export const OPENCLASH_RULESET_PART_2: readonly CatalogRuleSetEntry[] = [
+  {
+    id: 'bm7-facebook',
+    name: 'blackmatrix7 Facebook',
+    description: 'Facebook 及旗下域名前置代理规则',
+    origin: 'blackmatrix7',
+    collection: 'openclash',
+    category: 'social',
+    defaultTargetGroupId: 'proxy',
+    noResolve: true,
+    useLiveConverter: false,
+    sources: {
+      mihomo: {
+        url: `${BM7_RAW}/Facebook/Facebook.list`,
+        behavior: 'classical',
+        format: 'text',
+        intervalSec: 86400,
+      },
+      singbox: { url: `${MCX_SING}/geosite/facebook.srs`, format: 'binary', updateInterval: '24h' },
+    },
+  },
+  {
+    id: 'oc-custom-proxy',
+    name: 'OpenClash 自定义代理',
+    description: 'OpenClash-Rules 补充常用海外代理域名',
+    origin: 'openclash-rules',
+    collection: 'openclash',
+    category: 'custom',
+    defaultTargetGroupId: 'proxy',
+    noResolve: true,
+    useLiveConverter: false,
+    sources: {
+      mihomo: {
+        url: `${OC_RAW}/rules/custom-proxy.list`,
+        behavior: 'classical',
+        format: 'text',
+        intervalSec: 86400,
+      },
+      singbox: {
+        url: `${OC_RAW}/sing-box/rule-set/custom-proxy.json`,
+        format: 'source',
+        updateInterval: '24h',
+      },
+    },
+  },
+  {
+    id: 'oc-pt-proxy',
+    name: 'OpenClash PT 代理站点',
+    description: '需要走代理访问的 PT 站点（优先级高于 PT 直连）',
+    origin: 'openclash-rules',
+    collection: 'openclash',
+    category: 'pt',
+    defaultTargetGroupId: 'pt-proxy',
+    noResolve: true,
+    useLiveConverter: false,
+    sources: {
+      mihomo: {
+        url: `${OC_RAW}/rules/pt-proxy.list`,
+        behavior: 'classical',
+        format: 'text',
+        intervalSec: 86400,
+      },
+      singbox: {
+        url: `${OC_RAW}/sing-box/rule-set/pt-proxy.json`,
+        format: 'source',
+        updateInterval: '24h',
+      },
+    },
+  },
+  {
+    id: 'oc-pt',
+    name: 'OpenClash PT 直连',
+    description: 'PT 站点与公共 DNS IP 直连列表（须置于海外 DoH 规则之后）',
+    origin: 'openclash-rules',
+    collection: 'openclash',
+    category: 'pt',
+    defaultTargetGroupId: 'direct',
+    noResolve: true,
+    useLiveConverter: false,
+    caveat: '包含 1.1.1.1/32 与 8.8.8.8/32；且含 4 条 URL-REGEX（Sing-box 编译时将跳过并告警）',
+    sources: {
+      mihomo: {
+        url: `${OC_RAW}/rules/pt.list`,
+        behavior: 'classical',
+        format: 'text',
+        intervalSec: 86400,
+      },
+      singbox: {
+        url: `${OC_RAW}/sing-box/rule-set/pt.json`,
+        format: 'source',
+        updateInterval: '24h',
+      },
+    },
+  },
+  {
+    id: 'oc-custom-direct',
+    name: 'OpenClash 自定义直连',
+    description: 'OpenClash-Rules 本地进程与自定义直连规则',
+    origin: 'openclash-rules',
+    collection: 'openclash',
+    category: 'china',
+    defaultTargetGroupId: 'direct',
+    noResolve: true,
+    useLiveConverter: false,
+    sources: {
+      mihomo: {
+        url: `${OC_RAW}/rules/custom-direct.list`,
+        behavior: 'classical',
+        format: 'text',
+        intervalSec: 86400,
+      },
+      singbox: {
+        url: `${OC_RAW}/sing-box/rule-set/custom-direct.json`,
+        format: 'source',
+        updateInterval: '24h',
+      },
+    },
+  },
+  {
+    id: 'acl-lan',
+    name: 'ACL4SSR LocalAreaNetwork',
+    description: '局域网与保留网段直连规则',
+    origin: 'acl4ssr',
+    collection: 'openclash',
+    category: 'china',
+    defaultTargetGroupId: 'direct',
+    noResolve: true,
+    useLiveConverter: false,
+    sources: {
+      mihomo: {
+        url: `${ACL_RAW}/LocalAreaNetwork.list`,
+        behavior: 'classical',
+        format: 'text',
+        intervalSec: 86400,
+      },
+      singbox: { url: `${MCX_SING}/geosite/private.srs`, format: 'binary', updateInterval: '24h' },
+    },
+  },
+  {
+    id: 'acl-unban',
+    name: 'ACL4SSR UnBan',
+    description: 'ACL4SSR 常见误杀域名放行直连',
+    origin: 'acl4ssr',
+    collection: 'openclash',
+    category: 'china',
+    defaultTargetGroupId: 'direct',
+    noResolve: true,
+    useLiveConverter: true,
+    sources: {
+      mihomo: {
+        url: `${ACL_RAW}/UnBan.list`,
+        behavior: 'classical',
+        format: 'text',
+        intervalSec: 86400,
+      },
+    },
+  },
+];
