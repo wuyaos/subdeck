@@ -1,8 +1,11 @@
 import type { NodePipeline } from '@subdeck/shared';
 import { Card, FieldLabel, Select, Switch } from '@/components/ui/Primitives';
+import { CustomBlocksPicker, DEFAULT_CUSTOM_BLOCKS } from './custom-blocks-picker';
 import type { PipelineSectionProps } from './pipeline-filters-section';
 
-const DEFAULT_CLEAN_BADGES = {
+type CleanBadgesCfg = NonNullable<NodePipeline['rename']['cleanBadges']>;
+
+const DEFAULT_CLEAN_BADGES: CleanBadgesCfg = {
   sourceLayout: 'flag_first' as const,
   autoHideSingleSource: true,
   preserveManualName: true,
@@ -22,6 +25,11 @@ const PRESET_OPTIONS = [
 export function RenameSection({ pipeline, readOnly, update }: PipelineSectionProps) {
   const renamePreset = pipeline.rename.preset ?? 'classic';
   const cleanBadges = pipeline.rename.cleanBadges ?? DEFAULT_CLEAN_BADGES;
+  const patchCleanBadges = (patch: Partial<CleanBadgesCfg>) =>
+    update((p) => ({
+      ...p,
+      rename: { ...p.rename, cleanBadges: { ...cleanBadges, ...patch } },
+    }));
 
   return (
     <Card className="p-5">
@@ -46,7 +54,12 @@ export function RenameSection({ pipeline, readOnly, update }: PipelineSectionPro
                   rename: {
                     ...p.rename,
                     preset: opt.id,
-                    cleanBadges: p.rename.cleanBadges ?? cleanBadges,
+                    cleanBadges: {
+                      ...(p.rename.cleanBadges ?? cleanBadges),
+                      ...(opt.id === 'custom' && !p.rename.cleanBadges?.customBlocks?.length
+                        ? { customBlocks: [...DEFAULT_CUSTOM_BLOCKS] }
+                        : {}),
+                    },
                   },
                 }))
               }
@@ -69,20 +82,7 @@ export function RenameSection({ pipeline, readOnly, update }: PipelineSectionPro
               disabled={readOnly}
               value={cleanBadges.sourceLayout}
               onChange={(e) =>
-                update((p) => ({
-                  ...p,
-                  rename: {
-                    ...p.rename,
-                    cleanBadges: {
-                      ...cleanBadges,
-                      sourceLayout: e.target.value as
-                        | 'flag_first'
-                        | 'prefix_bracket'
-                        | 'suffix'
-                        | 'hidden',
-                    },
-                  },
-                }))
+                patchCleanBadges({ sourceLayout: e.target.value as CleanBadgesCfg['sourceLayout'] })
               }
             >
               <option value="flag_first">国旗左对齐 · 🇯🇵 花云·日本 01 (推荐)</option>
@@ -95,29 +95,13 @@ export function RenameSection({ pipeline, readOnly, update }: PipelineSectionPro
             <Switch
               checked={cleanBadges.autoHideSingleSource}
               disabled={readOnly}
-              onChange={(v) =>
-                update((p) => ({
-                  ...p,
-                  rename: {
-                    ...p.rename,
-                    cleanBadges: { ...cleanBadges, autoHideSingleSource: v },
-                  },
-                }))
-              }
+              onChange={(v) => patchCleanBadges({ autoHideSingleSource: v })}
               label="单订阅自动隐藏来源名"
             />
             <Switch
               checked={cleanBadges.preserveManualName}
               disabled={readOnly}
-              onChange={(v) =>
-                update((p) => ({
-                  ...p,
-                  rename: {
-                    ...p.rename,
-                    cleanBadges: { ...cleanBadges, preserveManualName: v },
-                  },
-                }))
-              }
+              onChange={(v) => patchCleanBadges({ preserveManualName: v })}
               label="自建节点保留手写原名"
             />
           </div>
@@ -125,33 +109,30 @@ export function RenameSection({ pipeline, readOnly, update }: PipelineSectionPro
             <Switch
               checked={cleanBadges.hideOneXMultiplier}
               disabled={readOnly}
-              onChange={(v) =>
-                update((p) => ({
-                  ...p,
-                  rename: {
-                    ...p.rename,
-                    cleanBadges: { ...cleanBadges, hideOneXMultiplier: v },
-                  },
-                }))
-              }
+              onChange={(v) => patchCleanBadges({ hideOneXMultiplier: v })}
               label="隐藏 1x 标准倍率"
             />
             <Switch
               checked={cleanBadges.extractLineTags}
               disabled={readOnly}
-              onChange={(v) =>
-                update((p) => ({
-                  ...p,
-                  rename: { ...p.rename, cleanBadges: { ...cleanBadges, extractLineTags: v } },
-                }))
-              }
+              onChange={(v) => patchCleanBadges({ extractLineTags: v })}
               label="提取 IEPL / 家宽 / 原生 标签"
             />
           </div>
         </div>
       )}
 
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+      {renamePreset === 'custom' && (
+        <CustomBlocksPicker
+          blocks={cleanBadges.customBlocks ?? DEFAULT_CUSTOM_BLOCKS}
+          disabled={readOnly}
+          onChange={(customBlocks) => patchCleanBadges({ customBlocks })}
+        />
+      )}
+
+      <div
+        className={`grid grid-cols-1 gap-4 ${renamePreset === 'classic' ? 'md:grid-cols-3' : 'md:grid-cols-2'}`}
+      >
         <div className="space-y-2.5 rounded-xl border border-slate-200 p-3.5 dark:border-slate-700">
           <Switch
             checked={pipeline.dedup.enabled}
@@ -199,47 +180,49 @@ export function RenameSection({ pipeline, readOnly, update }: PipelineSectionPro
           )}
         </div>
 
-        <div className="space-y-3 rounded-xl border border-slate-200 p-3.5 dark:border-slate-700">
-          <Switch
-            checked={pipeline.rename.sourcePrefix.enabled}
-            disabled={readOnly}
-            onChange={(v) =>
-              update((p) => ({
-                ...p,
-                rename: { ...p.rename, sourcePrefix: { ...p.rename.sourcePrefix, enabled: v } },
-              }))
-            }
-            label="添加来源前缀标签"
-          />
-          <FieldLabel label="前缀格式">
-            <Select
-              disabled={readOnly || !pipeline.rename.sourcePrefix.enabled}
-              value={pipeline.rename.sourcePrefix.format}
-              onChange={(e) =>
+        {renamePreset === 'classic' && (
+          <div className="space-y-3 rounded-xl border border-slate-200 p-3.5 dark:border-slate-700">
+            <Switch
+              checked={pipeline.rename.sourcePrefix.enabled}
+              disabled={readOnly}
+              onChange={(v) =>
                 update((p) => ({
                   ...p,
-                  rename: {
-                    ...p.rename,
-                    sourcePrefix: {
-                      ...p.rename.sourcePrefix,
-                      format: e.target.value as 'bracket' | 'dash' | 'none',
-                    },
-                  },
+                  rename: { ...p.rename, sourcePrefix: { ...p.rename.sourcePrefix, enabled: v } },
                 }))
               }
-            >
-              <option value="bracket">[来源] 节点名</option>
-              <option value="dash">来源 - 节点名</option>
-              <option value="none">不加分隔符</option>
-            </Select>
-          </FieldLabel>
-          <Switch
-            checked={pipeline.rename.flagFronting}
-            disabled={readOnly}
-            onChange={(v) => update((p) => ({ ...p, rename: { ...p.rename, flagFronting: v } }))}
-            label="国旗前置 (保留 [来源] 前缀)"
-          />
-        </div>
+              label="添加来源前缀标签"
+            />
+            <FieldLabel label="前缀格式">
+              <Select
+                disabled={readOnly || !pipeline.rename.sourcePrefix.enabled}
+                value={pipeline.rename.sourcePrefix.format}
+                onChange={(e) =>
+                  update((p) => ({
+                    ...p,
+                    rename: {
+                      ...p.rename,
+                      sourcePrefix: {
+                        ...p.rename.sourcePrefix,
+                        format: e.target.value as 'bracket' | 'dash' | 'none',
+                      },
+                    },
+                  }))
+                }
+              >
+                <option value="bracket">[来源] 节点名</option>
+                <option value="dash">来源 - 节点名</option>
+                <option value="none">不加分隔符</option>
+              </Select>
+            </FieldLabel>
+            <Switch
+              checked={pipeline.rename.flagFronting}
+              disabled={readOnly}
+              onChange={(v) => update((p) => ({ ...p, rename: { ...p.rename, flagFronting: v } }))}
+              label="国旗前置 (保留 [来源] 前缀)"
+            />
+          </div>
+        )}
 
         <div className="space-y-3 rounded-xl border border-slate-200 p-3.5 dark:border-slate-700">
           <Switch
@@ -267,20 +250,22 @@ export function RenameSection({ pipeline, readOnly, update }: PipelineSectionPro
             }
             label="内置 364 地区国旗自动识别"
           />
-          <Switch
-            checked={pipeline.rename.emojiTagging.removeOldEmoji}
-            disabled={readOnly || !pipeline.rename.emojiTagging.enabled}
-            onChange={(v) =>
-              update((p) => ({
-                ...p,
-                rename: {
-                  ...p.rename,
-                  emojiTagging: { ...p.rename.emojiTagging, removeOldEmoji: v },
-                },
-              }))
-            }
-            label="重新识别前清除旧 Emoji"
-          />
+          {renamePreset === 'classic' && (
+            <Switch
+              checked={pipeline.rename.emojiTagging.removeOldEmoji}
+              disabled={readOnly || !pipeline.rename.emojiTagging.enabled}
+              onChange={(v) =>
+                update((p) => ({
+                  ...p,
+                  rename: {
+                    ...p.rename,
+                    emojiTagging: { ...p.rename.emojiTagging, removeOldEmoji: v },
+                  },
+                }))
+              }
+              label="重新识别前清除旧 Emoji"
+            />
+          )}
           <Switch
             checked={pipeline.rename.dedupNodeNames}
             disabled={readOnly}
