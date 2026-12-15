@@ -183,6 +183,7 @@ export function useProbeStream() {
     } finally {
       flushPatches();
       void qc.invalidateQueries({ queryKey: queryKeys.probes.health() });
+      void qc.invalidateQueries({ queryKey: queryKeys.templates.clientViewsAll() });
       if (graceTimerRef.current !== null) {
         clearTimeout(graceTimerRef.current);
         graceTimerRef.current = null;

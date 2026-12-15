@@ -1,9 +1,10 @@
 import type { TemplateIRv1 } from '@subdeck/shared';
-import type { Dispatch, SetStateAction } from 'react';
+import { type Dispatch, type SetStateAction, useState } from 'react';
 import { DnsTab } from '../DnsTab';
 import { OverridesTab } from '../OverridesTab';
 import { NodePipelineTab } from '../pipeline-sandbox';
 import { StrategyRoutingTab } from '../strategy-routing';
+import type { VisualInspectorIntent } from '../strategy-routing/StrategyRoutingTab';
 import { ClientVisualGraph } from '../visual-graph';
 import { TemplateIrYamlEditor } from './TemplateIrYamlEditor';
 import type { WorkbenchTab } from './TemplateWorkbenchBar';
@@ -46,6 +47,10 @@ export function TemplateEditorTabs({
   isReadOnly?: boolean;
   onRequestClone?: () => void;
 }) {
+  const [strategyEditorKey, setStrategyEditorKey] = useState<string | null>(null);
+  const [hoveredRuleTargetGroupId, setHoveredRuleTargetGroupId] = useState<string | null>(null);
+  const [visualIntent, setVisualIntent] = useState<VisualInspectorIntent | null>(null);
+
   const handleReorderGroups = (fromId: string, toId: string) => {
     if (fromId === toId) return;
     const fromIdx = draftIr.groups.findIndex((g) => g.id === fromId);
@@ -107,6 +112,9 @@ export function TemplateEditorTabs({
               selectedGroupId={selectedGroupId}
               onSelectGroupId={setSelectedGroupId}
               onChange={onIrChange}
+              visualIntent={visualIntent}
+              onSyncEditorKey={setStrategyEditorKey}
+              onHoverRuleTargetGroupId={setHoveredRuleTargetGroupId}
             />
           )}
           {activeTab === 'dns' && <DnsTab ir={draftIr} readOnly={false} onChange={onIrChange} />}
@@ -121,16 +129,29 @@ export function TemplateEditorTabs({
               templateId={selectedId}
               ir={draftIr}
               readOnly={false}
-              selectedEditorKey={selectedGroupId ? `group:${selectedGroupId}` : null}
-              highlightedGroupId={null}
+              selectedEditorKey={
+                activeTab === 'strategy'
+                  ? strategyEditorKey
+                  : selectedGroupId
+                    ? `group:${selectedGroupId}`
+                    : null
+              }
+              highlightedGroupId={activeTab === 'strategy' ? hoveredRuleTargetGroupId : null}
               onSelectEditorItem={(kind, id) => {
-                if (kind === 'group') {
-                  setSelectedGroupId(id);
-                  if (activeTab !== 'strategy') setActiveTab('strategy');
-                }
+                if (kind === 'group') setSelectedGroupId(id);
+                setStrategyEditorKey(`${kind}:${id}`);
+                setVisualIntent((prev) => ({
+                  seq: (prev?.seq ?? 0) + 1,
+                  action: { type: 'select', kind, id },
+                }));
+                if (activeTab !== 'strategy') setActiveTab('strategy');
               }}
               onReorderNormalGroups={handleReorderGroups}
-              onOpenRuleCatalogForTarget={() => {
+              onOpenRuleCatalogForTarget={(target) => {
+                setVisualIntent((prev) => ({
+                  seq: (prev?.seq ?? 0) + 1,
+                  action: { type: 'open-catalog', target },
+                }));
                 if (activeTab !== 'strategy') setActiveTab('strategy');
               }}
             />

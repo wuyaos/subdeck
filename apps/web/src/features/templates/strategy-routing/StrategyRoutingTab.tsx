@@ -1,4 +1,5 @@
-import type { TemplateIRv1 } from '@subdeck/shared';
+import type { TargetRef, TemplateIRv1 } from '@subdeck/shared';
+import { useEffect, useRef } from 'react';
 import { PortBindingsSection } from '../routing/PortBindingsSection';
 import { GroupDetailPanel } from './components/GroupDetailPanel';
 import { RouteSimulatorBar } from './components/RouteSimulatorBar';
@@ -11,6 +12,13 @@ import { useGroupRelayActions } from './hooks/useGroupRelayActions';
 import { useRuleActions } from './hooks/useRuleActions';
 import { useStrategyRoutingState } from './hooks/useStrategyRoutingState';
 
+export interface VisualInspectorIntent {
+  seq: number;
+  action:
+    | { type: 'select'; kind: 'group' | 'relay'; id: string }
+    | { type: 'open-catalog'; target: TargetRef };
+}
+
 interface StrategyRoutingTabProps {
   templateId?: string | null;
   ir: TemplateIRv1;
@@ -18,6 +26,9 @@ interface StrategyRoutingTabProps {
   selectedGroupId: string | null;
   onSelectGroupId: (id: string | null) => void;
   onChange: (next: TemplateIRv1) => void;
+  visualIntent?: VisualInspectorIntent | null;
+  onSyncEditorKey?: (editorKey: string | null) => void;
+  onHoverRuleTargetGroupId?: (groupId: string | null) => void;
 }
 
 export function StrategyRoutingTab({
@@ -26,6 +37,9 @@ export function StrategyRoutingTab({
   selectedGroupId,
   onSelectGroupId,
   onChange,
+  visualIntent,
+  onSyncEditorKey,
+  onHoverRuleTargetGroupId,
 }: StrategyRoutingTabProps) {
   const state = useStrategyRoutingState({ ir, selectedGroupId });
 
@@ -48,9 +62,36 @@ export function StrategyRoutingTab({
     addCustomRule,
     reorderCustomRule,
     reorderRuleSet,
+    handleSelectFromVisual,
     matchesRuleSearchAndFilter,
     toggleAdvanced,
   } = useRuleActions({ ir, readOnly, onChange, onSelectGroupId, selectedGroupId, state });
+
+  const selectFromVisualRef = useRef(handleSelectFromVisual);
+  const openCatalogRef = useRef(openCatalogForTarget);
+  const lastHandledSeqRef = useRef(0);
+  selectFromVisualRef.current = handleSelectFromVisual;
+  openCatalogRef.current = openCatalogForTarget;
+
+  useEffect(() => {
+    onSyncEditorKey?.(state.selectedEditorKey);
+  }, [state.selectedEditorKey, onSyncEditorKey]);
+
+  useEffect(() => {
+    onHoverRuleTargetGroupId?.(state.hoveredRuleTargetGroupId);
+  }, [state.hoveredRuleTargetGroupId, onHoverRuleTargetGroupId]);
+
+  useEffect(() => () => onHoverRuleTargetGroupId?.(null), [onHoverRuleTargetGroupId]);
+
+  useEffect(() => {
+    if (!visualIntent || visualIntent.seq === lastHandledSeqRef.current) return;
+    lastHandledSeqRef.current = visualIntent.seq;
+    if (visualIntent.action.type === 'select') {
+      selectFromVisualRef.current(visualIntent.action.kind, visualIntent.action.id);
+    } else {
+      openCatalogRef.current(visualIntent.action.target);
+    }
+  }, [visualIntent]);
 
   return (
     <div className="space-y-3">
