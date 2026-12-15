@@ -129,16 +129,16 @@ export function DashboardPage({
       : 0;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-3">
       {/* Header & Quick Actions */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-baseline gap-2.5">
+          <h1 className="text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100">
             总览面板
           </h1>
-          <p className="mt-1 text-xs sm:text-sm text-slate-500 dark:text-slate-400">
-            集中掌握订阅源健康状态、节点资产规模、分发链接调用与系统审计动态
-          </p>
+          <span className="hidden text-xs text-slate-500 dark:text-slate-400 sm:inline">
+            订阅源健康、节点资产与分发审计
+          </span>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button
@@ -177,7 +177,7 @@ export function DashboardPage({
       />
 
       {/* 2-Column Lower Section */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
         {/* Left: Subscription sources status & traffic */}
         <ExpiringSourcesPanel
           sources={sources}
@@ -187,7 +187,7 @@ export function DashboardPage({
         />
 
         {/* Right: Active Profiles + Recent Audit Logs */}
-        <div className="space-y-6 lg:col-span-5">
+        <div className="space-y-4 lg:col-span-5">
           <QuickProfileLinksPanel
             profiles={profiles}
             templateNameMap={templateNameMap}

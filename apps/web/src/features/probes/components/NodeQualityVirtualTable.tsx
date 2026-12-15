@@ -25,13 +25,13 @@ export function NodeQualityVirtualTable({
   onToggleSelect,
 }: NodeQualityVirtualTableProps) {
   const parentRef = useRef<HTMLDivElement>(null);
-  const { filteredNodes, regions } = filter;
+  const { filteredNodes, regions, sources } = filter;
   const badgeGroups = useMemo(() => deriveBadgeFilterOptionGroups(), []);
 
   const rowVirtualizer = useVirtualizer({
     count: filteredNodes.length,
     getScrollElement: () => parentRef.current,
-    estimateSize: () => 54,
+    estimateSize: () => 38,
     overscan: 10,
   });
 
@@ -47,6 +47,18 @@ export function NodeQualityVirtualTable({
             className="h-8 pl-8 text-xs"
           />
         </div>
+        <Select
+          value={filter.sourceId}
+          onChange={(e) => filter.setSourceId(e.target.value)}
+          className="h-8 w-auto text-xs"
+        >
+          <option value="ALL">全部订阅源</option>
+          {sources.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.name}
+            </option>
+          ))}
+        </Select>
         <Select
           value={filter.regionFilter}
           onChange={(e) => filter.setRegionFilter(e.target.value)}
@@ -153,7 +165,7 @@ export function NodeQualityVirtualTable({
                   height: `${vRow.size}px`,
                   transform: `translateY(${vRow.start}px)`,
                 }}
-                className="flex items-center gap-3 border-b border-slate-100 px-3 text-xs hover:bg-slate-50/70 dark:border-slate-800/80 dark:hover:bg-slate-800/40"
+                className="flex h-[38px] items-center gap-2.5 border-b border-slate-100 px-2.5 py-1 text-xs hover:bg-slate-50/70 dark:border-slate-800/80 dark:hover:bg-slate-800/40"
               >
                 <input
                   type="checkbox"
@@ -162,10 +174,10 @@ export function NodeQualityVirtualTable({
                   className="h-3.5 w-3.5 accent-indigo-600"
                 />
                 <div className="min-w-0 flex-1">
-                  <div className="truncate font-medium text-slate-900 dark:text-slate-100">
+                  <div className="truncate leading-tight font-medium text-slate-900 dark:text-slate-100">
                     {n.name}
                   </div>
-                  <div className="flex items-center gap-1.5 text-[10px] text-slate-400">
+                  <div className="flex items-center gap-1.5 text-[10px] leading-tight text-slate-400">
                     <span>{n.sourceName}</span>
                     <span>·</span>
                     <span>{n.protocol.toUpperCase()}</span>

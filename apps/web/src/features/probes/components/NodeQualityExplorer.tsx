@@ -1,6 +1,6 @@
 import type { SourceHealthScorecard } from '@subdeck/shared';
 import { useQuery } from '@tanstack/react-query';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { api } from '@/api/client';
 import { queryKeys } from '@/api/query-keys';
 import { Badge, Button, Card } from '@/components/ui/Primitives';
@@ -88,7 +88,7 @@ function NodeQualityScorecards({
  * 节点选择状态在此持有；视图拆分为 NodeQualityToolbar / NodeQualityVirtualTable /
  * ProbeScheduleDrawer，流式体检与筛选分别在 useProbeStream / useNodeQualityFilter。
  */
-export function NodeQualityExplorer() {
+export function NodeQualityExplorer({ focusSourceId }: { focusSourceId?: string | null } = {}) {
   const pluginsQuery = useQuery({
     queryKey: queryKeys.probes.plugins(),
     queryFn: api.getProbePlugins,
@@ -122,7 +122,11 @@ export function NodeQualityExplorer() {
   const scorecards = healthQuery.data?.scorecards ?? [];
   const coreAvailable = healthQuery.data?.available ?? pluginsQuery.data?.available ?? false;
 
-  const filter = useNodeQualityFilter(allNodes);
+  const filter = useNodeQualityFilter(allNodes, focusSourceId ?? 'ALL');
+  const { setSourceId } = filter;
+  useEffect(() => {
+    if (focusSourceId) setSourceId(focusSourceId);
+  }, [focusSourceId, setSourceId]);
   const { probing, progress, runProbe, stop } = useProbeStream();
 
   const toggleNodeSelect = (id: string) => {

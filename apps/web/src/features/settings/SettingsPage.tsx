@@ -83,19 +83,19 @@ export function SettingsPage() {
   });
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-baseline gap-2.5">
+          <h1 className="text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100">
             系统设置与加密备份
           </h1>
-          <p className="mt-1 text-xs sm:text-sm text-slate-500 dark:text-slate-400">
-            配置全局拉取代理、修改管理员密码，或导出/恢复独立加密的全库迁移备份
-          </p>
+          <span className="hidden text-xs text-slate-500 dark:text-slate-400 sm:inline">
+            拉取代理、规则镜像、密码与全库加密迁移
+          </span>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {/* Global Settings */}
         <SystemInfoSection
           brandingTitle={brandingTitle}

@@ -104,4 +104,45 @@ describe('filterNodes', () => {
     const sorted = filterNodes(rows, { ...DEFAULT_FILTER_CRITERIA, sortMode: 'latency_asc' });
     expect(sorted.map((r) => r.id)).toEqual(['fast', 'slow', 'off', 'nodata']);
   });
+
+  it('sourceId 筛选与地区/仅存活/仅家宽条件正交组合', () => {
+    const rows = [
+      makeRow({
+        id: 's1-hk-res',
+        sourceId: 's1',
+        region: 'HK',
+        health: makeHealth({ alive: true, ispType: 'residential' }),
+      }),
+      makeRow({
+        id: 's1-us-host',
+        sourceId: 's1',
+        region: 'US',
+        health: makeHealth({ alive: true, ispType: 'hosting' }),
+      }),
+      makeRow({
+        id: 's2-hk-res',
+        sourceId: 's2',
+        region: 'HK',
+        health: makeHealth({ alive: true, ispType: 'residential' }),
+      }),
+      makeRow({
+        id: 's2-hk-dead',
+        sourceId: 's2',
+        region: 'HK',
+        health: makeHealth({ alive: false, ispType: 'residential' }),
+      }),
+    ];
+    expect(
+      filterNodes(rows, { ...DEFAULT_FILTER_CRITERIA, sourceId: 's1' }).map((r) => r.id),
+    ).toEqual(['s1-hk-res', 's1-us-host']);
+    expect(
+      filterNodes(rows, {
+        ...DEFAULT_FILTER_CRITERIA,
+        sourceId: 's2',
+        regionFilter: 'HK',
+        onlyAlive: true,
+        onlyResidential: true,
+      }).map((r) => r.id),
+    ).toEqual(['s2-hk-res']);
+  });
 });

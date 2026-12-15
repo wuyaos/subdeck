@@ -1,17 +1,32 @@
-import { Zap } from 'lucide-react';
-import { useState } from 'react';
+import type { SourceHealthScorecard } from '@subdeck/shared';
+import { useQuery } from '@tanstack/react-query';
+import { useMemo, useState } from 'react';
+import { api } from '@/api/client';
+import { queryKeys } from '@/api/query-keys';
 import { ClientLaunchModal } from '@/components/ClientLaunchModal';
-import { Badge, Button, Modal } from '@/components/ui/Primitives';
 import { NodeQualityExplorer } from '@/features/probes';
 import { ManualNodesSection } from './components/ManualNodesSection';
 import { SourceCardList } from './components/SourceCardList';
 import { SourceFormModal } from './components/SourceFormModal';
+import { SourceNodesPreviewModal } from './components/SourceNodesPreviewModal';
 import { SourceSyncSummaryBar } from './components/SourceSyncSummaryBar';
 import { useSourcesActions } from './hooks/useSourcesActions';
 import { ManualNodeModal, UriImportPane } from './manual-node';
 
 export function SourcesPage() {
   const [subTab, setSubTab] = useState<'sources' | 'manual' | 'quality'>('sources');
+  const [focusSourceId, setFocusSourceId] = useState<string | null>(null);
+  const healthQuery = useQuery({
+    queryKey: queryKeys.probes.health(),
+    queryFn: api.getProbeHealth,
+  });
+  const scorecardBySourceId = useMemo(() => {
+    const map = new Map<string, SourceHealthScorecard>();
+    for (const sc of healthQuery.data?.scorecards ?? []) {
+      map.set(sc.sourceId, sc);
+    }
+    return map;
+  }, [healthQuery.data?.scorecards]);
 
   const {
     sourceModalOpen,
@@ -53,16 +68,16 @@ export function SourcesPage() {
   } = useSourcesActions();
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-3">
       {/* Page Header */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-baseline gap-2.5">
+          <h1 className="text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100">
             订阅与节点池
           </h1>
-          <p className="mt-1 text-xs sm:text-sm text-slate-500 dark:text-slate-400">
-            管理机场订阅源快照缓存（失败自动降级）与自建落地节点
-          </p>
+          <span className="hidden text-xs text-slate-500 dark:text-slate-400 sm:inline">
+            订阅源快照、自建节点与六维质量体检
+          </span>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -105,9 +120,9 @@ export function SourcesPage() {
       </div>
 
       {subTab === 'quality' ? (
-        <NodeQualityExplorer />
+        <NodeQualityExplorer focusSourceId={focusSourceId} />
       ) : subTab === 'sources' ? (
-        <div className="space-y-4">
+        <div className="space-y-3">
           <SourceSyncSummaryBar
             sources={sources}
             syncAllMutation={syncAllMutation}
@@ -123,6 +138,11 @@ export function SourcesPage() {
             openEditSource={openEditSource}
             openLaunchSource={openLaunchSource}
             onViewNodes={setViewingSource}
+            scorecardBySourceId={scorecardBySourceId}
+            onInspectQuality={(sourceId) => {
+              setFocusSourceId(sourceId);
+              setSubTab('quality');
+            }}
           />
         </div>
       ) : (
@@ -149,72 +169,13 @@ export function SourcesPage() {
         setSourceModalOpen={setSourceModalOpen}
       />
 
-      {/* View Source Parsed Nodes Modal */}
-      <Modal
-        open={Boolean(viewingSource)}
+      <SourceNodesPreviewModal
+        source={viewingSource}
+        nodes={sourceNodesQuery.data}
+        isLoading={sourceNodesQuery.isLoading}
         onClose={() => setViewingSource(null)}
-        title={`节点列表 / ${viewingSource?.name ?? ''}`}
-        subtitle="当前最新快照解析结果（凭据已脱敏）"
-        maxWidth="max-w-3xl"
-      >
-        {viewingSource?.kind === 'subscription' && (
-          <div className="flex justify-end pb-3">
-            <Button
-              size="xs"
-              variant="primary"
-              className="gap-1 shadow-xs"
-              onClick={() => openLaunchSource(viewingSource!)}
-              title="一键调起 Clash、小火箭等客户端导入此源"
-            >
-              <Zap className="h-3.5 w-3.5 fill-current" /> 调起客户端导入此源
-            </Button>
-          </div>
-        )}
-        {sourceNodesQuery.isLoading ? (
-          <div className="py-12 text-center text-xs text-slate-400">正在加载节点...</div>
-        ) : (sourceNodesQuery.data?.length ?? 0) === 0 ? (
-          <div className="py-12 text-center text-xs text-slate-400">
-            暂无缓存节点，请先点击同步按钮拉取订阅。
-          </div>
-        ) : (
-          <div className="max-h-[60vh] overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-700">
-            <table className="w-full text-left text-xs">
-              <thead className="sticky top-0 border-b border-slate-200 bg-slate-50 text-slate-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400">
-                <tr>
-                  <th className="px-3 py-2 font-medium">#</th>
-                  <th className="px-3 py-2 font-medium">名称</th>
-                  <th className="px-3 py-2 font-medium">协议</th>
-                  <th className="px-3 py-2 font-medium">服务器</th>
-                  <th className="px-3 py-2 font-medium">传输/TLS</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {sourceNodesQuery.data!.map((n, idx) => (
-                  <tr
-                    key={`${n.id}-${idx}`}
-                    className="hover:bg-slate-50 dark:hover:bg-slate-800/40"
-                  >
-                    <td className="px-3 py-2 font-mono text-slate-400">{idx + 1}</td>
-                    <td className="px-3 py-2 font-medium text-slate-900 dark:text-slate-100">
-                      {n.name}
-                    </td>
-                    <td className="px-3 py-2">
-                      <Badge tone="indigo">{n.protocol}</Badge>
-                    </td>
-                    <td className="px-3 py-2 font-mono text-slate-600 dark:text-slate-400">
-                      {n.server}:{n.port}
-                    </td>
-                    <td className="px-3 py-2 text-slate-500 dark:text-slate-400">
-                      {n.transport?.type ?? 'tcp'}
-                      {n.tls?.enabled ? (n.tls.reality ? ' / Reality' : ' / TLS') : ''}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </Modal>
+        onLaunch={openLaunchSource}
+      />
 
       {/* Batch URI / Base64 / YAML Import Modal */}
       <UriImportPane

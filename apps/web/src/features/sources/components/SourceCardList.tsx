@@ -1,4 +1,4 @@
-import type { SourceSummaryDto } from '@subdeck/shared';
+import type { SourceHealthScorecard, SourceSummaryDto } from '@subdeck/shared';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -15,6 +15,7 @@ import {
 import { Badge, Button, Card, EmptyState } from '@/components/ui/Primitives';
 import { formatBytes, formatExpiry, formatRelativeTime } from '@/lib/format';
 import type { useSourcesActions } from '../hooks/useSourcesActions';
+import { SourceHealthSummaryStrip } from './SourceHealthSummaryStrip';
 
 type SourcesActions = ReturnType<typeof useSourcesActions>;
 
@@ -27,6 +28,8 @@ interface SourceCardListProps {
   openEditSource: SourcesActions['openEditSource'];
   openLaunchSource: SourcesActions['openLaunchSource'];
   onViewNodes: (src: SourceSummaryDto) => void;
+  onInspectQuality: (sourceId: string) => void;
+  scorecardBySourceId?: ReadonlyMap<string, SourceHealthScorecard>;
 }
 
 export function SourceCardList({
@@ -38,6 +41,8 @@ export function SourceCardList({
   openEditSource,
   openLaunchSource,
   onViewNodes,
+  onInspectQuality,
+  scorecardBySourceId,
 }: SourceCardListProps) {
   return isLoading ? (
     <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
@@ -143,6 +148,10 @@ export function SourceCardList({
                 </div>
               </div>
 
+              <SourceHealthSummaryStrip
+                scorecard={scorecardBySourceId?.get(src.id)}
+                onInspect={() => onInspectQuality(src.id)}
+              />
               {src.lastError && (
                 <div className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-800 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-200">
                   {src.lastError}
@@ -187,13 +196,22 @@ export function SourceCardList({
                   size="xs"
                   variant="outline"
                   className="w-full truncate px-1"
-                  onClick={() => onViewNodes(src)}
-                  title="查看解析得到的节点列表与健康度"
+                  onClick={() => onInspectQuality(src.id)}
+                  title="跳转到质量体检并按此订阅源过滤"
                 >
-                  <Eye className="h-3 w-3 shrink-0" /> 查看节点
+                  <Eye className="h-3 w-3 shrink-0" /> 节点与体检
                 </Button>
               </div>
-              <div className="grid grid-cols-2 gap-1.5">
+              <div className="grid grid-cols-3 gap-1.5">
+                <Button
+                  size="xs"
+                  variant="outline"
+                  className="w-full truncate px-1"
+                  onClick={() => onViewNodes(src)}
+                  title="查看最近一次同步的脱敏节点快照"
+                >
+                  原始快照
+                </Button>
                 <Button
                   size="xs"
                   variant="outline"

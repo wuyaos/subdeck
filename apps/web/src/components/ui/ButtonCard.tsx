@@ -2,7 +2,7 @@ import { Loader2 } from 'lucide-react';
 import type React from 'react';
 
 type ButtonVariant = 'primary' | 'secondary' | 'outline' | 'ghost' | 'danger';
-type ButtonSize = 'xs' | 'sm' | 'md';
+type ButtonSize = 'xs' | 'sm' | 'md' | 'lg';
 
 export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: ButtonVariant;
@@ -33,9 +33,10 @@ export function Button({
   };
 
   const sizeCls: Record<ButtonSize, string> = {
-    xs: 'h-7 px-2.5 text-xs rounded-lg gap-1.5 font-medium',
-    sm: 'h-8 px-3 text-xs rounded-lg gap-1.5 font-medium',
-    md: 'h-9 px-3.5 text-sm rounded-lg gap-2 font-medium',
+    xs: 'h-6 px-2 text-[11px] rounded-md gap-1',
+    sm: 'h-7 px-2.5 text-xs rounded-lg gap-1',
+    md: 'h-8 px-3 text-xs rounded-lg gap-1.5',
+    lg: 'h-9 px-4 text-sm rounded-lg gap-2',
   };
 
   return (
@@ -79,7 +80,7 @@ export function Badge({
 
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-xs font-medium tracking-tight whitespace-nowrap shrink-0 ${toneCls[tone]} ${className}`}
+      className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[11px] leading-tight font-medium tracking-tight whitespace-nowrap shrink-0 ${toneCls[tone]} ${className}`}
     >
       {children}
     </span>
@@ -89,7 +90,7 @@ export function Badge({
 export function Card({ className = '', children, ...rest }: React.HTMLAttributes<HTMLDivElement>) {
   return (
     <div
-      className={`rounded-2xl border border-slate-200/80 bg-white shadow-xs transition-shadow dark:border-slate-800/80 dark:bg-slate-900/90 ${className}`}
+      className={`rounded-xl border border-slate-200/80 bg-white shadow-xs transition-shadow dark:border-slate-800/80 dark:bg-slate-900/90 ${className}`}
       {...rest}
     >
       {children}

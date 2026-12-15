@@ -139,15 +139,15 @@ export function ProfilesPage({
   };
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-baseline gap-2.5">
+          <h1 className="text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100">
             分发中心
           </h1>
-          <p className="mt-1 text-xs sm:text-sm text-slate-500 dark:text-slate-400">
-            为不同设备（路由器、桌面、手机）绑定模板与节点源，生成独立安全 Token 分发链接
-          </p>
+          <span className="hidden text-xs text-slate-500 dark:text-slate-400 sm:inline">
+            为路由器、桌面与移动端绑定模板及安全分发 Token
+          </span>
         </div>
         <Button size="sm" onClick={openCreate}>
           <Plus className="h-3.5 w-3.5" /> 新建分发配置

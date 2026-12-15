@@ -7,6 +7,7 @@ export type NodeQualityRow = NodeHealthListResponse['nodes'][number];
 
 export interface NodeQualityFilterCriteria {
   search: string;
+  sourceId: string;
   regionFilter: string;
   onlyAlive: boolean;
   onlyResidential: boolean;
@@ -14,19 +15,27 @@ export interface NodeQualityFilterCriteria {
   sortMode: NodeQualitySortMode;
 }
 
+export interface NodeQualitySourceOption {
+  id: string;
+  name: string;
+}
+
 export interface NodeQualityFilter extends NodeQualityFilterCriteria {
   setSearch: (v: string) => void;
+  setSourceId: (v: string) => void;
   setRegionFilter: (v: string) => void;
   setBadgeFilter: (v: string) => void;
   setOnlyAlive: (updater: (prev: boolean) => boolean) => void;
   setOnlyResidential: (updater: (prev: boolean) => boolean) => void;
   setSortMode: (v: NodeQualitySortMode) => void;
+  sources: NodeQualitySourceOption[];
   regions: string[];
   filteredNodes: NodeQualityRow[];
 }
 
 export const DEFAULT_FILTER_CRITERIA: NodeQualityFilterCriteria = {
   search: '',
+  sourceId: 'ALL',
   regionFilter: 'ALL',
   badgeFilter: 'ALL',
   onlyAlive: false,
@@ -52,6 +61,7 @@ export function filterNodes(
     ) {
       return false;
     }
+    if (c.sourceId !== 'ALL' && n.sourceId !== c.sourceId) return false;
     if (c.regionFilter !== 'ALL' && (n.region ?? '').toUpperCase() !== c.regionFilter) return false;
     if (c.onlyAlive && !n.health?.alive) return false;
     if (c.onlyResidential && n.health?.ispType !== 'residential' && !n.health?.isNativeIp)
@@ -63,13 +73,25 @@ export function filterNodes(
 }
 
 /** 筛选/排序状态 hook：状态与派生结果均在内部 memo 化。 */
-export function useNodeQualityFilter(allNodes: readonly NodeQualityRow[]): NodeQualityFilter {
+export function useNodeQualityFilter(
+  allNodes: readonly NodeQualityRow[],
+  initialSourceId = 'ALL',
+): NodeQualityFilter {
   const [search, setSearch] = useState('');
+  const [sourceId, setSourceId] = useState(initialSourceId);
   const [regionFilter, setRegionFilter] = useState('ALL');
   const [onlyAlive, setOnlyAlive] = useState(false);
   const [onlyResidential, setOnlyResidential] = useState(false);
   const [badgeFilter, setBadgeFilter] = useState('ALL');
   const [sortMode, setSortMode] = useState<NodeQualitySortMode>('default');
+
+  const sources = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const n of allNodes) {
+      if (!map.has(n.sourceId)) map.set(n.sourceId, n.sourceName);
+    }
+    return [...map.entries()].map(([id, name]) => ({ id, name }));
+  }, [allNodes]);
 
   const regions = useMemo(() => {
     const set = new Set<string>();
@@ -82,6 +104,8 @@ export function useNodeQualityFilter(allNodes: readonly NodeQualityRow[]): NodeQ
   return {
     search,
     setSearch,
+    sourceId,
+    setSourceId,
     regionFilter,
     setRegionFilter,
     onlyAlive,
@@ -92,18 +116,20 @@ export function useNodeQualityFilter(allNodes: readonly NodeQualityRow[]): NodeQ
     setBadgeFilter,
     sortMode,
     setSortMode,
+    sources,
     regions,
     filteredNodes: useMemo(
       () =>
         filterNodes(allNodes, {
           search,
+          sourceId,
           regionFilter,
           onlyAlive,
           onlyResidential,
           badgeFilter,
           sortMode,
         }),
-      [allNodes, search, regionFilter, onlyAlive, onlyResidential, badgeFilter, sortMode],
+      [allNodes, search, sourceId, regionFilter, onlyAlive, onlyResidential, badgeFilter, sortMode],
     ),
   };
 }
