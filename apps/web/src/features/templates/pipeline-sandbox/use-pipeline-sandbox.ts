@@ -1,6 +1,6 @@
 import type { NodePipeline, ProxyNode, RedactedProxyNode } from '@subdeck/shared';
 import { useQueries, useQuery } from '@tanstack/react-query';
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '@/api/client';
 import { queryKeys } from '@/api/query-keys';
 import { SANDBOX_SAMPLE_NODES } from './sandbox-samples';
@@ -17,54 +17,63 @@ import {
   type SandboxView,
 } from './sandbox-view';
 
-/** 真实池下重命名前后对照抽样条数。 */
-export const REAL_RENAME_SAMPLE_LIMIT = 8;
-/** 真实池节点列表最多展示条数（防止面板过长）。 */
-export const REAL_NODE_LIST_LIMIT = 60;
-
-/** 真实池节点列表行：节点 + 体检徽章。 */
-export interface RealNodeListRow {
-  node: ProxyNode;
-  badge: SandboxNodeBadge;
-}
-
-/** NodePipelineTab 沙盒状态（数据源切换 + 实时视图模型）。 */
+/** NodePipelineTab 沙盒状态（数据源切换 + 全量视图模型）。 */
 export interface PipelineSandboxState {
   mode: SandboxMode;
   setMode: (mode: SandboxMode) => void;
-  /** 真实池确认加载过且为空：禁用「真实节点池」选项并给空态。 */
+  /** 真实池确认加载过且为空：给出提示，空库默认保留示例模式。 */
   realPoolEmpty: boolean;
   realLoading: boolean;
   realError: string | null;
   view: SandboxView;
-  /** 真实池节点列表（截断到 REAL_NODE_LIST_LIMIT）。 */
-  realNodeRows: RealNodeListRow[];
-  realNodeTotal: number;
 }
 
 /**
- * 沙盒数据源 hook：示例模式零请求；真实模式复用统一 queryKeys 缓存
- * （sources.all / sources.nodes(id) / manualNodes.all / probes.health）。
+ * 沙盒数据源 hook：首次加载订阅源与自建节点列表，有真实节点时自动切入 `'real'`
+ * （仅自动切换一次，绝不覆盖用户手动切换）。
  */
 export function usePipelineSandbox(pipeline: NodePipeline): PipelineSandboxState {
-  const [mode, setMode] = useState<SandboxMode>('sample');
+  const [mode, setModeState] = useState<SandboxMode>('sample');
+  const userToggledModeRef = useRef(false);
+  const autoSelectedRef = useRef(false);
   const realEnabled = mode === 'real';
+
+  const setMode = useCallback((next: SandboxMode) => {
+    userToggledModeRef.current = true;
+    setModeState(next);
+  }, []);
 
   const sourcesQuery = useQuery({
     queryKey: queryKeys.sources.all(),
     queryFn: api.listSources,
-    enabled: realEnabled,
+    enabled: true,
   });
   const manualNodesQuery = useQuery({
     queryKey: queryKeys.manualNodes.all(),
     queryFn: api.listManualNodes,
-    enabled: realEnabled,
+    enabled: true,
   });
   const healthQuery = useQuery({
     queryKey: queryKeys.probes.health(),
     queryFn: api.getProbeHealth,
     enabled: realEnabled,
   });
+
+  useEffect(() => {
+    if (autoSelectedRef.current || userToggledModeRef.current) return;
+    if (!sourcesQuery.isSuccess || !manualNodesQuery.isSuccess) return;
+    autoSelectedRef.current = true;
+    const hasSubNodes = sourcesQuery.data.some((s) => s.enabled && s.nodeCount > 0);
+    const hasManualNodes = manualNodesQuery.data.some((m) => m.enabled && Boolean(m.config));
+    if (hasSubNodes || hasManualNodes) {
+      setModeState('real');
+    }
+  }, [
+    sourcesQuery.isSuccess,
+    sourcesQuery.data,
+    manualNodesQuery.isSuccess,
+    manualNodesQuery.data,
+  ]);
 
   const enabledSources = useMemo(
     () => (sourcesQuery.data ?? []).filter((source) => source.enabled),
@@ -134,18 +143,9 @@ export function usePipelineSandbox(pipeline: NodePipeline): PipelineSandboxState
         realEnabled ? realNodes : SANDBOX_SAMPLE_NODES,
         pipeline,
         realEnabled ? healthMap : undefined,
-        realEnabled ? { renameSampleLimit: REAL_RENAME_SAMPLE_LIMIT, badgesById } : undefined,
+        realEnabled ? { badgesById } : undefined,
       ),
     [realEnabled, realNodes, pipeline, healthMap, badgesById],
-  );
-
-  const realNodeRows = useMemo<RealNodeListRow[]>(
-    () =>
-      realNodes.slice(0, REAL_NODE_LIST_LIMIT).map((node) => ({
-        node,
-        badge: badgesById.get(node.id) ?? { alive: null, latencyMs: null, region: null },
-      })),
-    [realNodes, badgesById],
   );
 
   return {
@@ -155,7 +155,5 @@ export function usePipelineSandbox(pipeline: NodePipeline): PipelineSandboxState
     realLoading,
     realError,
     view,
-    realNodeRows,
-    realNodeTotal: realNodes.length,
   };
 }

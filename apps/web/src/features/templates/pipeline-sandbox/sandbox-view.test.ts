@@ -9,6 +9,7 @@ import {
   buildRealNodePool,
   computeSandboxView,
   describeNodeBadge,
+  filterRenamedItems,
   type NodeHealthRow,
   resolveNodeHealthRow,
 } from './sandbox-view';
@@ -300,5 +301,83 @@ describe('describeNodeBadge 徽章映射', () => {
       }),
     );
     expect(badge.region).toBe('US');
+  });
+});
+
+describe('V2.3 Stage 3: 全量重命名对照、徽章计数与 filterRenamedItems', () => {
+  it('超过 8 个节点时不截断 renamedItems 与 renamedSamples，并准确统计 badgeInjectedCount', () => {
+    const nodes: ProxyNode[] = Array.from({ length: 12 }, (_, idx) => ({
+      ...fullNode,
+      id: `n-${idx + 1}`,
+      server: `node-${idx + 1}.example.com`,
+      name: `花云 日本 ${idx + 1}`,
+    }));
+    const index = buildHealthIndex([
+      makeRow({ id: 'n-1', dedupKey: computeNodeHealthKey(nodes[0]!), health: makeHealth() }),
+      makeRow({
+        id: 'n-2',
+        dedupKey: computeNodeHealthKey(nodes[1]!),
+        health: makeHealth({ latencyMs: 66 }),
+      }),
+    ]);
+    const healthMap = buildPipelineHealthMap(nodes, index);
+    const badges = new Map(
+      nodes.map((n) => [n.id, describeNodeBadge(resolveNodeHealthRow(n, index))]),
+    );
+    const view = computeSandboxView(nodes, DEFAULT_NODE_PIPELINE, healthMap, {
+      badgesById: badges,
+    });
+    expect(view.renamedItems).toHaveLength(12);
+    expect(view.renamedSamples).toHaveLength(12);
+    expect(view.stats.badgeInjectedCount).toBe(2);
+    expect(view.renamedItems[0]?.healthBadge?.alive).toBe(true);
+    expect(view.renamedItems[5]?.healthBadge).toBeNull();
+  });
+
+  it('filterRenamedItems 支持 keyword / onlyChanged / onlyWithBadge 正交过滤', () => {
+    const items = [
+      {
+        nodeId: '1',
+        rawName: '🇯🇵 日本 01',
+        finalName: '🇯🇵 日本 01',
+        region: 'JP',
+        sourceName: '花云',
+        healthBadge: { alive: true, latencyMs: 50, region: 'JP' },
+        changed: false,
+      },
+      {
+        nodeId: '2',
+        rawName: 'HongKong 01',
+        finalName: '🇭🇰 香港 01',
+        region: 'HK',
+        sourceName: '机场B',
+        healthBadge: null,
+        changed: true,
+      },
+      {
+        nodeId: '3',
+        rawName: 'US 01',
+        finalName: '🇺🇸 美国 01',
+        region: 'US',
+        sourceName: '花云',
+        healthBadge: { alive: true, latencyMs: 120, region: 'US' },
+        changed: true,
+      },
+    ];
+    expect(
+      filterRenamedItems(items, { keyword: '花云', onlyChanged: false, onlyWithBadge: false }).map(
+        (i) => i.nodeId,
+      ),
+    ).toEqual(['1', '3']);
+    expect(
+      filterRenamedItems(items, { keyword: '', onlyChanged: true, onlyWithBadge: false }).map(
+        (i) => i.nodeId,
+      ),
+    ).toEqual(['2', '3']);
+    expect(
+      filterRenamedItems(items, { keyword: '', onlyChanged: true, onlyWithBadge: true }).map(
+        (i) => i.nodeId,
+      ),
+    ).toEqual(['3']);
   });
 });
