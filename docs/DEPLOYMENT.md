@@ -57,7 +57,11 @@ pnpm --filter @subdeck/server-node build
 | `DB_PATH`         | `./data/subdeck.db`      | 否           | SQLite 数据库文件路径（支持 `:memory:`）。启动时会自动创建父目录、`INITIAL_SCHEMA_SQL` 建表与内置模板初始化。                                                                                                                                |
 | `APP_SECRET`      | 自动生成到 `.app_secret` | 生产强烈建议 | 用于加密存储数据库中的订阅 URL、节点凭据、Profile Token 及签发登录会话的密钥，建议至少 32 字节随机字符串。若未设置且 `DB_PATH` 不是 `:memory:`，服务端会在 `DB_PATH` 同目录自动生成 `.app_secret`（权限 `0600`）以保持重启后会话与密文可用。 |
 | `WEB_DIST_DIR`    | 自动探测                 | 否           | 显式指定前端 `dist` 目录路径。未设置时会自动检查 `../../web/dist`、`../../../apps/web/dist`、`./apps/web/dist` 等相对位置。                                                                                                                  |
-| `PUBLIC_BASE_URL` | 按请求头推导             | 否           | 显式指定对外访问的完整基础 URL（例如 `https://sub.example.com`），用于生成分享链接与 Sing-box `/ruleset/:id.json` 地址。                                                                                                                     |
+| `PUBLIC_BASE_URL`    | 按请求头推导             | 否           | 显式指定对外访问的完整基础 URL（例如 `https://sub.example.com`），用于生成分享链接与 Sing-box `/ruleset/:id.json` 地址。                                                                                                                     |
+| `PROBE_CRON`         | `0 */6 * * *`（首次播种） | 否           | 首次启动时播种数据库中的定时节点体检 Cron 表达式（设为 `off`/`false` 表示默认关闭）；落库后以 Web 控制台「定时与告警设置」为准并支持热更新。                                                                                                   |
+| `SOURCE_SYNC_CRON`   | `*/15 * * * *`           | 否           | 后台订阅源到期巡检 Cron（每周期检查已到达 `syncIntervalMin` 的启用订阅源并自动同步）；设为 `off` 或 `false` 可关闭。                                                                                                                           |
+| `PROBE_INGEST_TOKEN` | 未启用                   | 否           | 外部探针节点结果上报接口（`/api/probes/ingest`）的 Bearer 鉴权令牌，Node 端与 Cloudflare Workers 端均支持。                                                                                                                                    |
+| `MIHOMO_BIN_PATH`    | 自动探测                 | 否           | 显式指定本机 Mihomo 内核二进制路径（用于节点质量体检）。未设置时自动从 `PATH` 及常见安装目录探测；Docker 镜像已内置 `/usr/local/bin/mihomo`。                                                                                                   |
 
 ### 1.4 前台试运行
 
@@ -138,7 +142,7 @@ sudo journalctl -u subdeck -f
 
 ## 2. Docker 与 Docker Compose 部署
 
-仓库根目录已提供多阶段构建的 `Dockerfile`（基于 `node:24-alpine`）以及 `docker-compose.yml`。容器内以非 root 用户 `node` 运行，内置配置为 `PORT=3000`、`HOST=0.0.0.0`、`DB_PATH=/data/subdeck.db`、`WEB_DIST_DIR=/app/web/dist`。
+仓库根目录已提供多阶段构建的 `Dockerfile`（基于 `node:24-alpine`）以及 `docker-compose.yml`，构建阶段会自动拉取对应架构的静态 Mihomo 内核至 `/usr/local/bin/mihomo` 以开箱支持节点质量体检。容器内以非 root 用户 `node` 运行，内置配置为 `PORT=3000`、`HOST=0.0.0.0`、`DB_PATH=/data/subdeck.db`、`WEB_DIST_DIR=/app/web/dist`。
 
 ### 2.1 生成密钥并启动
 
@@ -259,13 +263,13 @@ pnpm exec wrangler d1 create subdeck-db
 
 ### 3.4 执行数据库迁移
 
-`wrangler.jsonc` 已将 `migrations_dir` 指向 `packages/db/drizzle`（包含初始建表脚本 `packages/db/drizzle/0000_initial.sql`）。在部署前执行远端 D1 迁移：
+`wrangler.jsonc` 已将 `migrations_dir` 指向 `packages/db/drizzle`（包含 `0000_initial.sql`、`0001_v2_node_health.sql`、`0002_profile_default_platform.sql` 等顺序迁移脚本）。在部署前执行远端 D1 迁移：
 
 ```bash
 pnpm exec wrangler d1 migrations apply subdeck-db --remote
 ```
 
-> 如需在本地模拟器调试，可执行 `pnpm exec wrangler d1 migrations apply subdeck-db --local`。若因特殊原因需要手动执行原始 SQL 文件，也可以运行：`pnpm exec wrangler d1 execute subdeck-db --remote --file=packages/db/drizzle/0000_initial.sql`。
+> 如需在本地模拟器调试，可执行 `pnpm exec wrangler d1 migrations apply subdeck-db --local`。`migrations apply` 会自动按序号顺序执行全部未应用的 SQL 迁移文件，避免手动逐个执行遗漏增量表结构。
 
 数据库建表完成后，Worker 在首次收到后端请求时会自动执行 `seedBuiltinTemplates(dbRuntime)` 写入 5 套内置预设模板。
 

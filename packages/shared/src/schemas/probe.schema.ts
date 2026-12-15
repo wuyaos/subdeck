@@ -79,7 +79,7 @@ export type ProbeRunRequest = z.infer<typeof ProbeRunRequestSchema>;
  * `POST /api/probes/run` 的 SSE 帧。
  * 服务端通过 SSE `event:` 字段携带帧类型，`data:` 内的 `type` 可省略；
  * `done` 帧携带 `alive` / `skippedDirtyWrite`，显式中止时额外带 `aborted: true`；`error` 帧携带 `message`。
- * 两阶段探测（Phase 2）：`phase: 1` 为零端口测活，`phase: 2` 为存活节点绑端口深测。
+ * 两阶段探测：`phase: 1` 为零端口测活，`phase: 2` 为存活节点绑端口深测。
  */
 export const ProbeStreamEventSchema = z.object({
   type: z.enum(['start', 'liveness', 'progress', 'done', 'error']).optional(),
@@ -102,7 +102,7 @@ export type ProbeStreamEvent = z.infer<typeof ProbeStreamEventSchema>;
 
 /**
  * 定时体检与告警配置（`system_settings.probe_config`）。
- * Phase 2 由 `settings.repo.ts` / `PUT /api/settings/probe` 消费；Phase 1 先固定契约。
+ * 由 `settings.repo.ts` 与 `GET / PUT /api/settings/probe` 持久化并热更新定时调度器。
  */
 export const ProbeConfigSchema = z.object({
   enabled: z.boolean().default(true),

@@ -9,11 +9,11 @@
       ▲
 @subdeck/engine   纯 TS：规则编译、节点管道、解析器；只依赖 shared
       ▲                                    ▲
-@subdeck/db  (drizzle + better-sqlite3 / D1)   @subdeck/engine-adapters  (mihomo 子进程、端口、探测插件)
+@subdeck/db  (drizzle + node:sqlite / D1)      @subdeck/engine-adapters  (mihomo 子进程、端口、探测插件)
       ▲                                    │
 @subdeck/api  (hono 路由 + 服务；通过 ProbeAdapter 接口解耦探测实现，不直接依赖 engine-adapters)
       ▲
-apps/server-node (better-sqlite3 + croner + engine-adapters 探测实现)
+apps/server-node (node:sqlite + croner + engine-adapters 探测实现)
 apps/server-cf   (D1；禁止 engine-adapters / better-sqlite3)
 apps/web         (Vite；禁止 engine-adapters / better-sqlite3)
 ```
@@ -61,7 +61,7 @@ apps/web         (Vite；禁止 engine-adapters / better-sqlite3)
 ## 5. 目录约定
 
 - `packages/db/src/repositories/{sources,templates,profiles,health,settings}.repo.ts`：按领域的纯函数，首参为 Drizzle 实例；`SubDeckStore` 门面只做一行委托，对外方法签名保持 v2 兼容。
-- `packages/engine-adapters/src/probe/core-runner/{port-allocator,config-builder,mihomo-process}.ts`：端口分配、临时 config 生成、子进程生命周期；`probe/plugins/<dimension>/*.ts` + `probe/plugins/registry.ts`：按 6 大维度分目录的插件；`probe/scheduler/two-pass-runner.ts`：两阶段调度（Phase 2）。
+- `packages/engine-adapters/src/probe/core-runner/{port-allocator,config-builder,mihomo-process}.ts`：端口分配、临时 config 生成、子进程生命周期；`probe/plugins/<dimension>/*.ts` + `probe/plugins/registry.ts`：按 6 大维度分目录的插件；`probe/scheduler/{two-pass-runner,pass1-liveness,pass2-deep-probe}.ts`：两阶段探测调度器。
 - `packages/api/src/routes/*.routes.ts` 只做参数校验与 HTTP 响应，业务编排放 `packages/api/src/services/*`。
 - `apps/web/src/api/{client,query-keys,sse-client}.ts`：唯一的 HTTP / SSE 出口与查询键工厂；按特性组织 `apps/web/src/features/<feature>/{components,hooks,index.ts}`。
 
@@ -74,7 +74,6 @@ apps/web         (Vite；禁止 engine-adapters / better-sqlite3)
   - `models/dtos/`、`ir/schema/`：DTO 与 IR schema 按领域分文件。
 - `@subdeck/engine`
   - `compilers/{mihomo,singbox}/`、`parsers/{clash-yaml,uri}/`、`rules/{custom-rules-yaml,simulator}/`、`graph/resolve/`、`pipeline/rename/`：均为同名目录入口。
-  - `rules/simulator/` 的旧说明符 `./rules/route-simulator` 由 1 行 `export *` 转发（目录名与旧文件名不同）。
   - `custom-rules-yaml/` 依赖 `yaml.parseDocument` 的注释无损往返，搬动时必须保持 `comment-ast.ts` ↔ `parser.ts` ↔ `serializer.ts` 的单向依赖。
 - `apps/web`
   - `api/endpoints/{sources,templates,profiles,probes,system}.api.ts` + `api/request.ts`：`api/client.ts` 只保留 requester 与全量 re-export。

@@ -37,6 +37,9 @@ SubDeck 将上游机场订阅与自建节点统一解析为标准化内部模型
 - **防泄漏 DNS 与高级覆写**：
   - 内置防泄露 Fake-IP（`anti-leak-fakeip`）、防泄露 Redir-Host（`anti-leak-redir`）、国内兼容模式（`compatible-domestic`）与自定义配置，支持独立配置 Bootstrap、国内、节点解析与海外 DNS。
   - 支持为 Mihomo（YAML）和 Sing-box（JSON）提供深层（`deep`）或浅层（`shallow`）配置覆写。
+- **节点质量体检、后台定时同步与告警通知（Node.js 端）**：
+  - 内置两阶段 Mihomo 探测引擎（Pass 1 零端口高并发测活 → Pass 2 存活节点按需绑端口深测），覆盖 6 大维度 16 项解锁/诊断插件、IP 纯净度查询与按需吞吐测速，并以指数滑动平均（EMA）维护节点历史存活分。
+  - 支持 Web 控制台可视化配置定时体检 Cron（实时热重载）、后台订阅源到期自动巡检同步，以及 Telegram / Bark / 通用 Webhook 告警（含 24 小时冷却防骚扰）。
 - **跨密钥加密备份与浅色/深色主题**：
   - 支持将来源、可选节点快照、自建节点、自定义模板、分发配置与系统设置导出为独立口令加密的备份文件（PBKDF2-SHA256 + AES-256-GCM），跨设备/跨运行时导入后自动使用新实例 `APP_SECRET` 重加密入库。
   - 管理控制台支持中英文界面与浅色/深色主题切换。
@@ -50,7 +53,8 @@ subdeck/
 ├── packages/
 │   ├── shared/        # @subdeck/shared：TemplateIRv1 Schema、DTO 类型、Web Crypto 加解密、内置预设与规则目录
 │   ├── engine/        # @subdeck/engine：5 阶段编译管线、9 协议解析、去重/Emoji、DAG 与中转展开、7 客户端编译器
-│   ├── db/            # @subdeck/db：Drizzle Schema、SQL 迁移（packages/db/drizzle/0000_initial.sql）、本地/D1 适配器
+│   ├── engine-adapters/ # @subdeck/engine-adapters：Node 端 Mihomo 两阶段探测引擎、端口分配与 6 维度插件
+│   ├── db/            # @subdeck/db：Drizzle Schema、SQL 迁移（packages/db/drizzle/*.sql）、node:sqlite / D1 适配器
 │   └── api/           # @subdeck/api：基于 Hono 的跨平台 API、鉴权、加密备份与 /sub、/ruleset 分发路由
 ├── apps/
 │   ├── web/           # @subdeck/web：React 19 + Vite 6 + Tailwind CSS v4 管理控制台 SPA（构建输出 apps/web/dist）
@@ -123,6 +127,7 @@ pnpm --filter @subdeck/web build && pnpm --filter @subdeck/server-cf deploy
 | `groupemoji` | `true` / `false` / `1` / `0`                                                           | 继承 Profile 或模板设置（默认 `true`）                   | 控制策略组名称是否保留前置 Emoji（设为 `false` 时自动去除组名前缀 Emoji）。                          |
 | `full`       | `true` / `false` / `1` / `0`                                                           | 继承 Profile 或模板设置（默认 `true`）                   | 设为 `false` 时仅输出精简配置或节点片段，适合二次接入外部模板。                                      |
 | `mirror`     | `off` / `jsdelivr` / `jsdelivr-testingcf` / `jsdelivr-fastly` / `ghproxy`              | 继承 Profile 或全局系统设置（默认 `jsdelivr-testingcf`） | 动态切换规则集上游 GitHub URL 的镜像加速源。                                                         |
+| `platform`   | `auto` / `router` / `desktop` / `mobile` / `all`                                       | 继承 Profile 默认平台或按 `User-Agent` 推断              | 指定下发设备端角色，用于按平台筛选分流规则（优先级：`?platform=` > Profile `defaultPlatform` > UA）。|
 | `download`   | `true` / `false` / `1` / `0`                                                           | `false`                                                  | 设为 `true` 时响应头使用 `Content-Disposition: attachment`，触发客户端或浏览器直接保存文件。         |
 
 **使用示例**：
@@ -141,9 +146,11 @@ https://sub.example.com/sub/your_token_here?target=mihomo&groupemoji=false
 ## 常用开发脚本
 
 ```bash
-pnpm dev        # 并行启动各工作区开发模式
-pnpm typecheck  # 对全部 7 个工作区包执行 TypeScript 类型检查
-pnpm test       # 运行 Vitest 单元测试套件
-pnpm build      # 构建全部工作区产物
-pnpm db:generate # 基于 packages/db/src/schema.ts 生成 Drizzle SQL 迁移
+pnpm dev          # 并行启动各工作区开发模式
+pnpm lint         # 使用 Biome 检查全仓代码规范与跨端依赖护栏
+pnpm format:check # 检查全仓 Biome 代码格式
+pnpm typecheck    # 对全部 8 个工作区包执行 TypeScript 类型检查
+pnpm test         # 运行 Vitest 单元测试与架构守卫套件
+pnpm build        # 构建全部工作区产物
+pnpm db:generate  # 基于 packages/db/src/schema.ts 生成 Drizzle SQL 迁移
 ```

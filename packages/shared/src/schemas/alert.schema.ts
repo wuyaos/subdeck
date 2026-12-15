@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-/** 告警种类：与 `notifier.service.ts` 的三类检测一一对应。 */
+/** 告警种类：与 `@subdeck/api` 的 `services/alerts` 三类检测一一对应。 */
 export const AlertKindSchema = z.enum([
   'subscription_expiring',
   'traffic_threshold',
@@ -22,7 +22,7 @@ export type AlertEvent = z.infer<typeof AlertEventSchema>;
 
 /**
  * 告警通道配置。复用 `probe_config.alertWebhookUrl` 作为唯一 Webhook 地址，
- * 这里只承载阈值开关（Phase 2 由 notifier 读取）。
+ * 这里只承载阈值开关与冷却时长，由告警评估服务读取。
  */
 export const AlertConfigSchema = z.object({
   webhookUrl: z.string().url().optional(),

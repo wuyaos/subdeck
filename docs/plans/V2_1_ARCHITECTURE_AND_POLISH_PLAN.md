@@ -1,6 +1,7 @@
 # SubDeck v2.1 / v2.2 架构规范化、全仓大文件清零与体验打磨实施方案
 
-> **目标文档路径**：`D:\work\project\person\subdeck\docs\plans\V2_1_ARCHITECTURE_AND_POLISH_PLAN.md` **当前分支与最新基线**：`feat/v2-upgrade`（Phase 1–3 已完成并通过四道门禁，基线提交 `42d2749c7192820352f7853809f50824a31495e6`） **面向读者**：项目维护者审阅 & MiniPC Kettu Coding Agent 直接对照执行 **核心策略**：**在 Phase 1–3 已落地的规范护栏基础上，推进 Phase 4–6 全仓存量巨型文件模块化清零，并将单文件行数上限写入 `architecture.test.ts` 永久守护**
+> **状态：已完成归档**（Phase 1–6 已于 `feat/v2-upgrade` 全量落地至 `16ce8b8`，并完成后续修复 `c81d398` / `f6dd11e`）。
+> **原方案基线**：`42d2749c7192820352f7853809f50824a31495e6`（Phase 1–3 完成节点）。以下保留原始实施细则作历史参考。
 
 ## 1. 背景、已完成进度与架构设计总则
 

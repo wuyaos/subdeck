@@ -109,7 +109,7 @@ export {
   isSafePublicHttpUrl,
   type RouteSimulationInput,
   simulateRoute,
-} from './rules/route-simulator';
+} from './rules/simulator';
 
 export interface CompileInput {
   ir: TemplateIRv1;
