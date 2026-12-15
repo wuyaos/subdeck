@@ -1,0 +1,1 @@
+export { StrategyRoutingTab } from './StrategyRoutingTab';

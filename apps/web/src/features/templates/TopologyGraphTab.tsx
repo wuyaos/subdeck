@@ -1,6 +1,6 @@
 import type { TemplateIRv1 } from '@subdeck/shared';
 import { useMemo } from 'react';
-import { TopologyGraphView } from '@/components/TopologyGraph';
+import { TopologyGraphView } from '@/components/topology';
 import { buildLocalTopologyGraph } from '@/lib/ir-utils';
 
 export function TopologyGraphTab({

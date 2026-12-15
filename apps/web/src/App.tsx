@@ -3,7 +3,7 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import { api, setUnauthorizedHandler } from '@/api/client';
 import { queryKeys } from '@/api/query-keys';
 import { AppShell, type NavTab } from '@/components/layout/AppShell';
-import type { PreviewDrawerState } from '@/components/PreviewDrawer';
+import type { PreviewDrawerState } from '@/components/preview-drawer';
 import { ToastProvider, useToast } from '@/components/ui/Toast';
 import { AuthScreen } from '@/features/auth/AuthScreen';
 import { DashboardPage } from '@/features/dashboard/DashboardPage';
@@ -23,7 +23,7 @@ const SettingsPage = lazy(() =>
   import('@/features/settings/SettingsPage').then((m) => ({ default: m.SettingsPage })),
 );
 const PreviewDrawer = lazy(() =>
-  import('@/components/PreviewDrawer').then((m) => ({ default: m.PreviewDrawer })),
+  import('@/components/preview-drawer').then((m) => ({ default: m.PreviewDrawer })),
 );
 
 function PageLoadingFallback() {

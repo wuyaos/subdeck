@@ -1,24 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import {
-  Activity,
-  AlertTriangle,
-  CheckCircle2,
-  Clock,
-  Database,
-  Eye,
-  Gauge,
-  Layers,
-  RefreshCw,
-  Server,
-  Share2,
-} from 'lucide-react';
+import { Activity, Database, Layers, RefreshCw, Share2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { api } from '@/api/client';
 import { queryKeys } from '@/api/query-keys';
 import type { NavTab } from '@/components/layout/AppShell';
 import { Badge, Button, Card } from '@/components/ui/Primitives';
 import { useToast } from '@/components/ui/Toast';
-import { formatBytes, formatExpiry, formatRelativeTime, TARGET_FORMAT_META } from '@/lib/format';
+import { formatExpiry, formatRelativeTime } from '@/lib/format';
+import { ExpiringSourcesPanel } from './components/ExpiringSourcesPanel';
+import { OverviewStatCards } from './components/OverviewStatCards';
+import { QuickProfileLinksPanel } from './components/QuickProfileLinksPanel';
 
 export function DashboardPage({
   onNavigate,
@@ -175,294 +166,34 @@ export function DashboardPage({
       </div>
 
       {/* 4 KPI Cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Card className="p-5">
-          <div className="flex items-start justify-between">
-            <div>
-              <p className="text-xs font-medium text-slate-500 dark:text-slate-400">订阅源健康度</p>
-              <p className="mt-1.5 text-2xl font-bold tabular-nums text-slate-900 dark:text-slate-100">
-                {summary.healthySources}{' '}
-                <span className="text-sm font-medium text-slate-400 dark:text-slate-500">
-                  / {sources.length}
-                </span>
-              </p>
-            </div>
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400">
-              <CheckCircle2 className="h-5 w-5" />
-            </div>
-          </div>
-          <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">
-            已启用 {summary.enabledSourcesCount} 个
-            {summary.issueSources > 0
-              ? ` | 异常或回退 ${summary.issueSources} 个`
-              : ' | 全部运行正常'}
-          </p>
-        </Card>
-
-        <Card className="p-5">
-          <div className="flex items-start justify-between">
-            <div>
-              <p className="text-xs font-medium text-slate-500 dark:text-slate-400">节点资产总数</p>
-              <p className="mt-1.5 text-2xl font-bold tabular-nums text-slate-900 dark:text-slate-100">
-                {summary.totalNodes}
-              </p>
-            </div>
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-400">
-              <Server className="h-5 w-5" />
-            </div>
-          </div>
-          <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">
-            订阅节点 {summary.subNodeCount} / 自建节点 {manualNodes.length} (启用{' '}
-            {summary.enabledManualCount})
-          </p>
-        </Card>
-
-        <Card className="p-5">
-          <div className="flex items-start justify-between">
-            <div>
-              <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                总流量与最近到期
-              </p>
-              <p className="mt-1.5 text-2xl font-bold tabular-nums text-slate-900 dark:text-slate-100">
-                {summary.totalQuota > 0 ? `${usagePct}%` : '-'}
-              </p>
-            </div>
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-50 text-amber-600 dark:bg-amber-950/60 dark:text-amber-400">
-              <Gauge className="h-5 w-5" />
-            </div>
-          </div>
-          <div className="mt-3 space-y-1.5">
-            {summary.totalQuota > 0 ? (
-              <>
-                <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
-                  <div
-                    className={`h-full rounded-full transition-all ${
-                      usagePct >= 90
-                        ? 'bg-rose-500'
-                        : usagePct >= 70
-                          ? 'bg-amber-500'
-                          : 'bg-indigo-500'
-                    }`}
-                    style={{ width: `${usagePct}%` }}
-                  />
-                </div>
-                <p className="flex flex-wrap items-center gap-x-1.5 text-[11px] text-slate-500 dark:text-slate-400">
-                  <span>
-                    已用 {formatBytes(summary.totalUsed)} / {formatBytes(summary.totalQuota)}
-                  </span>
-                  <span className="opacity-40">|</span>
-                  <span>{summary.nearestExpire ? expiryInfo.label : '未报告到期时间'}</span>
-                </p>
-              </>
-            ) : (
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                {summary.nearestExpire ? `最近到期: ${expiryInfo.label}` : '暂无流量统计信息'}
-              </p>
-            )}
-          </div>
-        </Card>
-
-        <Card className="p-5">
-          <div className="flex items-start justify-between">
-            <div>
-              <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                分发 Profile 与拉取
-              </p>
-              <p className="mt-1.5 text-2xl font-bold tabular-nums text-slate-900 dark:text-slate-100">
-                {summary.enabledProfiles}{' '}
-                <span className="text-sm font-medium text-slate-400 dark:text-slate-500">
-                  / {profiles.length}
-                </span>
-              </p>
-            </div>
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-violet-50 text-violet-600 dark:bg-violet-950/60 dark:text-violet-400">
-              <Share2 className="h-5 w-5" />
-            </div>
-          </div>
-          <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">
-            累计拉取 {summary.totalAccess} 次 | 模板 {templates.length} 个
-          </p>
-        </Card>
-      </div>
+      <OverviewStatCards
+        summary={summary}
+        sourcesCount={sources.length}
+        manualNodesCount={manualNodes.length}
+        profilesCount={profiles.length}
+        templatesCount={templates.length}
+        usagePct={usagePct}
+        expiryInfo={expiryInfo}
+      />
 
       {/* 2-Column Lower Section */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Left: Subscription sources status & traffic */}
-        <Card className="flex flex-col p-5 lg:col-span-7">
-          <div className="flex items-center justify-between border-b border-slate-100 pb-3 dark:border-slate-800">
-            <div className="flex items-center gap-2">
-              <Database className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
-              <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                订阅源运行状态与流量
-              </h2>
-            </div>
-            <Button size="xs" variant="outline" onClick={() => onNavigate('sources')}>
-              全部管理
-            </Button>
-          </div>
-
-          {sources.length === 0 ? (
-            <div className="flex flex-1 flex-col items-center justify-center py-10 text-center">
-              <p className="text-xs text-slate-400 dark:text-slate-500">尚未添加任何订阅源</p>
-              <Button size="xs" className="mt-3" onClick={() => onNavigate('sources')}>
-                前往添加订阅源
-              </Button>
-            </div>
-          ) : (
-            <div className="mt-3 divide-y divide-slate-100 dark:divide-slate-800">
-              {sources.map((src) => {
-                const used = (src.userinfo.upload ?? 0) + (src.userinfo.download ?? 0);
-                const total = src.userinfo.total ?? 0;
-                const pct = total > 0 ? Math.min(100, Math.round((used / total) * 100)) : null;
-                const exp = formatExpiry(src.userinfo.expire);
-
-                const statusBadge =
-                  src.lastStatus === 'ok' ? (
-                    <Badge tone="emerald">正常</Badge>
-                  ) : src.lastStatus === 'fallback' ? (
-                    <Badge tone="amber">快照回退</Badge>
-                  ) : src.lastStatus === 'error' ? (
-                    <Badge tone="rose">失败</Badge>
-                  ) : (
-                    <Badge tone="neutral">未同步</Badge>
-                  );
-
-                return (
-                  <div key={src.id} className="space-y-2 py-3 first:pt-1 last:pb-1">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex min-w-0 items-center gap-2">
-                        <span className="truncate text-sm font-medium text-slate-900 dark:text-slate-100">
-                          {src.name}
-                        </span>
-                        {statusBadge}
-                        {!src.enabled && <Badge tone="neutral">已停用</Badge>}
-                      </div>
-                      <div className="flex shrink-0 items-center gap-2">
-                        <span className="font-mono text-xs text-slate-500 dark:text-slate-400">
-                          {src.nodeCount} 节点
-                        </span>
-                        {src.kind === 'subscription' && (
-                          <Button
-                            size="xs"
-                            variant="outline"
-                            loading={syncingId === src.id}
-                            onClick={() => syncOneMutation.mutate(src.id)}
-                          >
-                            <RefreshCw className="h-3 w-3" />
-                            同步
-                          </Button>
-                        )}
-                      </div>
-                    </div>
-
-                    {pct !== null && (
-                      <div className="space-y-1">
-                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
-                          <div
-                            className={`h-full rounded-full ${
-                              pct >= 90
-                                ? 'bg-rose-500'
-                                : pct >= 75
-                                  ? 'bg-amber-500'
-                                  : 'bg-emerald-500'
-                            }`}
-                            style={{ width: `${pct}%` }}
-                          />
-                        </div>
-                        <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
-                          <span>
-                            流量: {formatBytes(used)} / {formatBytes(total)} ({pct}%)
-                          </span>
-                          <span>{exp.label}</span>
-                        </div>
-                      </div>
-                    )}
-
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400 dark:text-slate-500">
-                      <span className="inline-flex items-center gap-1">
-                        <Clock className="h-3 w-3" />
-                        最近同步: {formatRelativeTime(src.lastSyncAt)}
-                      </span>
-                      {src.lastError && (
-                        <span className="inline-flex items-center gap-1 text-rose-600 dark:text-rose-400">
-                          <AlertTriangle className="h-3 w-3" />
-                          {src.lastError}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </Card>
+        <ExpiringSourcesPanel
+          sources={sources}
+          syncingId={syncingId}
+          onSyncOne={(id) => syncOneMutation.mutate(id)}
+          onNavigate={onNavigate}
+        />
 
         {/* Right: Active Profiles + Recent Audit Logs */}
         <div className="space-y-6 lg:col-span-5">
-          <Card className="p-5">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3 dark:border-slate-800">
-              <div className="flex items-center gap-2">
-                <Share2 className="h-4 w-4 text-violet-600 dark:text-violet-400" />
-                <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                  活跃分发配置
-                </h2>
-              </div>
-              <Button size="xs" variant="outline" onClick={() => onNavigate('profiles')}>
-                管理全部
-              </Button>
-            </div>
-
-            {profiles.length === 0 ? (
-              <div className="py-8 text-center">
-                <p className="text-xs text-slate-400 dark:text-slate-500">尚未创建分发 Profile</p>
-                <Button size="xs" className="mt-3" onClick={() => onNavigate('profiles')}>
-                  创建分发链接
-                </Button>
-              </div>
-            ) : (
-              <div className="mt-3 divide-y divide-slate-100 dark:divide-slate-800">
-                {profiles.slice(0, 6).map((p) => (
-                  <div
-                    key={p.id}
-                    className="flex items-center justify-between gap-3 py-2.5 first:pt-1 last:pb-1"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-1.5">
-                        <span className="truncate text-sm font-medium text-slate-900 dark:text-slate-100">
-                          {p.name}
-                        </span>
-                        <Badge tone={p.enabled ? 'emerald' : 'neutral'}>
-                          {p.enabled ? '启用' : '停用'}
-                        </Badge>
-                      </div>
-                      <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[11px] text-slate-500 dark:text-slate-400">
-                        <span className="max-w-[140px] truncate">
-                          {p.templateName || templateNameMap.get(p.templateId) || p.templateId}
-                        </span>
-                        <span className="opacity-40">|</span>
-                        <span>
-                          {p.defaultTarget === 'auto'
-                            ? '自动识别'
-                            : TARGET_FORMAT_META[p.defaultTarget].shortLabel}
-                        </span>
-                        <span className="opacity-40">|</span>
-                        <span>拉取 {p.accessCount} 次</span>
-                      </p>
-                    </div>
-                    <Button
-                      size="xs"
-                      variant="outline"
-                      onClick={() => onOpenPreview(p.id)}
-                      className="shrink-0"
-                    >
-                      <Eye className="h-3 w-3" />
-                      预览输出
-                    </Button>
-                  </div>
-                ))}
-              </div>
-            )}
-          </Card>
+          <QuickProfileLinksPanel
+            profiles={profiles}
+            templateNameMap={templateNameMap}
+            onOpenPreview={onOpenPreview}
+            onNavigate={onNavigate}
+          />
 
           <Card className="p-5">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3 dark:border-slate-800">

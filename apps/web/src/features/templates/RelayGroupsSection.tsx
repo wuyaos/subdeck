@@ -7,7 +7,7 @@ import type {
 } from '@subdeck/shared';
 import { ChevronDown, ChevronRight, Link2, Plus, Shield, Trash2 } from 'lucide-react';
 import { Badge, Button, FieldLabel, Input, Select, Switch } from '@/components/ui/Primitives';
-import { GroupMemberBuilder } from './GroupMemberBuilder';
+import { GroupMemberBuilder } from './group-builder';
 import { GROUP_TYPE_META, getRelayExitGroupId } from './strategy-utils';
 
 function asSyntheticGroup(id: string, name: string, members: GroupMemberRef[]): ProxyGroupSpec {
