@@ -125,7 +125,7 @@ export function NodeQualityExplorer({ focusSourceId }: { focusSourceId?: string 
   const filter = useNodeQualityFilter(allNodes, focusSourceId ?? 'ALL');
   const { setSourceId } = filter;
   useEffect(() => {
-    if (focusSourceId) setSourceId(focusSourceId);
+    setSourceId(focusSourceId ?? 'ALL');
   }, [focusSourceId, setSourceId]);
   const { probing, progress, runProbe, stop } = useProbeStream();
 

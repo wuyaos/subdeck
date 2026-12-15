@@ -71,6 +71,7 @@ export function TemplatesPage({
           selectedGroupId={wb.selectedGroupId}
           setSelectedGroupId={wb.setSelectedGroupId}
           onIrChange={wb.setDraftIr}
+          onYamlIrChange={wb.setDraftIrFromYaml}
           inspectorOpen={wb.inspectorOpen}
           irYamlDraft={wb.irYamlDraft}
           setIrYamlDraft={wb.setIrYamlDraft}

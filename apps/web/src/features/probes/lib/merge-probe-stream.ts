@@ -14,6 +14,7 @@ function mergeNodeHealth(prevHealth: NodeHealthDto | null, patch: ProbeStreamPat
             ...prevHealth,
             alive: false,
             latencyMs: null,
+            checks: result.checks,
             checkedAt: result.checkedAt,
           }
         : result;

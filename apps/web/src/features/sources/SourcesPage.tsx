@@ -106,7 +106,10 @@ export function SourcesPage() {
             </button>
             <button
               type="button"
-              onClick={() => setSubTab('quality')}
+              onClick={() => {
+                setFocusSourceId(null);
+                setSubTab('quality');
+              }}
               className={`cursor-pointer rounded-lg px-3 py-1.5 font-medium transition-all ${
                 subTab === 'quality'
                   ? 'bg-white text-slate-900 shadow-xs font-semibold dark:bg-slate-800 dark:text-slate-100'

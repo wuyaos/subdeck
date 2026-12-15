@@ -1,5 +1,5 @@
 import { ArrowDown, ArrowUp, Check, Copy, Search } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Input } from '@/components/ui/Primitives';
 
 /** 实时编译源码检视器：支持行号、关键字即时检索、仅看匹配行/上下跳转与一键复制。 */
@@ -16,6 +16,7 @@ export function LiveCompiledCodePane({
   const [onlyMatched, setOnlyMatched] = useState(false);
   const [activeMatchIdx, setActiveMatchIdx] = useState(0);
   const [copied, setCopied] = useState(false);
+  const activeRowRef = useRef<HTMLTableRowElement | null>(null);
 
   const lines = useMemo(() => (content ? content.split('\n') : []), [content]);
   const q = keyword.trim().toLowerCase();
@@ -33,6 +34,11 @@ export function LiveCompiledCodePane({
   const safeMatchIdx =
     matchedLineNumbers.length > 0 ? activeMatchIdx % matchedLineNumbers.length : 0;
   const activeLine = matchedLineNumbers[safeMatchIdx] ?? null;
+
+  useEffect(() => {
+    if (!q || activeLine === null || onlyMatched) return;
+    activeRowRef.current?.scrollIntoView({ block: 'center' });
+  }, [q, activeLine, onlyMatched]);
 
   const visibleLines = useMemo(() => {
     if (!q || !onlyMatched) {
@@ -62,7 +68,17 @@ export function LiveCompiledCodePane({
               setKeyword(e.target.value);
               setActiveMatchIdx(0);
             }}
-            placeholder={`检索 ${targetClient} 源码...`}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && matchedLineNumbers.length > 0) {
+                e.preventDefault();
+                setActiveMatchIdx((i) =>
+                  e.shiftKey
+                    ? (i - 1 + matchedLineNumbers.length) % matchedLineNumbers.length
+                    : (i + 1) % matchedLineNumbers.length,
+                );
+              }
+            }}
+            placeholder={`检索 ${targetClient} 源码 (回车跳下一处)...`}
             className="h-7 pl-7 text-[11px]"
           />
         </div>
@@ -139,6 +155,7 @@ export function LiveCompiledCodePane({
                 return (
                   <tr
                     key={line.num}
+                    ref={isActive ? activeRowRef : undefined}
                     className={
                       isActive
                         ? 'bg-amber-500/25'

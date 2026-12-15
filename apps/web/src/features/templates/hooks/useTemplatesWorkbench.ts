@@ -1,6 +1,6 @@
 import type { Diagnostic, TemplateIRv1 } from '@subdeck/shared';
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import yaml from 'yaml';
 import { api } from '@/api/client';
 import { queryKeys } from '@/api/query-keys';
@@ -48,6 +48,7 @@ export function useTemplatesWorkbench(initialTemplateId?: string | null) {
   const [revision, setRevision] = useState<number>(1);
   const [irYamlDraft, setIrYamlDraft] = useState('');
   const [irYamlError, setIrYamlError] = useState<string | null>(null);
+  const lastYamlDrivenIrRef = useRef<TemplateIRv1 | null>(null);
   const [validateResult, setValidateResult] = useState<{
     valid: boolean;
     diagnostics: Diagnostic[];
@@ -105,15 +106,33 @@ export function useTemplatesWorkbench(initialTemplateId?: string | null) {
 
   useEffect(() => {
     if (detailQuery.data) {
+      lastYamlDrivenIrRef.current = detailQuery.data.ir;
       setDraftName(detailQuery.data.name);
       setDraftDesc(detailQuery.data.description);
       resetDraftIr(detailQuery.data.ir);
+      setIrYamlDraft(yaml.stringify(detailQuery.data.ir, { lineWidth: 0 }));
       setRevision(detailQuery.data.revision);
       setValidateResult(null);
       setIrYamlError(null);
       setSelectedGroupId(detailQuery.data.ir.groups[0]?.id ?? null);
     }
   }, [detailQuery.data, resetDraftIr]);
+
+  const setDraftIrFromYaml = useCallback(
+    (nextIr: TemplateIRv1) => {
+      lastYamlDrivenIrRef.current = nextIr;
+      setDraftIr(nextIr);
+    },
+    [setDraftIr],
+  );
+
+  useEffect(() => {
+    if (activeTab === 'yaml' && draftIr && draftIr !== lastYamlDrivenIrRef.current) {
+      lastYamlDrivenIrRef.current = draftIr;
+      setIrYamlDraft(yaml.stringify(draftIr, { lineWidth: 0 }));
+      setIrYamlError(null);
+    }
+  }, [activeTab, draftIr]);
 
   const actions = useTemplateEditorActions({
     selectedId,
@@ -188,6 +207,7 @@ export function useTemplatesWorkbench(initialTemplateId?: string | null) {
     canUndo,
     canRedo,
     setDraftIr,
+    setDraftIrFromYaml,
     undo,
     redo,
     actions,

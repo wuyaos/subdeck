@@ -9,10 +9,12 @@ import { usePipelineSandbox } from './use-pipeline-sandbox';
 export function NodePipelineTab({
   ir,
   readOnly,
+  inspectorOpen = false,
   onChange,
 }: {
   ir: TemplateIRv1;
   readOnly: boolean;
+  inspectorOpen?: boolean;
   onChange: (next: TemplateIRv1) => void;
 }) {
   const pipeline = ir.nodePipeline;
@@ -24,15 +26,17 @@ export function NodePipelineTab({
   };
 
   return (
-    <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
-      <div className="space-y-5 xl:col-span-8">
+    <div
+      className={`grid grid-cols-1 gap-4 ${inspectorOpen ? '2xl:grid-cols-12' : 'xl:grid-cols-12'}`}
+    >
+      <div className={`space-y-4 ${inspectorOpen ? '2xl:col-span-7' : 'xl:col-span-8'}`}>
         <FiltersSection pipeline={pipeline} readOnly={readOnly} update={update} />
         <RenameSection pipeline={pipeline} readOnly={readOnly} update={update} />
         <AdvancedSection pipeline={pipeline} readOnly={readOnly} update={update} />
       </div>
 
       {/* Right-side live browser sandbox */}
-      <div className="xl:col-span-4">
+      <div className={inspectorOpen ? '2xl:col-span-5' : 'xl:col-span-4'}>
         <SandboxPanel sandbox={sandbox} />
       </div>
     </div>

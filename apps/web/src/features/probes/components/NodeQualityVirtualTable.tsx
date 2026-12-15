@@ -53,6 +53,9 @@ export function NodeQualityVirtualTable({
           className="h-8 w-auto text-xs"
         >
           <option value="ALL">全部订阅源</option>
+          {filter.sourceId !== 'ALL' && !sources.some((s) => s.id === filter.sourceId) && (
+            <option value={filter.sourceId}>当前订阅源（暂无节点）</option>
+          )}
           {sources.map((s) => (
             <option key={s.id} value={s.id}>
               {s.name}

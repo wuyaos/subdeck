@@ -21,6 +21,7 @@ export function TemplateEditorTabs({
   selectedGroupId,
   setSelectedGroupId,
   onIrChange,
+  onYamlIrChange,
   inspectorOpen,
   irYamlDraft,
   setIrYamlDraft,
@@ -36,6 +37,7 @@ export function TemplateEditorTabs({
   selectedGroupId: string | null;
   setSelectedGroupId: Dispatch<SetStateAction<string | null>>;
   onIrChange: (ir: TemplateIRv1) => void;
+  onYamlIrChange?: (ir: TemplateIRv1) => void;
   inspectorOpen: boolean;
   irYamlDraft: string;
   setIrYamlDraft: (v: string) => void;
@@ -86,11 +88,16 @@ export function TemplateEditorTabs({
               irYamlError={irYamlError}
               setIrYamlError={setIrYamlError}
               isReadOnly={isReadOnly}
-              onDraftIrChange={onIrChange}
+              onDraftIrChange={onYamlIrChange ?? onIrChange}
             />
           )}
           {activeTab === 'pipeline' && (
-            <NodePipelineTab ir={draftIr} readOnly={false} onChange={onIrChange} />
+            <NodePipelineTab
+              ir={draftIr}
+              readOnly={false}
+              inspectorOpen={inspectorOpen}
+              onChange={onIrChange}
+            />
           )}
           {activeTab === 'strategy' && (
             <StrategyRoutingTab

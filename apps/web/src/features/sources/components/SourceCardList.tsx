@@ -150,6 +150,7 @@ export function SourceCardList({
 
               <SourceHealthSummaryStrip
                 scorecard={scorecardBySourceId?.get(src.id)}
+                disabled={!src.enabled}
                 onInspect={() => onInspectQuality(src.id)}
               />
               {src.lastError && (
@@ -196,8 +197,11 @@ export function SourceCardList({
                   size="xs"
                   variant="outline"
                   className="w-full truncate px-1"
+                  disabled={!src.enabled}
                   onClick={() => onInspectQuality(src.id)}
-                  title="跳转到质量体检并按此订阅源过滤"
+                  title={
+                    src.enabled ? '跳转到质量体检并按此订阅源过滤' : '请先启用该订阅源后再参与体检'
+                  }
                 >
                   <Eye className="h-3 w-3 shrink-0" /> 节点与体检
                 </Button>

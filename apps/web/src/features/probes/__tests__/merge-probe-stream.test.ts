@@ -99,7 +99,7 @@ describe('applyProbeBatchToHealthCache', () => {
     expect(h?.cfStatus).toBe('ok_same');
   });
 
-  it('Pass 1 dead marks alive=false and latencyMs=null and updates checkedAt', () => {
+  it('Pass 1 dead marks alive=false, clears stale unlock checks, and zeroes AI/streaming scorecard counts', () => {
     const prev = makeCache(makeHealth());
     const pass1Dead = makeHealth({
       alive: false,
@@ -112,8 +112,11 @@ describe('applyProbeBatchToHealthCache', () => {
     const h = next?.nodes[0]?.health;
     expect(h?.alive).toBe(false);
     expect(h?.latencyMs).toBeNull();
+    expect(h?.checks).toEqual({});
     expect(h?.checkedAt).toBe(2500);
     expect(next?.scorecards[0]?.aliveNodes).toBe(0);
+    expect(next?.scorecards[0]?.aiUnlockedNodes).toBe(0);
+    expect(next?.scorecards[0]?.streamingUnlockedNodes).toBe(0);
     expect(next?.scorecards[0]?.checkedNodes).toBe(1);
     expect(next?.scorecards[0]?.totalNodes).toBe(2);
   });
