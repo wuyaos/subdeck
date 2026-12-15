@@ -89,15 +89,45 @@ node apps/server-node/dist/index.mjs
 
 启动后访问 `http://127.0.0.1:3000` 完成管理员初始化设置。
 
-### 2. Docker Compose 一键部署
+### 2. Docker Compose 一键部署（推荐）
+
+官方预构建镜像 `ghcr.io/wuyaos/subdeck:latest` 支持 `linux/amd64`（内置 `amd64-compatible` Mihomo，兼容 J1900 / J4125 / N5105 等软路由 CPU）与 `linux/arm64` 双架构，开箱支持节点质量体检。
+
+**方式 A：直接拉取预构建镜像（无需克隆仓库，适合 iStoreOS / NAS / VPS）**
+
+```yaml
+# docker-compose.yml
+services:
+  subdeck:
+    image: ghcr.io/wuyaos/subdeck:latest
+    container_name: subdeck
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      DB_PATH: "/data/subdeck.db"
+      APP_SECRET: "请替换为_openssl_rand_-base64_32_生成的随机密钥"
+      # PUBLIC_BASE_URL: "https://sub.example.com"
+      # PROBE_CRON: "0 */6 * * *"
+      # SOURCE_SYNC_CRON: "*/15 * * * *"
+    volumes:
+      - ./data:/data
+```
 
 ```bash
-# 生成强随机密钥并启动容器
-export APP_SECRET="$(openssl rand -base64 32)"
+docker compose up -d
+# 后续升级镜像（本地 SQLite 表结构会自动迁移，无需手动执行 SQL）
+docker compose pull && docker compose up -d
+```
+
+**方式 B：在仓库内从源码本地构建**
+
+```bash
+echo "APP_SECRET=$(openssl rand -base64 32)" > .env
 docker compose up -d --build
 ```
 
-默认监听宿主机的 `3000` 端口，SQLite 数据库持久化保存在 Docker 卷 `subdeck_data` 的 `/data/subdeck.db` 中。
+默认监听宿主机 `3000` 端口（可通过 `SUBDECK_PORT` 修改），SQLite 数据库持久化保存在 `/data/subdeck.db`。
 
 ### 3. Cloudflare Workers + D1 部署
 

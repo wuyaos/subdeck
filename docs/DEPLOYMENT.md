@@ -142,20 +142,52 @@ sudo journalctl -u subdeck -f
 
 ## 2. Docker 与 Docker Compose 部署
 
-仓库根目录已提供多阶段构建的 `Dockerfile`（基于 `node:24-alpine`）以及 `docker-compose.yml`，构建阶段会自动拉取对应架构的静态 Mihomo 内核至 `/usr/local/bin/mihomo` 以开箱支持节点质量体检。容器内以非 root 用户 `node` 运行，内置配置为 `PORT=3000`、`HOST=0.0.0.0`、`DB_PATH=/data/subdeck.db`、`WEB_DIST_DIR=/app/web/dist`。
+仓库根目录已提供多阶段构建的 `Dockerfile`（基于 `node:24-alpine`）以及 `docker-compose.yml`，同时 GitHub Actions 自动发布 `ghcr.io/wuyaos/subdeck:latest` 双架构镜像（`linux/amd64` 与 `linux/arm64`）。镜像构建阶段会自动内置静态 Mihomo 内核至 `/usr/local/bin/mihomo`（x86_64 采用 `amd64-compatible` 版本，兼容 J1900 / J4125 / N5105 等软路由 CPU），开箱支持节点质量体检。容器内以非 root 用户 `node` 运行，内置默认环境变量为 `PORT=3000`、`HOST=0.0.0.0`、`DB_PATH=/data/subdeck.db`、`WEB_DIST_DIR=/app/web/dist`。
 
-### 2.1 生成密钥并启动
+### 2.1 方式一：直接拉取预构建镜像（推荐，适合 iStoreOS / NAS / VPS）
+
+无需克隆源码，在任意空目录创建 `docker-compose.yml`（按需修改端口与密钥）：
+
+```yaml
+services:
+  subdeck:
+    image: ghcr.io/wuyaos/subdeck:latest
+    container_name: subdeck
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      PORT: "3000"
+      DB_PATH: "/data/subdeck.db"
+      APP_SECRET: "请替换为_openssl_rand_-base64_32_生成的随机密钥"
+      # 可选配置：
+      # PUBLIC_BASE_URL: "https://sub.example.com"
+      # PROBE_CRON: "0 */6 * * *"
+      # SOURCE_SYNC_CRON: "*/15 * * * *"
+    volumes:
+      - ./data:/data
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/system/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+```
+
+启动容器（若使用 `./data:/data` 绑定挂载，需确保宿主机 `data` 目录对容器内 `node` 用户 `uid=1000` 可写）：
+
+```bash
+mkdir -p data && chown -R 1000:1000 data
+docker compose up -d
+```
+
+### 2.2 方式二：在仓库内从源码构建
 
 在项目根目录创建 `.env` 文件保存 `APP_SECRET`（切勿使用示例默认值）：
 
 ```bash
 echo "APP_SECRET=$(openssl rand -base64 32)" > .env
 chmod 600 .env
-```
-
-使用 Docker Compose 构建并后台启动：
-
-```bash
 docker compose up -d --build
 ```
 
@@ -166,21 +198,26 @@ docker compose ps
 docker compose logs -f subdeck
 ```
 
-### 2.2 数据持久化与目录说明
+### 2.3 数据持久化与目录说明
 
 `docker-compose.yml` 默认声明了命名卷 `subdeck_data` 挂载至容器内 `/data`：
 
 - 数据库文件位于容器内的 `/data/subdeck.db`（WAL 模式运行，正常运行时会伴随 `/data/subdeck.db-wal` 与 `/data/subdeck.db-shm`）。
 - 切勿在未备份或未保存原 `APP_SECRET` 的情况下更换密钥，否则原有加密存储在数据库中的订阅链接与 Token 将无法解密。
 
-### 2.3 更新镜像与重建
+### 2.4 版本升级与数据库自动迁移
+
+Node.js / Docker 端启动时会自动执行幂等的本地 SQLite 建表与增量补列（原有数据 100% 保留），升级无需手动跑 SQL：
 
 ```bash
-git pull --ff-only
-docker compose up -d --build
+# 使用预构建镜像（推荐）
+docker compose pull && docker compose up -d
+
+# 或使用本地源码构建
+git pull --ff-only && docker compose up -d --build
 ```
 
-### 2.4 容器备份方式
+### 2.5 容器备份方式
 
 推荐优先通过 Web 控制台「系统设置与加密备份」导出独立加密备份包（`.subdeck-backup.json`）。如需进行文件级冷备：
 

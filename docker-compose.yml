@@ -11,10 +11,25 @@ services:
     environment:
       PORT: "3000"
       DB_PATH: "/data/subdeck.db"
-      # Replace with a strong random secret (e.g. `openssl rand -base64 32`)
+      # 请务必替换为强随机密钥（如 `openssl rand -base64 32`），更换后旧库密文将无法解密
       APP_SECRET: "${APP_SECRET:-change-me-to-a-32-byte-random-secret}"
+      # 可选：显式指定对外访问域名（用于分享链接与 Sing-box /ruleset/:id.json）
+      # PUBLIC_BASE_URL: "https://sub.example.com"
+      # 可选：首次启动播种定时节点体检 Cron（设为 off 关闭；落库后以 Web 控制台设置为准）
+      # PROBE_CRON: "0 */6 * * *"
+      # 可选：后台订阅源到期巡检 Cron（默认每 15 分钟检查一次，设为 off 关闭）
+      # SOURCE_SYNC_CRON: "*/15 * * * *"
+      # 可选：外部探针上报接口 (/api/probes/ingest) Bearer Token
+      # PROBE_INGEST_TOKEN: ""
     volumes:
+      # 默认使用命名卷；在 iStoreOS / NAS / dPanel 下也可改为宿主机目录挂载，例如 `./data:/data`
       - subdeck_data:/data
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/system/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
 
 volumes:
   subdeck_data:
