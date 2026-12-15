@@ -6,6 +6,7 @@ import { api } from '@/api/client';
 import { queryKeys } from '@/api/query-keys';
 import { TopologyGraphView } from '@/components/topology';
 import { buildLocalTopologyGraph } from '@/lib/ir-utils';
+import { resolveEffectiveSourceIds } from '../lib/resolve-preview-sources';
 import { GraphNodeCard } from './components/GraphNodeCard';
 import { VisualGraphHeader } from './components/VisualGraphHeader';
 
@@ -52,19 +53,26 @@ export function ClientVisualGraph({
     () => (sourcesQuery.data ?? []).filter((s) => s.enabled),
     [sourcesQuery.data],
   );
+  const effectiveSourceIds = useMemo(
+    () => resolveEffectiveSourceIds(enabledSources, sourceFilter),
+    [enabledSources, sourceFilter],
+  );
 
   const previewQuery = useQuery({
-    queryKey: queryKeys.templates.clientView(templateId, targetClient, sourceFilter, debouncedIr),
+    queryKey: [
+      ...queryKeys.templates.clientView(templateId, targetClient, sourceFilter, debouncedIr),
+      effectiveSourceIds,
+    ],
     queryFn: () =>
       api.previewTemplate(templateId!, {
         ir: debouncedIr,
         target: targetClient,
-        sourceIds: sourceFilter === 'all' ? [] : [sourceFilter],
+        sourceIds: effectiveSourceIds,
         includeAllManualNodes: true,
         manualNodeIds: [],
         queryOverrides: {},
       }),
-    enabled: Boolean(templateId),
+    enabled: Boolean(templateId) && sourcesQuery.isSuccess,
     placeholderData: (prev) => prev,
     staleTime: 10_000,
   });

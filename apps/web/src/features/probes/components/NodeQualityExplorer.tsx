@@ -177,7 +177,11 @@ export function NodeQualityExplorer() {
           coreAvailable={coreAvailable}
           probing={probing}
           onProbeSource={(sourceId) =>
-            runProbe({ sourceIds: [sourceId] }, activePluginIds, allNodes.length)
+            runProbe(
+              { sourceIds: [sourceId] },
+              activePluginIds,
+              scorecards.find((s) => s.sourceId === sourceId)?.totalNodes ?? allNodes.length,
+            )
           }
         />
       )}

@@ -257,6 +257,14 @@ export function TemplatesPage({
           selectedGroupId={selectedGroupId}
           setSelectedGroupId={setSelectedGroupId}
           onIrChange={handleIrChange}
+          isReadOnly={isReadOnly}
+          onRequestClone={() => {
+            if (!currentMeta) return;
+            actions.cloneMutation.mutate({
+              id: currentMeta.id,
+              name: `${currentMeta.name} (我的副本)`,
+            });
+          }}
         />
       )}
 

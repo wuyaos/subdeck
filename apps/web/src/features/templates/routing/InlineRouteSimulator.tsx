@@ -1,7 +1,6 @@
 import type { PlatformFilter, SimulateRouteResponse, TemplateIRv1 } from '@subdeck/shared';
-import { useMutation } from '@tanstack/react-query';
 import { ArrowRight, CheckCircle2, Play, Search, X } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api } from '@/api/client';
 import { Badge, Button, Input, Select } from '@/components/ui/Primitives';
 
@@ -16,25 +15,58 @@ export function InlineRouteSimulator({
   const [portId, setPortId] = useState('main');
   const [platform, setPlatform] = useState<PlatformFilter>('desktop');
   const [result, setResult] = useState<SimulateRouteResponse | null>(null);
+  const [isPending, setIsPending] = useState(false);
+  const [isRecomputing, setIsRecomputing] = useState(false);
+  const [simError, setSimError] = useState<string | null>(null);
+  const reqSeqRef = useRef(0);
+  const hasSimulatedRef = useRef(false);
+  const inputRef = useRef(input);
+  const onSimulatedRef = useRef(onSimulated);
+  inputRef.current = input;
+  onSimulatedRef.current = onSimulated;
 
-  const simMutation = useMutation({
-    mutationFn: () =>
-      api.simulateRoute({
-        ir,
-        input: input.trim(),
-        portId,
-        platform,
-      }),
-    onSuccess: (res) => {
-      setResult(res);
-      onSimulated?.(res);
-    },
-  });
+  const executeSimulate = (trimmedInput: string, seq: number, isAuto: boolean) => {
+    setIsPending(true);
+    setIsRecomputing(isAuto);
+    setSimError(null);
+    void api
+      .simulateRoute({ ir, input: trimmedInput, portId, platform })
+      .then((res) => {
+        if (seq !== reqSeqRef.current) return;
+        hasSimulatedRef.current = true;
+        setResult(res);
+        onSimulatedRef.current?.(res);
+      })
+      .catch((err) => {
+        if (seq !== reqSeqRef.current) return;
+        setSimError(err instanceof Error ? err.message : '未知错误');
+      })
+      .finally(() => {
+        if (seq !== reqSeqRef.current) return;
+        setIsPending(false);
+        setIsRecomputing(false);
+      });
+  };
 
   const handleRun = () => {
-    if (!input.trim()) return;
-    simMutation.mutate();
+    const trimmed = input.trim();
+    if (!trimmed) return;
+    const seq = ++reqSeqRef.current;
+    executeSimulate(trimmed, seq, false);
   };
+
+  useEffect(() => {
+    const trimmed = inputRef.current.trim();
+    if (!hasSimulatedRef.current || trimmed.length === 0) return;
+    const seq = ++reqSeqRef.current;
+    setIsRecomputing(true);
+    const timer = window.setTimeout(() => {
+      executeSimulate(trimmed, seq, true);
+    }, 250);
+    return () => window.clearTimeout(timer);
+    // 仅在模板 IR / 端口 / 平台变更时自动防抖重算已模拟的输入
+    // biome-ignore lint/correctness/useExhaustiveDependencies: executeSimulate reads latest props directly per render
+  }, [ir, portId, platform]);
 
   const activePorts = (ir.portBindings ?? []).filter((b) => b.enabled);
 
@@ -48,7 +80,16 @@ export function InlineRouteSimulator({
         <div className="min-w-[200px] flex-1">
           <Input
             value={input}
-            onChange={(e) => setInput(e.target.value)}
+            onChange={(e) => {
+              const next = e.target.value;
+              if (!next.trim()) {
+                hasSimulatedRef.current = false;
+                reqSeqRef.current += 1;
+                setIsPending(false);
+                setIsRecomputing(false);
+              }
+              setInput(next);
+            }}
             onKeyDown={(e) => e.key === 'Enter' && handleRun()}
             placeholder="输入域名 / IP / 进程名，如 open.bigmodel.cn、192.168.1.1、node.exe"
             className="h-8 text-xs"
@@ -76,19 +117,22 @@ export function InlineRouteSimulator({
           <option value="mobile">移动端</option>
           <option value="all">全端</option>
         </Select>
-        <Button
-          size="sm"
-          onClick={handleRun}
-          loading={simMutation.isPending}
-          disabled={!input.trim()}
-        >
+        <Button size="sm" onClick={handleRun} loading={isPending} disabled={!input.trim()}>
           <Play className="h-3.5 w-3.5" />
           检测命中
         </Button>
+        {isRecomputing && (
+          <span className="text-[11px] text-indigo-500 dark:text-indigo-400">重算中…</span>
+        )}
         {result && (
           <button
             type="button"
             onClick={() => {
+              hasSimulatedRef.current = false;
+              reqSeqRef.current += 1;
+              setIsPending(false);
+              setIsRecomputing(false);
+              setSimError(null);
               setResult(null);
               onSimulated?.(null);
             }}
@@ -100,10 +144,8 @@ export function InlineRouteSimulator({
         )}
       </div>
 
-      {simMutation.isError && (
-        <div className="mt-2 text-xs text-rose-600 dark:text-rose-400">
-          模拟失败：{simMutation.error instanceof Error ? simMutation.error.message : '未知错误'}
-        </div>
+      {simError && (
+        <div className="mt-2 text-xs text-rose-600 dark:text-rose-400">模拟失败：{simError}</div>
       )}
 
       {result && (

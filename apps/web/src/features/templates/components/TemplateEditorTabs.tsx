@@ -20,6 +20,8 @@ export function TemplateEditorTabs({
   selectedGroupId,
   setSelectedGroupId,
   onIrChange,
+  isReadOnly = false,
+  onRequestClone,
 }: {
   activeTab: EditorTab;
   setActiveTab: Dispatch<SetStateAction<EditorTab>>;
@@ -28,6 +30,8 @@ export function TemplateEditorTabs({
   selectedGroupId: string | null;
   setSelectedGroupId: Dispatch<SetStateAction<string | null>>;
   onIrChange: (ir: TemplateIRv1) => void;
+  isReadOnly?: boolean;
+  onRequestClone?: () => void;
 }) {
   const editorTabs: Array<{
     id: EditorTab;
@@ -42,26 +46,42 @@ export function TemplateEditorTabs({
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap gap-1.5 rounded-2xl border border-slate-200 bg-white p-1.5 dark:border-slate-800 dark:bg-slate-900">
-        {editorTabs.map((tab) => {
-          const Icon = tab.icon;
-          const active = activeTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setActiveTab(tab.id)}
-              className={`flex cursor-pointer items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-medium transition-colors ${
-                active
-                  ? 'bg-indigo-600 text-white shadow-2xs'
-                  : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-slate-100'
-              }`}
-            >
-              <Icon className="h-3.5 w-3.5" />
-              {tab.label}
-            </button>
-          );
-        })}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white p-1.5 dark:border-slate-800 dark:bg-slate-900">
+        <div className="flex flex-wrap gap-1.5">
+          {editorTabs.map((tab) => {
+            const Icon = tab.icon;
+            const active = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id)}
+                className={`flex cursor-pointer items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-medium transition-colors ${
+                  active
+                    ? 'bg-indigo-600 text-white shadow-2xs'
+                    : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-slate-100'
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5" />
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+        {isReadOnly && (
+          <div className="flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50/90 px-2.5 py-1 text-[11px] text-amber-800 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-200">
+            <span>内置只读预设 · 修改自动另存副本</span>
+            {onRequestClone && (
+              <button
+                type="button"
+                onClick={onRequestClone}
+                className="cursor-pointer rounded-md bg-amber-600 px-2 py-0.5 text-[11px] font-medium text-white hover:bg-amber-700 dark:bg-amber-500 dark:hover:bg-amber-600"
+              >
+                立即克隆
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       {activeTab === 'pipeline' && (

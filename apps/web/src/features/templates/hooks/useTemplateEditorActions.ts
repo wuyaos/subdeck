@@ -1,10 +1,16 @@
-import type { Diagnostic, TemplateIRv1, TemplateSummaryDto } from '@subdeck/shared';
+import type {
+  Diagnostic,
+  SourceSummaryDto,
+  TemplateIRv1,
+  TemplateSummaryDto,
+} from '@subdeck/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { Dispatch, SetStateAction } from 'react';
 import { ApiError, api } from '@/api/client';
 import { queryKeys } from '@/api/query-keys';
 import { useToast } from '@/components/ui/Toast';
 import { downloadTextFile } from '@/lib/format';
+import { resolveEffectiveSourceIds } from '../lib/resolve-preview-sources';
 
 /**
  * TemplatesPage 的 8 个 mutation 与导出辅助函数：自 TemplatesPage.tsx 原样搬移。
@@ -88,10 +94,13 @@ export function useTemplateEditorActions(params: {
   const exportJsMutation = useMutation({
     mutationFn: async () => {
       if (!selectedId || !draftIr) throw new Error('No template selected');
+      const sources =
+        qc.getQueryData<SourceSummaryDto[]>(queryKeys.sources.all()) ?? (await api.listSources());
+      const sourceIds = resolveEffectiveSourceIds(sources, 'all');
       return api.previewTemplate(selectedId, {
         target: 'mihomo-js',
-        sourceIds: [],
-        includeAllManualNodes: false,
+        sourceIds,
+        includeAllManualNodes: true,
         manualNodeIds: [],
         queryOverrides: {},
         ir: draftIr,

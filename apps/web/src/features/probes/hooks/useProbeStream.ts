@@ -1,9 +1,11 @@
+import type { NodeHealthListResponse } from '@subdeck/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '@/api/client';
 import { queryKeys } from '@/api/query-keys';
 import { parseProbeStreamEvent, streamSse } from '@/api/sse-client';
 import { useToast } from '@/components/ui/Toast';
+import { applyProbeBatchToHealthCache, type ProbeStreamPatch } from '../lib/merge-probe-stream';
 
 export interface ProbeRunOptions {
   sourceIds?: string[];
@@ -20,6 +22,8 @@ export interface ProbeProgress {
 
 /** stop() 发出显式中止后，等待服务端落库并回发 done 帧的最长时间（超时本地断流兜底）。 */
 const ABORT_GRACE_MS = 15_000;
+/** SSE 流式节点更新的批量合并间隔，避免高并发测活每帧触发全表重渲染。 */
+const STREAM_FLUSH_MS = 120;
 
 /**
  * `POST /api/probes/run` 的流式体检：持有 probing / progress 状态，逐帧消费 SSE，
@@ -41,6 +45,34 @@ export function useProbeStream() {
   const controllerRef = useRef<AbortController | null>(null);
   const stoppedRef = useRef(false);
   const graceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingPatchesRef = useRef<ProbeStreamPatch[]>([]);
+  const flushTimerRef = useRef<number | null>(null);
+
+  const flushPatches = useCallback(() => {
+    if (flushTimerRef.current !== null) {
+      window.clearTimeout(flushTimerRef.current);
+      flushTimerRef.current = null;
+    }
+    const patches = pendingPatchesRef.current;
+    if (patches.length === 0) return;
+    pendingPatchesRef.current = [];
+    qc.setQueryData<NodeHealthListResponse>(queryKeys.probes.health(), (prev) =>
+      applyProbeBatchToHealthCache(prev, patches),
+    );
+  }, [qc]);
+
+  const scheduleFlush = useCallback(
+    (patch: ProbeStreamPatch) => {
+      pendingPatchesRef.current.push(patch);
+      if (flushTimerRef.current === null) {
+        flushTimerRef.current = window.setTimeout(() => {
+          flushTimerRef.current = null;
+          flushPatches();
+        }, STREAM_FLUSH_MS);
+      }
+    },
+    [flushPatches],
+  );
 
   useEffect(
     () => () => {
@@ -52,6 +84,7 @@ export function useProbeStream() {
         controller.abort();
       }
       if (graceTimerRef.current !== null) clearTimeout(graceTimerRef.current);
+      if (flushTimerRef.current !== null) window.clearTimeout(flushTimerRef.current);
     },
     [],
   );
@@ -110,6 +143,9 @@ export function useProbeStream() {
           const ev = parseProbeStreamEvent(frame);
           if (!ev) return;
           if (ev.type === 'progress' || ev.type === 'liveness') {
+            if (ev.result) {
+              scheduleFlush({ type: ev.type, result: ev.result });
+            }
             // 两阶段口径：Pass 2 帧的 completed 是工作量（终值 = total + aliveTotal），
             // 分母随 phase 切换，避免进度显示越过 100% 后又回退。
             setProgress({
@@ -140,15 +176,13 @@ export function useProbeStream() {
           }
         },
       );
-      await qc.invalidateQueries({ queryKey: queryKeys.probes.health() });
     } catch (err) {
-      if (stoppedRef.current || (err instanceof Error && err.name === 'AbortError')) {
-        // 主动停止 / 兜底断流：不算失败；结果若已落库，失效缓存让其回显。
-        await qc.invalidateQueries({ queryKey: queryKeys.probes.health() }).catch(() => undefined);
-      } else {
+      if (!stoppedRef.current && !(err instanceof Error && err.name === 'AbortError')) {
         toast.error('体检启动失败', err instanceof Error ? err.message : String(err));
       }
     } finally {
+      flushPatches();
+      void qc.invalidateQueries({ queryKey: queryKeys.probes.health() });
       if (graceTimerRef.current !== null) {
         clearTimeout(graceTimerRef.current);
         graceTimerRef.current = null;
