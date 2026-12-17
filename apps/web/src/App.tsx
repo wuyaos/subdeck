@@ -16,8 +16,8 @@ const OverviewPage = lazy(() =>
 const NodesPoolPage = lazy(() =>
   import('@/pages/nodes/NodesPoolPage').then((m) => ({ default: m.NodesPoolPage })),
 );
-const TemplatesPage = lazy(() =>
-  import('@/features/templates/TemplatesPage').then((m) => ({ default: m.TemplatesPage })),
+const StrategyRulesPage = lazy(() =>
+  import('@/pages/strategies/StrategyRulesPage').then((m) => ({ default: m.StrategyRulesPage })),
 );
 const ProfilesPage = lazy(() =>
   import('@/features/profiles/ProfilesPage').then((m) => ({ default: m.ProfilesPage })),
@@ -140,14 +140,7 @@ function SubDeckConsole() {
               <NodesPoolPage onProbingChange={setProbeRunning} />
             </Route>
             <Route path="/strategies/:schemeId?">
-              {(params) => (
-                <TemplatesPage
-                  initialTemplateId={params.schemeId ?? null}
-                  onOpenPreview={(payload) =>
-                    setPreviewDrawer({ open: true, mode: 'template', ...payload })
-                  }
-                />
-              )}
+              {(params) => <StrategyRulesPage schemeIdParam={params.schemeId ?? null} />}
             </Route>
             <Route path="/outputs/:profileId?">
               <ProfilesPage
