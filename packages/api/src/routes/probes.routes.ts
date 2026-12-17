@@ -4,6 +4,7 @@ import { ProbeIngestRequestSchema } from '@subdeck/shared/models';
 import { Hono } from 'hono';
 import { readSessionUser } from '../middleware/auth';
 import { ApiError, parseJsonBody } from '../middleware/error';
+import { writeAuditLog } from '../services/audit';
 import { listNodeHealth } from '../services/probes/health-view';
 import { handleProbeRun } from '../services/probes/run';
 import { abortActiveRun, isProbeRunning, upsertNodeHealthBatch } from '../services/probes/store';
@@ -56,6 +57,12 @@ export function createProbesRoutes(deps: AppDeps): Hono<AppHonoEnv> {
 
     const body = ProbeIngestRequestSchema.parse(await parseJsonBody(c));
     const { written, skippedDirtyWrite } = await upsertNodeHealthBatch(deps.dbRuntime, body.items);
+    await writeAuditLog(deps.dbRuntime, {
+      category: 'probe',
+      action: 'probe.ingest',
+      level: skippedDirtyWrite ? 'warn' : 'info',
+      detail: { ingested: written, skippedDirtyWrite },
+    });
     return c.json({ ok: true, ingested: written, skippedDirtyWrite });
   });
 

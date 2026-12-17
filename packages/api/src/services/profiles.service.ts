@@ -249,7 +249,8 @@ export async function updateProfile(
   const updated = await store.profiles.getProfileById(id);
   if (!updated) throw new ApiError(404, 'Profile not found', 'NOT_FOUND');
 
-  return toProfileDetail(deps, updated, baseUrl, tpl.name);
+  const poolRow = updated.poolId ? await store.pools.getNodePoolById(updated.poolId) : undefined;
+  return toProfileDetail(deps, updated, baseUrl, tpl.name, poolRow?.name);
 }
 
 export async function rotateProfileToken(

@@ -128,33 +128,33 @@ export function V3Shell({
               : 'w-[48px] min-[720px]:w-[164px]',
         )}
       >
-        {/* Sidebar header: single row icon + brand + V3 + toggle (NO status dots) */}
-        <div className="flex h-11 shrink-0 items-center justify-between border-b border-slate-200 px-2 dark:border-slate-800">
+        {/* Sidebar header: fits 48px mobile rail & 56px collapsed sidebar with ZERO horizontal overflow */}
+        <div
+          className={cn(
+            'flex h-11 shrink-0 items-center border-b border-slate-200 dark:border-slate-800',
+            mobileOpen
+              ? 'justify-between px-2.5'
+              : collapsed
+                ? 'justify-center px-1'
+                : 'justify-center px-1 min-[720px]:justify-between min-[720px]:px-2.5',
+          )}
+        >
           <button
             type="button"
             onClick={() => handleNav('/overview')}
-            className="flex min-w-0 cursor-pointer items-center gap-1.5"
+            className={cn(
+              'min-w-0 cursor-pointer items-center gap-1.5',
+              mobileOpen ? 'flex' : collapsed ? 'hidden' : 'hidden min-[720px]:flex',
+            )}
             title={brandingTitle}
           >
             <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-indigo-600 text-white">
               <ShieldCheck className="h-3.5 w-3.5" />
             </span>
-            <span
-              className={cn(
-                'truncate text-xs font-bold tracking-tight text-slate-900 dark:text-slate-100',
-                !mobileOpen && 'hidden',
-                !collapsed && 'min-[720px]:inline',
-              )}
-            >
+            <span className="truncate text-xs font-bold tracking-tight text-slate-900 dark:text-slate-100">
               {brandingTitle}
             </span>
-            <span
-              className={cn(
-                'shrink-0 rounded bg-indigo-500/12 px-1 py-0.5 font-mono text-[10px] font-semibold text-indigo-600 dark:text-indigo-400',
-                !mobileOpen && 'hidden',
-                !collapsed && 'min-[720px]:inline',
-              )}
-            >
+            <span className="shrink-0 rounded bg-indigo-500/12 px-1 py-0.5 font-mono text-[10px] font-semibold text-indigo-600 dark:text-indigo-400">
               V3
             </span>
           </button>
@@ -165,10 +165,10 @@ export function V3Shell({
             onClick={() => setCollapsed((v) => !v)}
             aria-label={collapsed ? '展开侧栏' : '折叠侧栏'}
             title={collapsed ? '展开侧栏' : '折叠侧栏'}
-            className="hidden h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-slate-900 min-[720px]:inline-flex dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100"
+            className="hidden h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-slate-900 min-[720px]:inline-flex dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100"
           >
             {collapsed ? (
-              <PanelLeftOpen className="h-3.5 w-3.5" />
+              <PanelLeftOpen className="h-4 w-4" />
             ) : (
               <PanelLeftClose className="h-3.5 w-3.5" />
             )}
@@ -179,9 +179,10 @@ export function V3Shell({
             type="button"
             onClick={() => setMobileOpen((v) => !v)}
             aria-label={mobileOpen ? '收起菜单' : '展开菜单'}
-            className="inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-slate-500 hover:bg-slate-100 min-[720px]:hidden dark:text-slate-400 dark:hover:bg-slate-800"
+            title={mobileOpen ? '收起菜单' : '展开完整导航'}
+            className="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-slate-500 hover:bg-slate-100 min-[720px]:hidden dark:text-slate-400 dark:hover:bg-slate-800"
           >
-            {mobileOpen ? <X className="h-3.5 w-3.5" /> : <Menu className="h-3.5 w-3.5" />}
+            {mobileOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
           </button>
         </div>
 

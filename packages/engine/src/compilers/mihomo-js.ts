@@ -221,7 +221,7 @@ function cleanClientProxies(config, pipeline) {
         }
       }
       if (rename.normalizeWhitespace) {
-        nextName = nextName.replace(/s+/g, ' ').trim();
+        nextName = nextName.replace(/\s+/g, ' ').trim();
       }
       return nextName === p.name ? p : Object.assign({}, p, { name: nextName });
     });

@@ -2,6 +2,7 @@ import {
   type CustomRule,
   CustomRuleTypeSchema,
   createDefaultTemplateIR,
+  type DevicePlatform,
   type PortBinding,
   type ProxyGroupSpec,
   type RelayGroupSpec,
@@ -17,6 +18,8 @@ import {
   ArrowUp,
   ChevronDown,
   ChevronUp,
+  GitCompare,
+  Pencil,
   Play,
   Plus,
   Save,
@@ -25,7 +28,7 @@ import {
   X,
 } from 'lucide-react';
 import { type FormEvent, useEffect, useMemo, useState } from 'react';
-import { useLocation } from 'wouter';
+import { useLocation, useSearch } from 'wouter';
 import { api } from '@/api/client';
 import { queryKeys } from '@/api/query-keys';
 import { useToast } from '@/components/ui/Toast';
@@ -94,12 +97,34 @@ function targetDisplayLabel(ref: TargetRef, groups: readonly ProxyGroupSpec[]): 
   return groups.find((g) => g.id === ref.groupId)?.name ?? ref.groupId;
 }
 
-export function StrategyRulesPage({ schemeIdParam }: { schemeIdParam: string | null }) {
+const PLATFORM_OPTIONS: Array<{ id: DevicePlatform; label: string }> = [
+  { id: 'router', label: '软路由' },
+  { id: 'desktop', label: '桌面端' },
+  { id: 'mobile', label: '移动端' },
+];
+
+export function StrategyRulesPage({
+  schemeIdParam,
+  initialView,
+}: {
+  schemeIdParam: string | null;
+  initialView?: StrategyViewMode;
+}) {
   const qc = useQueryClient();
   const toast = useToast();
   const [, setLocation] = useLocation();
+  const searchStr = useSearch();
+  const urlView = useMemo(() => {
+    const raw = new URLSearchParams(searchStr).get('view');
+    if (raw === 'edit' || raw === 'client' || raw === 'summary' || raw === 'catalog') return raw;
+    return initialView ?? null;
+  }, [searchStr, initialView]);
 
-  const [viewMode, setViewMode] = useState<StrategyViewMode>('edit');
+  const [viewMode, setViewMode] = useState<StrategyViewMode>(() => urlView ?? 'edit');
+
+  useEffect(() => {
+    if (urlView) setViewMode(urlView);
+  }, [urlView]);
   const [draftIr, setDraftIr] = useState<TemplateIRv1 | null>(null);
   const [dirty, setDirty] = useState(false);
 
@@ -126,12 +151,18 @@ export function StrategyRulesPage({ schemeIdParam }: { schemeIdParam: string | n
   const [importText, setImportText] = useState('');
 
   const [addGroupOpen, setAddGroupOpen] = useState(false);
+  const [editingGroupId, setEditingGroupId] = useState<string | null>(null);
   const [addGroupKind, setAddGroupKind] = useState<'group' | 'relay'>('group');
   const [groupName, setGroupName] = useState('');
   const [groupType, setGroupType] = useState<ProxyGroupSpec['type']>('url-test');
   const [groupRegions, setGroupRegions] = useState('');
+  const [groupRequireAi, setGroupRequireAi] = useState(false);
+  const [groupRequireResi, setGroupRequireResi] = useState(false);
   const [relayDialerGroupId, setRelayDialerGroupId] = useState('');
   const [relayLandingNodeId, setRelayLandingNodeId] = useState('');
+  const [diffOpen, setDiffOpen] = useState(false);
+  const [newMappingRsId, setNewMappingRsId] = useState('');
+  const [newMappingTargetRaw, setNewMappingTargetRaw] = useState('builtin:DIRECT');
 
   const [addCustomRuleOpen, setAddCustomRuleOpen] = useState(false);
   const [customType, setCustomType] = useState<CustomRule['type']>('DOMAIN-SUFFIX');
@@ -185,12 +216,13 @@ export function StrategyRulesPage({ schemeIdParam }: { schemeIdParam: string | n
     [sourcesQuery.data],
   );
 
-  // Client view preview query
+  // Client view preview query (uses V3 global cleaning over all enabled sources by default)
   const clientPreviewQuery = useQuery({
     queryKey: ['v3-strategy-client-preview', selectedId, clientPreviewTarget, enabledSourceIds, ir],
     queryFn: () =>
       api.previewTemplate(selectedId ?? '', {
         ir: ir ?? undefined,
+        useGlobalCleaning: true,
         sourceIds: enabledSourceIds,
         includeAllManualNodes: true,
         manualNodeIds: [],
@@ -200,13 +232,14 @@ export function StrategyRulesPage({ schemeIdParam }: { schemeIdParam: string | n
     enabled: viewMode === 'client' && Boolean(selectedId) && Boolean(ir) && sourcesQuery.isSuccess,
   });
 
-  // Summary compiled file preview query
+  // Summary compiled file preview query (uses V3 global cleaning over all enabled sources by default)
   const summaryPreviewQuery = useQuery({
     queryKey: ['v3-strategy-summary', selectedId, summaryFormat, enabledSourceIds, ir],
     queryFn: async () => {
       if (summaryFormat === 'rules-flat') {
         const res = await api.previewTemplateRulesFlat(selectedId ?? '', {
           ir: ir ?? undefined,
+          useGlobalCleaning: true,
           sourceIds: enabledSourceIds,
           includeAllManualNodes: true,
           manualNodeIds: [],
@@ -217,6 +250,7 @@ export function StrategyRulesPage({ schemeIdParam }: { schemeIdParam: string | n
       }
       const res = await api.previewTemplate(selectedId ?? '', {
         ir: ir ?? undefined,
+        useGlobalCleaning: true,
         sourceIds: enabledSourceIds,
         includeAllManualNodes: true,
         manualNodeIds: [],
@@ -370,18 +404,106 @@ export function StrategyRulesPage({ schemeIdParam }: { schemeIdParam: string | n
     updateIr((prev) => ({ ...prev, ruleOrder: nextOrder }));
   };
 
+  const openEditGroup = (grp: ProxyGroupSpec) => {
+    setEditingGroupId(grp.id);
+    setAddGroupKind('group');
+    setGroupName(grp.name);
+    setGroupType(grp.type);
+    const dyn = grp.members.find((m) => m.kind === 'dynamic');
+    if (dyn && dyn.kind === 'dynamic') {
+      setGroupRegions(dyn.matcher.regions.join(', '));
+      setGroupRequireAi(Boolean(dyn.matcher.requireAnyCheck && dyn.matcher.requireAnyCheck.length > 0));
+      setGroupRequireResi(Boolean(dyn.matcher.ispTypes?.includes('residential')));
+    } else {
+      setGroupRegions('');
+      setGroupRequireAi(false);
+      setGroupRequireResi(false);
+    }
+    setAddGroupOpen(true);
+  };
+
+  const openEditRelay = (rg: RelayGroupSpec) => {
+    setEditingGroupId(rg.id);
+    setAddGroupKind('relay');
+    setGroupName(rg.name);
+    const dialer = rg.relayMembers.find((m) => m.kind === 'group');
+    setRelayDialerGroupId(dialer && dialer.kind === 'group' ? dialer.groupId : (ir?.groups[0]?.id ?? ''));
+    const landing = rg.landingMembers.find((m) => m.kind === 'node');
+    setRelayLandingNodeId(landing && landing.kind === 'node' ? landing.nodeId : '');
+    setAddGroupOpen(true);
+  };
+
+  const handleSafeDeleteGroup = (groupId: string, name: string) => {
+    if (!ir) return;
+    const fallbackRef: TargetRef = { kind: 'builtin', target: 'DIRECT' };
+    const rewrite = (ref: TargetRef): TargetRef =>
+      ref.kind === 'group' && ref.groupId === groupId ? fallbackRef : ref;
+    let rewrittenCount = 0;
+    const countAndRewrite = (ref: TargetRef): TargetRef => {
+      if (ref.kind === 'group' && ref.groupId === groupId) {
+        rewrittenCount += 1;
+        return fallbackRef;
+      }
+      return ref;
+    };
+    updateIr((prev) => ({
+      ...prev,
+      finalTarget: countAndRewrite(prev.finalTarget),
+      dns: {
+        ...prev.dns,
+        dnsProxyGroupId: prev.dns.dnsProxyGroupId === groupId ? null : prev.dns.dnsProxyGroupId,
+      },
+      groups: prev.groups
+        .filter((g) => g.id !== groupId)
+        .map((g) => ({
+          ...g,
+          dialer:
+            g.dialer && g.dialer.kind === 'group' && g.dialer.groupId === groupId ? null : g.dialer,
+          members: g.members.filter((m) => !(m.kind === 'group' && m.groupId === groupId)),
+        })),
+      relayGroups: (prev.relayGroups ?? []).map((rg) => ({
+        ...rg,
+        relayMembers: rg.relayMembers.filter((m) => !(m.kind === 'group' && m.groupId === groupId)),
+      })),
+      ruleSets: prev.ruleSets.map((rs) => ({
+        ...rs,
+        target: countAndRewrite(rs.target),
+        ...(rs.excludeTarget ? { excludeTarget: rewrite(rs.excludeTarget) } : {}),
+      })),
+      customRules: prev.customRules.map((r) => ({
+        ...r,
+        target: countAndRewrite(r.target),
+      })),
+      portBindings: (prev.portBindings ?? []).map((b) => ({
+        ...b,
+        target: countAndRewrite(b.target),
+        ruleMappings: b.ruleMappings.map((m) => ({
+          ...m,
+          target: countAndRewrite(m.target),
+        })),
+      })),
+    }));
+    if (filterGroupId === groupId) setFilterGroupId(null);
+    if (rewrittenCount > 0) {
+      toast.info(`已删除分组「${name}」`, `自动将 ${rewrittenCount} 处引用回退为 DIRECT，点击保存生效`);
+    }
+  };
+
   const handleAddGroupSubmit = (e: FormEvent) => {
     e.preventDefault();
     if (!ir || !groupName.trim()) return;
-    const id = `grp-${Date.now().toString(36)}`;
+    const id = editingGroupId ?? `grp-${Date.now().toString(36)}`;
     if (addGroupKind === 'relay') {
       const dialerId = relayDialerGroupId || ir.groups[0]?.id;
       if (!dialerId) return;
+      const existingRelay = editingGroupId
+        ? (ir.relayGroups ?? []).find((r) => r.id === editingGroupId)
+        : undefined;
       const relay: RelayGroupSpec = {
         id,
         name: groupName.trim(),
-        type: 'select',
-        enabled: true,
+        type: existingRelay?.type ?? 'select',
+        enabled: existingRelay?.enabled ?? true,
         relayMembers: [{ kind: 'group', groupId: dialerId }],
         landingMembers: relayLandingNodeId
           ? [{ kind: 'node', nodeId: relayLandingNodeId }]
@@ -399,43 +521,79 @@ export function StrategyRulesPage({ schemeIdParam }: { schemeIdParam: string | n
                 },
               },
             ],
-        isolateLandingNodes: true,
+        isolateLandingNodes: existingRelay?.isolateLandingNodes ?? true,
       };
-      updateIr((prev) => ({ ...prev, relayGroups: [...(prev.relayGroups ?? []), relay] }));
+      updateIr((prev) => ({
+        ...prev,
+        relayGroups: editingGroupId
+          ? (prev.relayGroups ?? []).map((r) => (r.id === editingGroupId ? relay : r))
+          : [...(prev.relayGroups ?? []), relay],
+      }));
     } else {
       const regions = groupRegions
         .split(/[,\s]+/)
         .map((s) => s.trim().toUpperCase())
         .filter(Boolean);
+      const existingGroup = editingGroupId
+        ? ir.groups.find((g) => g.id === editingGroupId)
+        : undefined;
+      const buildDyn = (
+        prev?: Extract<ProxyGroupSpec['members'][number], { kind: 'dynamic' }>['matcher'],
+      ): Extract<ProxyGroupSpec['members'][number], { kind: 'dynamic' }>['matcher'] => ({
+        includeAll: regions.length === 0,
+        regions,
+        excludeRegions: prev?.excludeRegions ?? [],
+        keywords: prev?.keywords ?? [],
+        excludeKeywords: prev?.excludeKeywords ?? [],
+        sourceIds: prev?.sourceIds ?? [],
+        protocols: prev?.protocols ?? [],
+        ...(prev?.rawRegex ? { rawRegex: prev.rawRegex } : {}),
+        ...(prev?.rawExcludeRegex ? { rawExcludeRegex: prev.rawExcludeRegex } : {}),
+        ...(groupRequireAi ? { requireAnyCheck: ['openai', 'claude', 'gemini'] } : {}),
+        ...(groupRequireResi ? { ispTypes: ['residential' as const] } : {}),
+      });
+      let nextMembers: ProxyGroupSpec['members'];
+      if (existingGroup) {
+        const dynIdx = existingGroup.members.findIndex((m) => m.kind === 'dynamic');
+        if (dynIdx >= 0) {
+          const cur = existingGroup.members[dynIdx];
+          nextMembers = existingGroup.members.map((m, i) =>
+            i === dynIdx && cur?.kind === 'dynamic'
+              ? { kind: 'dynamic', matcher: buildDyn(cur.matcher) }
+              : m,
+          );
+        } else if (regions.length > 0 || groupRequireAi || groupRequireResi) {
+          nextMembers = [...existingGroup.members, { kind: 'dynamic', matcher: buildDyn() }];
+        } else {
+          nextMembers = existingGroup.members;
+        }
+      } else {
+        nextMembers = [{ kind: 'dynamic', matcher: buildDyn() }];
+      }
       const spec: ProxyGroupSpec = {
         id,
         name: groupName.trim(),
         type: groupType,
-        hidden: false,
-        members: [
-          {
-            kind: 'dynamic',
-            matcher: {
-              includeAll: regions.length === 0,
-              regions,
-              excludeRegions: [],
-              keywords: [],
-              excludeKeywords: [],
-              sourceIds: [],
-              protocols: [],
-            },
-          },
-        ],
-        dialer: null,
-        foldWhenWeak: false,
-        isFoldableRegionGroup: false,
-        isFallbackOtherGroup: false,
+        hidden: existingGroup?.hidden ?? false,
+        members: nextMembers,
+        dialer: existingGroup?.dialer ?? null,
+        foldWhenWeak: existingGroup?.foldWhenWeak ?? false,
+        isFoldableRegionGroup: existingGroup?.isFoldableRegionGroup ?? false,
+        isFallbackOtherGroup: existingGroup?.isFallbackOtherGroup ?? false,
       };
-      updateIr((prev) => ({ ...prev, groups: [...prev.groups, spec] }));
+      updateIr((prev) => ({
+        ...prev,
+        groups: editingGroupId
+          ? prev.groups.map((g) => (g.id === editingGroupId ? spec : g))
+          : [...prev.groups, spec],
+      }));
     }
     setAddGroupOpen(false);
+    setEditingGroupId(null);
     setGroupName('');
     setGroupRegions('');
+    setGroupRequireAi(false);
+    setGroupRequireResi(false);
   };
 
   const handleAddCustomRuleSubmit = (e: FormEvent) => {
@@ -659,6 +817,15 @@ export function StrategyRulesPage({ schemeIdParam }: { schemeIdParam: string | n
                       },
                       ...(activeDetail.isBuiltin && activeDetail.isModified
                         ? [
+                            ...(activeDetail.officialIr
+                              ? [
+                                  {
+                                    label: '查看与官方基线差异',
+                                    icon: <GitCompare className="h-3.5 w-3.5" />,
+                                    onSelect: () => setDiffOpen(true),
+                                  },
+                                ]
+                              : []),
                             {
                               label: activeDetail.upstreamChanged
                                 ? '恢复默认（采用新官方版）'
@@ -810,11 +977,11 @@ export function StrategyRulesPage({ schemeIdParam }: { schemeIdParam: string | n
                           </SemanticBadge>
                         </div>
                         <div className="mt-2 flex flex-wrap gap-1">
-                          {grp.members.slice(0, 8).map((m, i) => {
+                          {grp.members.slice(0, 8).map((m) => {
                             const selected = grp.type === 'select' && currentChoice === m.label;
                             return (
                               <button
-                                key={`${grp.id}-${m.label}-${i}`}
+                                key={`${grp.id}-${m.kind}-${m.label}`}
                                 type="button"
                                 onClick={() =>
                                   grp.type === 'select' &&
@@ -981,9 +1148,124 @@ export function StrategyRulesPage({ schemeIdParam }: { schemeIdParam: string | n
                               </option>
                             ))}
                           </select>
-                          <p className="text-[10px] text-slate-400">
-                            保留 {port17890.ruleMappings.length} 条细分规则映射
-                          </p>
+                          <div className="space-y-1.5 border-t border-slate-100 pt-1.5 dark:border-slate-800">
+                            <p className="text-[10px] font-medium text-slate-500">
+                              细分规则映射 ({port17890.ruleMappings.length})
+                            </p>
+                            {port17890.ruleMappings.map((mp, mpIdx) => (
+                              <div
+                                key={`${mp.ruleSetIds.join(',')}-${encodeTargetRef(mp.target)}`}
+                                className="flex items-center gap-1 text-[11px]"
+                              >
+                                <span className="min-w-0 flex-1 truncate font-mono text-[10px] text-slate-600 dark:text-slate-300">
+                                  {mp.ruleSetIds.join(', ')}
+                                </span>
+                                <select
+                                  aria-label="17890 子规则目标"
+                                  className="v3-select h-6 text-[10px]"
+                                  value={encodeTargetRef(mp.target)}
+                                  onChange={(e) =>
+                                    updateIr((prev) => ({
+                                      ...prev,
+                                      portBindings: (prev.portBindings ?? []).map((b) =>
+                                        b.port === 17890
+                                          ? {
+                                              ...b,
+                                              ruleMappings: b.ruleMappings.map((item, idx) =>
+                                                idx === mpIdx
+                                                  ? { ...item, target: decodeTargetRef(e.target.value) }
+                                                  : item,
+                                              ),
+                                            }
+                                          : b,
+                                      ),
+                                    }))
+                                  }
+                                >
+                                  {targetOptions.map((o) => (
+                                    <option key={o.value} value={o.value}>
+                                      {o.label}
+                                    </option>
+                                  ))}
+                                </select>
+                                <button
+                                  type="button"
+                                  aria-label="移除细分映射"
+                                  onClick={() =>
+                                    updateIr((prev) => ({
+                                      ...prev,
+                                      portBindings: (prev.portBindings ?? []).map((b) =>
+                                        b.port === 17890
+                                          ? {
+                                              ...b,
+                                              ruleMappings: b.ruleMappings.filter((_, idx) => idx !== mpIdx),
+                                            }
+                                          : b,
+                                      ),
+                                    }))
+                                  }
+                                  className="cursor-pointer text-slate-400 hover:text-rose-600"
+                                >
+                                  <X className="h-3 w-3" />
+                                </button>
+                              </div>
+                            ))}
+                            <div className="flex items-center gap-1 pt-0.5">
+                              <select
+                                aria-label="选择要映射的规则集"
+                                className="v3-select h-6 min-w-0 flex-1 text-[10px]"
+                                value={newMappingRsId}
+                                onChange={(e) => setNewMappingRsId(e.target.value)}
+                              >
+                                <option value="">+ 选择规则集...</option>
+                                {ir.ruleSets.map((rs) => (
+                                  <option key={rs.id} value={rs.id}>
+                                    {rs.name} ({rs.id})
+                                  </option>
+                                ))}
+                              </select>
+                              <select
+                                aria-label="新增细分映射目标"
+                                className="v3-select h-6 text-[10px]"
+                                value={newMappingTargetRaw}
+                                onChange={(e) => setNewMappingTargetRaw(e.target.value)}
+                              >
+                                {targetOptions.map((o) => (
+                                  <option key={o.value} value={o.value}>
+                                    {o.label}
+                                  </option>
+                                ))}
+                              </select>
+                              <V3Button
+                                size="xs"
+                                variant="secondary"
+                                disabled={!newMappingRsId}
+                                onClick={() => {
+                                  if (!newMappingRsId) return;
+                                  updateIr((prev) => ({
+                                    ...prev,
+                                    portBindings: (prev.portBindings ?? []).map((b) =>
+                                      b.port === 17890
+                                        ? {
+                                            ...b,
+                                            ruleMappings: [
+                                              ...b.ruleMappings,
+                                              {
+                                                ruleSetIds: [newMappingRsId],
+                                                target: decodeTargetRef(newMappingTargetRaw),
+                                              },
+                                            ],
+                                          }
+                                        : b,
+                                    ),
+                                  }));
+                                  setNewMappingRsId('');
+                                }}
+                              >
+                                添加
+                              </V3Button>
+                            </div>
+                          </div>
                         </>
                       )}
                     </div>
@@ -1052,15 +1334,24 @@ export function StrategyRulesPage({ schemeIdParam }: { schemeIdParam: string | n
                       {
                         label: '普通策略 / 测速分组',
                         onSelect: () => {
+                          setEditingGroupId(null);
                           setAddGroupKind('group');
+                          setGroupName('');
+                          setGroupType('url-test');
+                          setGroupRegions('');
+                          setGroupRequireAi(false);
+                          setGroupRequireResi(false);
                           setAddGroupOpen(true);
                         },
                       },
                       {
                         label: '两跳链式代理组',
                         onSelect: () => {
+                          setEditingGroupId(null);
                           setAddGroupKind('relay');
+                          setGroupName('');
                           setRelayDialerGroupId(ir.groups[0]?.id ?? '');
+                          setRelayLandingNodeId('');
                           setAddGroupOpen(true);
                         },
                       },
@@ -1093,13 +1384,16 @@ export function StrategyRulesPage({ schemeIdParam }: { schemeIdParam: string | n
                         <span className="font-mono text-[10px] text-slate-400">{grp.type}</span>
                         <button
                           type="button"
+                          aria-label={`编辑分组 ${grp.name}`}
+                          onClick={() => openEditGroup(grp)}
+                          className="cursor-pointer text-slate-400 hover:text-indigo-600"
+                        >
+                          <Pencil className="h-2.5 w-2.5" />
+                        </button>
+                        <button
+                          type="button"
                           aria-label={`删除分组 ${grp.name}`}
-                          onClick={() =>
-                            updateIr((prev) => ({
-                              ...prev,
-                              groups: prev.groups.filter((g) => g.id !== grp.id),
-                            }))
-                          }
+                          onClick={() => handleSafeDeleteGroup(grp.id, grp.name)}
                           className="cursor-pointer text-slate-400 hover:text-rose-600"
                         >
                           <X className="h-3 w-3" />
@@ -1116,6 +1410,14 @@ export function StrategyRulesPage({ schemeIdParam }: { schemeIdParam: string | n
                       <span className="font-semibold">{rg.name}</span>
                       <ArrowRight className="h-3 w-3 opacity-70" />
                       <span className="text-[11px]">两跳链式</span>
+                      <button
+                        type="button"
+                        aria-label={`编辑链式代理组 ${rg.name}`}
+                        onClick={() => openEditRelay(rg)}
+                        className="cursor-pointer opacity-70 hover:text-indigo-600"
+                      >
+                        <Pencil className="h-2.5 w-2.5" />
+                      </button>
                       <button
                         type="button"
                         aria-label={`删除链式代理组 ${rg.name}`}
@@ -1414,39 +1716,94 @@ export function StrategyRulesPage({ schemeIdParam }: { schemeIdParam: string | n
                                   </div>
                                 </div>
                               ) : (
-                                <div className="flex flex-wrap items-center gap-2">
-                                  <select
-                                    className="v3-select h-7 font-mono text-[11px]"
-                                    value={item.rule.type}
-                                    onChange={(e) =>
-                                      updateIr((prev) => ({
-                                        ...prev,
-                                        customRules: prev.customRules.map((r) =>
-                                          r.id === item.id
-                                            ? { ...r, type: e.target.value as CustomRule['type'] }
-                                            : r,
-                                        ),
-                                      }))
-                                    }
-                                  >
-                                    {CustomRuleTypeSchema.options.map((t) => (
-                                      <option key={t} value={t}>
-                                        {t}
-                                      </option>
-                                    ))}
-                                  </select>
-                                  <input
-                                    className="v3-input h-7 flex-1 font-mono text-[11px]"
-                                    value={item.rule.value}
-                                    onChange={(e) =>
-                                      updateIr((prev) => ({
-                                        ...prev,
-                                        customRules: prev.customRules.map((r) =>
-                                          r.id === item.id ? { ...r, value: e.target.value } : r,
-                                        ),
-                                      }))
-                                    }
-                                  />
+                                <div className="space-y-2">
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <select
+                                      className="v3-select h-7 font-mono text-[11px]"
+                                      value={item.rule.type}
+                                      onChange={(e) =>
+                                        updateIr((prev) => ({
+                                          ...prev,
+                                          customRules: prev.customRules.map((r) =>
+                                            r.id === item.id
+                                              ? { ...r, type: e.target.value as CustomRule['type'] }
+                                              : r,
+                                          ),
+                                        }))
+                                      }
+                                    >
+                                      {CustomRuleTypeSchema.options.map((t) => (
+                                        <option key={t} value={t}>
+                                          {t}
+                                        </option>
+                                      ))}
+                                    </select>
+                                    <input
+                                      className="v3-input h-7 flex-1 font-mono text-[11px]"
+                                      value={item.rule.value}
+                                      onChange={(e) =>
+                                        updateIr((prev) => ({
+                                          ...prev,
+                                          customRules: prev.customRules.map((r) =>
+                                            r.id === item.id ? { ...r, value: e.target.value } : r,
+                                          ),
+                                        }))
+                                      }
+                                    />
+                                  </div>
+                                  <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                      <span className="text-[11px] text-slate-500">生效平台：</span>
+                                      {PLATFORM_OPTIONS.map((plat) => {
+                                        const active = (item.rule.platforms ?? []).includes(plat.id);
+                                        return (
+                                          <button
+                                            key={plat.id}
+                                            type="button"
+                                            onClick={() =>
+                                              updateIr((prev) => ({
+                                                ...prev,
+                                                customRules: prev.customRules.map((r) => {
+                                                  if (r.id !== item.id) return r;
+                                                  const cur = r.platforms ?? [];
+                                                  const next = active
+                                                    ? cur.filter((x) => x !== plat.id)
+                                                    : [...cur, plat.id];
+                                                  return {
+                                                    ...r,
+                                                    platforms: next.length > 0 ? next : undefined,
+                                                  };
+                                                }),
+                                              }))
+                                            }
+                                            className={cn(
+                                              'cursor-pointer rounded border px-1.5 py-0.5 text-[10px]',
+                                              active
+                                                ? 'border-indigo-500 bg-indigo-500/12 text-indigo-700 dark:text-indigo-300'
+                                                : 'border-slate-200 text-slate-500 dark:border-slate-700',
+                                            )}
+                                          >
+                                            {plat.label}
+                                          </button>
+                                        );
+                                      })}
+                                      {(item.rule.platforms?.length ?? 0) === 0 && (
+                                        <span className="text-[10px] text-slate-400">全平台</span>
+                                      )}
+                                    </div>
+                                    <V3Switch
+                                      checked={Boolean(item.rule.noResolve)}
+                                      label="no-resolve"
+                                      onCheckedChange={(v) =>
+                                        updateIr((prev) => ({
+                                          ...prev,
+                                          customRules: prev.customRules.map((r) =>
+                                            r.id === item.id ? { ...r, noResolve: v } : r,
+                                          ),
+                                        }))
+                                      }
+                                    />
+                                  </div>
                                 </div>
                               )}
                             </div>
@@ -1617,11 +1974,22 @@ export function StrategyRulesPage({ schemeIdParam }: { schemeIdParam: string | n
         </form>
       </V3Dialog>
 
-      {/* Dialog: Add Group / Two-Hop Relay Group */}
+      {/* Dialog: Add / Edit Group / Two-Hop Relay Group */}
       <V3Dialog
         open={addGroupOpen}
-        onOpenChange={setAddGroupOpen}
-        title={addGroupKind === 'relay' ? '新建两跳链式代理组' : '新建策略分组'}
+        onOpenChange={(open) => {
+          setAddGroupOpen(open);
+          if (!open) setEditingGroupId(null);
+        }}
+        title={
+          editingGroupId
+            ? addGroupKind === 'relay'
+              ? '编辑两跳链式代理组'
+              : '编辑策略分组'
+            : addGroupKind === 'relay'
+              ? '新建两跳链式代理组'
+              : '新建策略分组'
+        }
       >
         <form onSubmit={handleAddGroupSubmit} className="space-y-3">
           <div className="space-y-1">
@@ -1670,6 +2038,18 @@ export function StrategyRulesPage({ schemeIdParam }: { schemeIdParam: string | n
                   placeholder="JP, SG"
                 />
               </div>
+              <div className="flex flex-wrap gap-4 pt-1">
+                <V3Switch
+                  checked={groupRequireAi}
+                  label="仅限 AI 解锁节点"
+                  onCheckedChange={setGroupRequireAi}
+                />
+                <V3Switch
+                  checked={groupRequireResi}
+                  label="仅限家宽节点"
+                  onCheckedChange={setGroupRequireResi}
+                />
+              </div>
             </>
           ) : (
             <>
@@ -1716,7 +2096,7 @@ export function StrategyRulesPage({ schemeIdParam }: { schemeIdParam: string | n
               取消
             </V3Button>
             <V3Button type="submit" variant="primary">
-              添加到方案
+              {editingGroupId ? '保存修改' : '添加到方案'}
             </V3Button>
           </div>
         </form>
@@ -1783,6 +2163,89 @@ export function StrategyRulesPage({ schemeIdParam }: { schemeIdParam: string | n
             </V3Button>
           </div>
         </form>
+      </V3Dialog>
+
+      {/* Dialog: Built-in Official Baseline vs User Override Diff */}
+      <V3Dialog
+        open={diffOpen}
+        onOpenChange={setDiffOpen}
+        title="内置方案微调差异对比（官方基线 vs 当前配置）"
+        maxWidthClass="max-w-2xl"
+        footer={
+          activeDetail ? (
+            <>
+              <V3Button size="sm" onClick={() => setDiffOpen(false)}>
+                关闭
+              </V3Button>
+              <V3Button
+                size="sm"
+                variant="danger"
+                disabled={resetMut.isPending}
+                onClick={() => {
+                  resetMut.mutate(activeDetail.id);
+                  setDiffOpen(false);
+                }}
+              >
+                恢复默认（采用官方基线）
+              </V3Button>
+            </>
+          ) : undefined
+        }
+      >
+        {activeDetail?.officialIr && ir ? (
+          <div className="space-y-3 text-xs">
+            {activeDetail.upstreamChanged && (
+              <div className="rounded-lg border border-amber-300 bg-amber-50/70 p-2.5 text-amber-800 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-300">
+                官方内置预设已在新版本中更新；您的本地微调保持不变，可核对下方摘要后决定是否恢复采用新官方版。
+              </div>
+            )}
+            <div className="grid gap-2 sm:grid-cols-2">
+              <div className="rounded-lg border border-slate-200 p-2.5 dark:border-slate-800">
+                <p className="mb-1.5 font-semibold text-sky-700 dark:text-sky-300">官方基线</p>
+                <p>策略组：{activeDetail.officialIr.groups.length} 个</p>
+                <p>规则集：{activeDetail.officialIr.ruleSets.length} 条</p>
+                <p>自定义规则：{activeDetail.officialIr.customRules.length} 条</p>
+                <p>
+                  启用多端口：
+                  {(activeDetail.officialIr.portBindings ?? []).filter((b) => b.enabled).length} 个
+                </p>
+              </div>
+              <div className="rounded-lg border border-amber-500/40 bg-amber-500/5 p-2.5">
+                <p className="mb-1.5 font-semibold text-amber-700 dark:text-amber-300">当前微调</p>
+                <p>策略组：{ir.groups.length} 个</p>
+                <p>规则集：{ir.ruleSets.length} 条</p>
+                <p>自定义规则：{ir.customRules.length} 条</p>
+                <p>启用多端口：{(ir.portBindings ?? []).filter((b) => b.enabled).length} 个</p>
+              </div>
+            </div>
+            <div className="max-h-[260px] space-y-1.5 overflow-y-auto rounded-lg border border-slate-200 p-2.5 font-mono text-[11px] dark:border-slate-800">
+              {ir.ruleSets
+                .filter((rs) => (rs.excludedItems?.length ?? 0) > 0)
+                .map((rs) => (
+                  <div key={rs.id}>
+                    [排除项] {rs.name}: {(rs.excludedItems ?? []).join(', ')}
+                  </div>
+                ))}
+              {ir.ruleOrder && ir.ruleOrder.length > 0 && (
+                <div>[自定义排序] 已启用 ruleOrder（{ir.ruleOrder.length} 项）</div>
+              )}
+              {ir.groups
+                .filter((g) => !activeDetail.officialIr?.groups.some((og) => og.id === g.id))
+                .map((g) => (
+                  <div key={g.id} className="text-emerald-600 dark:text-emerald-400">
+                    + 新增分组：{g.name} ({g.type})
+                  </div>
+                ))}
+              {activeDetail.officialIr.groups
+                .filter((og) => !ir.groups.some((g) => g.id === og.id))
+                .map((og) => (
+                  <div key={og.id} className="text-rose-600 dark:text-rose-400">
+                    - 移除分组：{og.name} ({og.type})
+                  </div>
+                ))}
+            </div>
+          </div>
+        ) : null}
       </V3Dialog>
     </div>
   );

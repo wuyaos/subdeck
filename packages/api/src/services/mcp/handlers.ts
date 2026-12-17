@@ -1,8 +1,4 @@
-import { resolveEffectiveTemplateIrJson } from '@subdeck/db';
-import {
-  compileTemplate,
-  validateTemplateIR,
-} from '@subdeck/engine';
+import { validateTemplateIR } from '@subdeck/engine';
 import {
   type CustomRule,
   CustomRuleSchema,
@@ -15,7 +11,7 @@ import {
   type ProxyGroupSpec,
   type QueryOverrides,
   type RelayGroupSpec,
-  type RuleOrderEntry,
+  RuleOrderEntrySchema,
   type RuleSetBinding,
   RuleSetBindingSchema,
   type TargetFormat,
@@ -26,6 +22,7 @@ import {
   UpdateInPlaceCleaningConfigSchema,
 } from '@subdeck/shared';
 import { CreateSourceRequestSchema } from '@subdeck/shared/models';
+import { RULESET_CATALOG_BY_ID, toRuleSetBinding } from '@subdeck/shared/presets';
 import { ApiError } from '../../middleware/error';
 import type { AppDeps } from '../../types';
 import { parseJsonArray, parseJsonObject } from '../../utils/http';
@@ -36,9 +33,12 @@ import { importManualNodesFromUri, listManualNodes } from '../manual-nodes.servi
 import { inspectCleanedNodes } from '../nodes-inspect.service';
 import { createNodePool, deleteNodePool, listNodePools, updateNodePool } from '../pools.service';
 import { createDbIpCachePort } from '../probes/ip-cache';
+import { writeAuditLog } from '../audit';
 import {
+  registerActiveRun,
   releaseProbeLock,
   tryAcquireProbeLock,
+  unregisterActiveRun,
   upsertNodeHealthBatch,
 } from '../probes/store';
 import { attachRelayDialersForProbing, dedupeProbeTargets } from '../probes/targets';
@@ -61,7 +61,7 @@ import {
   resetBuiltinTemplate,
   updateTemplate,
 } from '../templates/template-crud.service';
-import { parseTemplateIr } from '../templates/template-dto';
+
 import { exportTemplate } from '../templates/template-export.service';
 import {
   previewTemplate,
@@ -217,35 +217,44 @@ export async function executeMcpTool(
         return { syncedSources, probeStatus: 'already_running' };
       }
 
-      const enabledSources = await store.sources.listEnabledSourceIds();
-      const targetSourceIds =
-        sourceIds.length > 0 ? sourceIds : enabledSources.map((row) => row.id);
-      const [gathered, allGathered, probeConfig] = await Promise.all([
-        gatherNodesForCompile(deps, {
-          sourceIds: targetSourceIds,
-          includeAllManualNodes: true,
-          manualNodeIds: [],
-        }),
-        gatherNodesForCompile(deps, {
-          sourceIds: enabledSources.map((row) => row.id),
-          includeAllManualNodes: true,
-          manualNodeIds: [],
-        }),
-        store.settings.getProbeConfig(),
-      ]);
-      const targets = await attachRelayDialersForProbing(
-        deps,
-        allGathered.nodes,
-        dedupeProbeTargets(gathered.nodes),
-      );
-      const pluginIds =
-        Array.isArray(args.pluginIds) && args.pluginIds.length > 0
-          ? args.pluginIds.filter((p): p is string => typeof p === 'string')
-          : probeConfig.enabledPlugins.length > 0
-            ? probeConfig.enabledPlugins
-            : [...DEFAULT_PROBE_PLUGIN_IDS];
+      let targets: Awaited<ReturnType<typeof attachRelayDialersForProbing>>;
+      let pluginIds: string[];
+      try {
+        const enabledSources = await store.sources.listEnabledSourceIds();
+        const targetSourceIds =
+          sourceIds.length > 0 ? sourceIds : enabledSources.map((row) => row.id);
+        const [gathered, allGathered, probeConfig] = await Promise.all([
+          gatherNodesForCompile(deps, {
+            sourceIds: targetSourceIds,
+            includeAllManualNodes: true,
+            manualNodeIds: [],
+          }),
+          gatherNodesForCompile(deps, {
+            sourceIds: enabledSources.map((row) => row.id),
+            includeAllManualNodes: true,
+            manualNodeIds: [],
+          }),
+          store.settings.getProbeConfig(),
+        ]);
+        targets = await attachRelayDialersForProbing(
+          deps,
+          allGathered.nodes,
+          dedupeProbeTargets(gathered.nodes),
+        );
+        pluginIds =
+          Array.isArray(args.pluginIds) && args.pluginIds.length > 0
+            ? args.pluginIds.filter((p): p is string => typeof p === 'string')
+            : probeConfig.enabledPlugins.length > 0
+              ? probeConfig.enabledPlugins
+              : [...DEFAULT_PROBE_PLUGIN_IDS];
+      } catch (err) {
+        releaseProbeLock(adapter);
+        throw err;
+      }
 
-      // Launch non-blocking background probe so MCP HTTP response returns immediately
+      // Launch non-blocking background probe registered with abort controller so POST /api/probes/abort works
+      const abortCtrl = new AbortController();
+      registerActiveRun(adapter, abortCtrl);
       const bgPromise = (async () => {
         try {
           const results = await adapter.runProbe({
@@ -255,10 +264,19 @@ export async function executeMcpTool(
             timeoutMs: 8000,
             speedTest: Boolean(args.speedTest),
             ipCache: createDbIpCachePort(deps.dbRuntime),
+            signal: abortCtrl.signal,
           });
-          await upsertNodeHealthBatch(deps.dbRuntime, results);
+          const { skippedDirtyWrite } = await upsertNodeHealthBatch(deps.dbRuntime, results);
+          const aliveCount = results.filter((r) => r.alive).length;
+          await writeAuditLog(deps.dbRuntime, {
+            category: 'probe',
+            action: abortCtrl.signal.aborted ? 'probe.mcp.aborted' : 'probe.mcp.done',
+            level: skippedDirtyWrite ? 'warn' : 'info',
+            detail: { total: results.length, alive: aliveCount, skippedDirtyWrite, plugins: pluginIds },
+          }).catch(() => undefined);
           scheduleAlertEvaluation(deps, 'manual_probe');
         } finally {
+          unregisterActiveRun(adapter);
           releaseProbeLock(adapter);
         }
       })();
@@ -419,32 +437,78 @@ export async function executeMcpTool(
           else list.push(relaySpec);
           nextIr.relayGroups = list;
         } else {
-          const regions = Array.isArray(args.regions)
-            ? args.regions.filter((r): r is string => typeof r === 'string')
-            : [];
+          const existingIdx = nextIr.groups.findIndex((g) => g.id === slotId);
+          const existing = existingIdx >= 0 ? nextIr.groups[existingIdx] : undefined;
           const groupType = (
             args.groupType === 'select' ||
             args.groupType === 'url-test' ||
             args.groupType === 'fallback' ||
             args.groupType === 'load-balance'
               ? args.groupType
-              : 'url-test'
+              : (existing?.type ?? 'url-test')
           ) as ProxyGroupSpec['type'];
 
-          const matcher: Extract<ProxyGroupSpec['members'][number], { kind: 'dynamic' }>['matcher'] =
-            {
-              includeAll: regions.length === 0,
-              regions,
-              excludeRegions: [],
-              keywords: [],
-              excludeKeywords: [],
-              sourceIds: [],
-              protocols: [],
-              ...(args.requireAi ? { requireAnyCheck: ['openai', 'claude', 'gemini'] } : {}),
-              ...(args.requireResi ? { ispTypes: ['residential' as const] } : {}),
+          const hasMatcherPatch =
+            args.regions !== undefined ||
+            args.requireAi !== undefined ||
+            args.requireResi !== undefined;
+
+          let nextMembers: ProxyGroupSpec['members'];
+          if (existing && !hasMatcherPatch) {
+            // Preserve existing static/group/builtin/dynamic members when only updating name or type
+            nextMembers = existing.members;
+          } else {
+            const regions = Array.isArray(args.regions)
+              ? args.regions.filter((r): r is string => typeof r === 'string')
+              : undefined;
+            const buildDynamicMatcher = (
+              prev?: Extract<ProxyGroupSpec['members'][number], { kind: 'dynamic' }>['matcher'],
+            ): Extract<ProxyGroupSpec['members'][number], { kind: 'dynamic' }>['matcher'] => {
+              const nextRegions = regions ?? prev?.regions ?? [];
+              const nextMatcher: Extract<ProxyGroupSpec['members'][number], { kind: 'dynamic' }>['matcher'] =
+                {
+                  includeAll: regions !== undefined ? nextRegions.length === 0 : (prev?.includeAll ?? nextRegions.length === 0),
+                  regions: nextRegions,
+                  excludeRegions: prev?.excludeRegions ?? [],
+                  keywords: prev?.keywords ?? [],
+                  excludeKeywords: prev?.excludeKeywords ?? [],
+                  sourceIds: prev?.sourceIds ?? [],
+                  protocols: prev?.protocols ?? [],
+                  ...(prev?.rawRegex ? { rawRegex: prev.rawRegex } : {}),
+                  ...(prev?.rawExcludeRegex ? { rawExcludeRegex: prev.rawExcludeRegex } : {}),
+                  ...(prev?.requireAnyCheck ? { requireAnyCheck: prev.requireAnyCheck } : {}),
+                  ...(prev?.ispTypes ? { ispTypes: prev.ispTypes } : {}),
+                };
+              if (args.requireAi === true) {
+                nextMatcher.requireAnyCheck = ['openai', 'claude', 'gemini'];
+              } else if (args.requireAi === false) {
+                delete nextMatcher.requireAnyCheck;
+              }
+              if (args.requireResi === true) {
+                nextMatcher.ispTypes = ['residential'];
+              } else if (args.requireResi === false) {
+                delete nextMatcher.ispTypes;
+              }
+              return nextMatcher;
             };
-          const existingIdx = nextIr.groups.findIndex((g) => g.id === slotId);
-          const existing = existingIdx >= 0 ? nextIr.groups[existingIdx] : undefined;
+
+            if (existing) {
+              const dynIdx = existing.members.findIndex((m) => m.kind === 'dynamic');
+              if (dynIdx >= 0) {
+                const dynMember = existing.members[dynIdx];
+                nextMembers = existing.members.map((m, i) =>
+                  i === dynIdx && dynMember?.kind === 'dynamic'
+                    ? { kind: 'dynamic', matcher: buildDynamicMatcher(dynMember.matcher) }
+                    : m,
+                );
+              } else {
+                nextMembers = [...existing.members, { kind: 'dynamic', matcher: buildDynamicMatcher() }];
+              }
+            } else {
+              nextMembers = [{ kind: 'dynamic', matcher: buildDynamicMatcher() }];
+            }
+          }
+
           const spec: ProxyGroupSpec = {
             id: slotId,
             name:
@@ -453,7 +517,7 @@ export async function executeMcpTool(
                 : (existing?.name ?? slotId),
             type: groupType,
             hidden: existing?.hidden ?? false,
-            members: [{ kind: 'dynamic', matcher }],
+            members: nextMembers,
             dialer: existing?.dialer ?? null,
             foldWhenWeak: existing?.foldWhenWeak ?? false,
             isFoldableRegionGroup: existing?.isFoldableRegionGroup ?? false,
@@ -492,9 +556,7 @@ export async function executeMcpTool(
       const nextIr: TemplateIRv1 = structuredClone(detail.ir);
 
       if (action === 'reorder') {
-        const orderedIds = Array.isArray(args.orderedIds)
-          ? (args.orderedIds as RuleOrderEntry[])
-          : [];
+        const orderedIds = RuleOrderEntrySchema.array().parse(args.orderedIds ?? []);
         nextIr.ruleOrder = orderedIds;
       } else if (action === 'delete_ruleset') {
         const itemId = requireString(args, 'itemId');
@@ -517,18 +579,43 @@ export async function executeMcpTool(
               : {}),
           };
         } else {
-          const newBinding = RuleSetBindingSchema.parse({
-            id: itemId,
-            name: typeof args.name === 'string' ? args.name : itemId,
-            target: TargetRefSchema.parse(args.target ?? { kind: 'builtin', target: 'DIRECT' }),
-            enabled: args.enabled !== false,
-            noResolve: args.noResolve !== false,
-            excludedItems: Array.isArray(args.excludedItems) ? args.excludedItems : [],
-            ...(args.excludeTarget
-              ? { excludeTarget: TargetRefSchema.parse(args.excludeTarget) }
-              : {}),
-            sources: { inlineRules: [] },
-          });
+          const catalogEntry = RULESET_CATALOG_BY_ID.get(itemId);
+          const targetOverride = args.target ? TargetRefSchema.parse(args.target) : undefined;
+          let newBinding: RuleSetBinding;
+          if (catalogEntry) {
+            const base = toRuleSetBinding(catalogEntry, targetOverride);
+            newBinding = RuleSetBindingSchema.parse({
+              ...base,
+              ...(typeof args.name === 'string' && args.name.trim() ? { name: args.name.trim() } : {}),
+              ...(typeof args.enabled === 'boolean' ? { enabled: args.enabled } : {}),
+              ...(typeof args.noResolve === 'boolean' ? { noResolve: args.noResolve } : {}),
+              ...(Array.isArray(args.excludedItems)
+                ? { excludedItems: args.excludedItems.filter((x): x is string => typeof x === 'string') }
+                : {}),
+              ...(args.excludeTarget
+                ? { excludeTarget: TargetRefSchema.parse(args.excludeTarget) }
+                : {}),
+            });
+          } else if (args.sources && typeof args.sources === 'object') {
+            newBinding = RuleSetBindingSchema.parse({
+              id: itemId,
+              name: typeof args.name === 'string' ? args.name : itemId,
+              target: targetOverride ?? { kind: 'builtin', target: 'DIRECT' },
+              enabled: args.enabled !== false,
+              noResolve: args.noResolve !== false,
+              excludedItems: Array.isArray(args.excludedItems) ? args.excludedItems : [],
+              ...(args.excludeTarget
+                ? { excludeTarget: TargetRefSchema.parse(args.excludeTarget) }
+                : {}),
+              sources: args.sources,
+            });
+          } else {
+            throw new ApiError(
+              400,
+              `Rule-set "${itemId}" not found in RULESET_CATALOG; supply a valid catalog ID or explicit sources.`,
+              'RULESET_NOT_FOUND',
+            );
+          }
           nextIr.ruleSets.push(newBinding);
         }
       } else if (action === 'delete_custom') {
@@ -922,5 +1009,4 @@ export async function executeMcpTool(
   }
 }
 
-// Keep unused imports clean (resolveEffectiveTemplateIrJson/compileTemplate/parseTemplateIr reserved for future checks)
-export const _mcpHelpersRef = { resolveEffectiveTemplateIrJson, compileTemplate, parseTemplateIr };
+

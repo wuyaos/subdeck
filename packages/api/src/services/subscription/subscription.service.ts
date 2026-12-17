@@ -38,6 +38,24 @@ import {
 } from './params';
 import { resolveProfilePlatform } from './profile-platform';
 
+const PULL_LOG_THROTTLE_MS = 10 * 60 * 1000;
+const PULL_LOG_CACHE_MAX = 4096;
+/** Tracks last written `pull` audit log timestamp per `profileId\0ua` so frequent polling never starves logs. */
+const lastPullLogAtByKey = new Map<string, number>();
+
+function recordPullLogTimestamp(key: string, ts: number): void {
+  if (lastPullLogAtByKey.size >= PULL_LOG_CACHE_MAX) {
+    const oldest = lastPullLogAtByKey.keys().next().value;
+    if (oldest !== undefined) lastPullLogAtByKey.delete(oldest);
+  }
+  lastPullLogAtByKey.set(key, ts);
+}
+
+/** Reset in-memory pull log throttle cache (for deterministic tests). */
+export function resetPullLogThrottleCache(): void {
+  lastPullLogAtByKey.clear();
+}
+
 /** GET/HEAD /sub/:token — full subscription delivery pipeline. */
 export async function handleSubRequest(c: Context<AppHonoEnv>, deps: AppDeps): Promise<Response> {
   const store = resolveStore(deps);
@@ -122,7 +140,13 @@ export async function handleSubRequest(c: Context<AppHonoEnv>, deps: AppDeps): P
     cleaningConfig = cleaningMeta.config;
     cleaningConfigUpdatedAt = cleaningMeta.updatedAt;
   } else {
-    sourceIds = parseJsonArray<string>(profile.sourceIdsJson);
+    const ownSourceIds = parseJsonArray<string>(profile.sourceIdsJson);
+    // V3 default "all enabled sources" compatibility: when poolId is null and no explicit
+    // sourceIds were pinned on the profile, gather all enabled sources (matching preview & MCP).
+    sourceIds =
+      ownSourceIds.length > 0
+        ? ownSourceIds
+        : (await store.sources.listEnabledSourceIds()).map((row) => row.id);
     includeAllManualNodes = profile.includeAllManualNodes === 1;
     manualNodeIds = parseJsonArray<string>(profile.manualNodeIdsJson);
   }
@@ -182,12 +206,8 @@ export async function handleSubRequest(c: Context<AppHonoEnv>, deps: AppDeps): P
   const etagHex = (await sha256Hex(etagSource)).slice(0, 32);
   const etagHeader = `"${etagHex}"`;
 
-  const PULL_LOG_THROTTLE_MS = 10 * 60 * 1000;
   const normalizedUa = ua ? ua.slice(0, 200) : null;
-  const shouldLogPull =
-    !profile.lastAccessAt ||
-    profile.lastAccessUa !== normalizedUa ||
-    now - profile.lastAccessAt >= PULL_LOG_THROTTLE_MS;
+  const throttleKey = `${profile.id}\0${normalizedUa ?? ''}`;
 
   const recordTelemetry = async (status: 200 | 304) => {
     await store.profiles.updateProfile(profile.id, {
@@ -195,7 +215,29 @@ export async function handleSubRequest(c: Context<AppHonoEnv>, deps: AppDeps): P
       lastAccessAt: now,
       lastAccessUa: normalizedUa,
     });
+
+    // Non-starving 10-minute throttle per (profileId, UA): track the timestamp of the last
+    // WRITTEN pull audit log (not lastAccessAt), with cold-isolate DB fallback for CF Workers.
+    let lastLoggedAt = lastPullLogAtByKey.get(throttleKey);
+    if (
+      lastLoggedAt === undefined &&
+      profile.lastAccessAt &&
+      profile.lastAccessUa === normalizedUa &&
+      now - profile.lastAccessAt < PULL_LOG_THROTTLE_MS
+    ) {
+      const latestPull = await store.audit.getLatestAuditLogByCategoryAndTarget('pull', profile.id);
+      if (latestPull) {
+        const detail = parseJsonObject<{ ua?: string | null }>(latestPull.detailJson, {});
+        if ((detail.ua ?? null) === normalizedUa) {
+          lastLoggedAt = latestPull.createdAt;
+          recordPullLogTimestamp(throttleKey, latestPull.createdAt);
+        }
+      }
+    }
+
+    const shouldLogPull = lastLoggedAt === undefined || now - lastLoggedAt >= PULL_LOG_THROTTLE_MS;
     if (shouldLogPull) {
+      recordPullLogTimestamp(throttleKey, now);
       await writeAuditLog(deps.dbRuntime, {
         category: 'pull',
         action: 'sub.pull',

@@ -5,6 +5,7 @@ import { streamSSE } from 'hono/streaming';
 import { ApiError, parseJsonBody } from '../../middleware/error';
 import type { AppDeps, AppHonoEnv, ProbeTargetItem } from '../../types';
 import { scheduleAlertEvaluation } from '../alerts/dispatch';
+import { writeAuditLog } from '../audit';
 import { gatherNodesForCompile } from '../compile';
 import { resolveStore } from './../store';
 import { createDbIpCachePort } from './ip-cache';
@@ -126,6 +127,12 @@ export async function handleProbeRun(c: Context<AppHonoEnv>, deps: AppDeps): Pro
 
       const aliveCount = results.filter((r) => r.alive).length;
       const { skippedDirtyWrite } = await upsertNodeHealthBatch(deps.dbRuntime, results);
+      await writeAuditLog(deps.dbRuntime, {
+        category: 'probe',
+        action: explicitAbort ? 'probe.manual.aborted' : 'probe.manual.done',
+        level: skippedDirtyWrite ? 'warn' : 'info',
+        detail: { total: results.length, alive: aliveCount, skippedDirtyWrite, plugins: pluginIds },
+      });
 
       await stream.writeSSE({
         event: 'done',

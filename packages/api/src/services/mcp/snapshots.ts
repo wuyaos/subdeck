@@ -1,3 +1,4 @@
+import type { AppBatchItem } from '@subdeck/db';
 import {
   type McpSnapshotPayload,
   McpSnapshotPayloadSchema,
@@ -5,7 +6,6 @@ import {
 } from '@subdeck/shared';
 import { ApiError } from '../../middleware/error';
 import type { AppDeps } from '../../types';
-import { writeAuditLog } from '../audit';
 import { resolveStore } from '../store';
 
 /**
@@ -124,7 +124,7 @@ export async function listMcpSnapshotSummaries(
 }
 
 /**
- * Roll back configuration state from a saved `mcp_snapshots` record.
+ * Atomically roll back configuration state from a saved `mcp_snapshots` record via `runBatch`.
  * Strictly NEVER modifies `users`, `source_snapshots`, `node_health`, `ip_cache`,
  * or any token / encrypted credential fields (keeping current rotated tokens intact).
  */
@@ -157,105 +157,128 @@ export async function rollbackMcpSnapshot(
   const currentSrcById = new Map(currentSources.map((s) => [s.id, s]));
   const currentSettingByKey = new Map(currentSettings.map((s) => [s.key, s]));
 
+  const snapTplIds = new Set(payload.templates.map((t) => t.id));
+  const snapProfIds = new Set(payload.profiles.map((p) => p.id));
+
+  const statements: AppBatchItem[] = [];
+
   // 1. Restore global cleaning_config
-  await store.settings.saveCleaningConfig(payload.cleaningConfig, now);
+  statements.push(store.settings.saveCleaningConfig(payload.cleaningConfig, now));
 
   // 2. Restore node_pools
-  await store.pools.deleteAllNodePools();
+  statements.push(store.pools.deleteAllNodePools());
   for (const pool of payload.nodePools) {
-    await store.pools.insertNodePool({ ...pool, updatedAt: now });
+    statements.push(store.pools.insertNodePool({ ...pool, updatedAt: now }));
   }
 
-  // 3. Restore templates (built-in overrides + custom templates; bump revision for ETag invalidation)
-  const snapTplIds = new Set(payload.templates.map((t) => t.id));
-  for (const existing of currentTemplates) {
-    if (existing.isBuiltin === 0 && !snapTplIds.has(existing.id)) {
-      const refs = await store.profiles.listProfileIdsByTemplate(existing.id);
-      if (refs.length === 0) {
-        await store.templates.deleteTemplate(existing.id);
-      }
-    }
-  }
+  // 3. Upsert/restore snapshot templates FIRST so every templateId referenced by profiles exists
   for (const tpl of payload.templates) {
     const cur = currentTplById.get(tpl.id);
     if (cur) {
-      await store.templates.updateTemplate(tpl.id, {
-        name: tpl.name,
-        description: tpl.description,
-        ...(tpl.isBuiltin === 0 ? { irJson: tpl.irJson } : {}),
-        overrideIrJson: tpl.overrideIrJson,
-        overrideBaseHash: tpl.overrideBaseHash,
-        revision: Math.max(cur.revision, tpl.revision) + 1,
-        updatedAt: now,
-      });
+      statements.push(
+        store.templates.updateTemplate(tpl.id, {
+          name: tpl.name,
+          description: tpl.description,
+          ...(tpl.isBuiltin === 0 ? { irJson: tpl.irJson } : {}),
+          overrideIrJson: tpl.overrideIrJson,
+          overrideBaseHash: tpl.overrideBaseHash,
+          revision: Math.max(cur.revision, tpl.revision) + 1,
+          updatedAt: now,
+        }),
+      );
     } else if (tpl.isBuiltin === 0) {
-      await store.templates.insertTemplate({ ...tpl, updatedAt: now });
+      statements.push(store.templates.insertTemplate({ ...tpl, updatedAt: now }));
     }
   }
 
-  // 4. Restore profile non-secret fields ONLY (current tokenHash / tokenEnc / tokenPrefix stay untouched!)
+  // 4. Restore existing profiles' non-secret fields (preserving current tokens) AND remove
+  //    profiles created AFTER the snapshot so template FK constraints never block step 5.
   for (const prof of payload.profiles) {
     if (!currentProfById.has(prof.id)) continue;
-    await store.profiles.updateProfile(prof.id, {
-      name: prof.name,
-      description: prof.description,
-      templateId: prof.templateId,
-      poolId: prof.poolId,
-      sourceIdsJson: prof.sourceIdsJson,
-      includeAllManualNodes: prof.includeAllManualNodes,
-      manualNodeIdsJson: prof.manualNodeIdsJson,
-      defaultTarget: prof.defaultTarget,
-      defaultPlatform: prof.defaultPlatform,
-      queryOverridesJson: prof.queryOverridesJson,
-      enabled: prof.enabled,
-      autoSyncOnFetch: prof.autoSyncOnFetch,
-      updatedAt: now,
-    });
+    statements.push(
+      store.profiles.updateProfile(prof.id, {
+        name: prof.name,
+        description: prof.description,
+        templateId: prof.templateId,
+        poolId: prof.poolId,
+        sourceIdsJson: prof.sourceIdsJson,
+        includeAllManualNodes: prof.includeAllManualNodes,
+        manualNodeIdsJson: prof.manualNodeIdsJson,
+        defaultTarget: prof.defaultTarget,
+        defaultPlatform: prof.defaultPlatform,
+        queryOverridesJson: prof.queryOverridesJson,
+        enabled: prof.enabled,
+        autoSyncOnFetch: prof.autoSyncOnFetch,
+        updatedAt: now,
+      }),
+    );
+  }
+  for (const existing of currentProfiles) {
+    if (!snapProfIds.has(existing.id)) {
+      statements.push(store.profiles.deleteProfile(existing.id));
+    }
   }
 
-  // 5. Restore source non-secret metadata ONLY (current encrypted URLs / proxy creds stay untouched!)
+  // 5. Delete custom templates created AFTER the snapshot (safe now that profiles were reverted)
+  for (const existing of currentTemplates) {
+    if (existing.isBuiltin === 0 && !snapTplIds.has(existing.id)) {
+      statements.push(store.templates.deleteTemplate(existing.id));
+    }
+  }
+
+  // 6. Restore source non-secret metadata ONLY (current encrypted URLs / proxy creds stay untouched!)
   for (const src of payload.sources) {
     if (!currentSrcById.has(src.id)) continue;
-    await store.sources.updateSource(src.id, {
-      name: src.name,
-      enabled: src.enabled,
-      sortOrder: src.sortOrder,
-      prefixTag: src.prefixTag,
-      syncIntervalMin: src.syncIntervalMin,
-      useUpstreamProxy: src.useUpstreamProxy,
-      customUserAgent: src.customUserAgent,
-      updatedAt: now,
-    });
+    statements.push(
+      store.sources.updateSource(src.id, {
+        name: src.name,
+        enabled: src.enabled,
+        sortOrder: src.sortOrder,
+        prefixTag: src.prefixTag,
+        syncIntervalMin: src.syncIntervalMin,
+        useUpstreamProxy: src.useUpstreamProxy,
+        customUserAgent: src.customUserAgent,
+        updatedAt: now,
+      }),
+    );
   }
 
-  // 6. Restore non-secret system_settings (never touching mcp_config or any row with secret_enc)
+  // 7. Restore non-secret system_settings (never touching mcp_config or any row with secret_enc)
   for (const setting of payload.systemSettings) {
     if (setting.key === 'mcp_config' || setting.key === 'cleaning_config') continue;
     const existing = currentSettingByKey.get(setting.key);
     if (existing && existing.secretEnc !== null) continue;
     if (existing) {
-      await store.settings.updateSystemSetting(setting.key, {
-        valueJson: setting.valueJson,
-        updatedAt: now,
-      });
+      statements.push(
+        store.settings.updateSystemSetting(setting.key, {
+          valueJson: setting.valueJson,
+          updatedAt: now,
+        }),
+      );
     } else {
-      await store.settings.insertSystemSetting({
-        key: setting.key,
-        valueJson: setting.valueJson,
-        secretEnc: null,
-        updatedAt: now,
-      });
+      statements.push(
+        store.settings.insertSystemSetting({
+          key: setting.key,
+          valueJson: setting.valueJson,
+          secretEnc: null,
+          updatedAt: now,
+        }),
+      );
     }
   }
 
-  await writeAuditLog(deps.dbRuntime, {
-    category: 'mcp',
-    action: 'snapshot.rollback',
-    targetId: snapshotId,
-    level: 'warn',
-    detail: { snapshotTool: snapRow.toolName, snapshotSummary: snapRow.summary },
-    createdAt: now,
-  });
+  statements.push(
+    store.audit.createAuditLogStatement({
+      category: 'mcp',
+      action: 'snapshot.rollback',
+      targetId: snapshotId,
+      level: 'warn',
+      detail: { snapshotTool: snapRow.toolName, snapshotSummary: snapRow.summary },
+      createdAt: now,
+    }),
+  );
+
+  await deps.dbRuntime.runBatch(statements);
 
   return { ok: true, snapshotId, restoredAt: now };
 }

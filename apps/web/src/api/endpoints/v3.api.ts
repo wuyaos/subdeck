@@ -14,6 +14,7 @@ import { ApiError, request, unwrapArray } from '../request';
 
 export interface InspectedNodeItemDto {
   id: string;
+  dedupKey?: string;
   name: string;
   originalName: string;
   status: 'available' | 'blocked';

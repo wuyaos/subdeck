@@ -127,6 +127,9 @@ function SubDeckConsole() {
           <Route path="/nodes">
             <NodesPoolPage onProbingChange={setProbeRunning} />
           </Route>
+          <Route path="/strategies/rulesets">
+            <StrategyRulesPage schemeIdParam={null} initialView="catalog" />
+          </Route>
           <Route path="/strategies/:schemeId?">
             {(params) => <StrategyRulesPage schemeIdParam={params.schemeId ?? null} />}
           </Route>

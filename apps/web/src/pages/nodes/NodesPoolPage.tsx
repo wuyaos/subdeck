@@ -1,16 +1,22 @@
 import {
   DEFAULT_PROBE_PLUGIN_IDS,
   type InPlaceCleaningConfig,
+  type ManualNodeDto,
   type NodePoolDto,
+  PROBE_DIMENSIONS,
+  PROBE_PLUGIN_CATALOG,
+  type SourceSummaryDto,
 } from '@subdeck/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Activity,
   ChevronDown,
   ChevronUp,
+  Pencil,
   Plus,
   RefreshCw,
   Search,
+  SlidersHorizontal,
   Square,
   Trash2,
 } from 'lucide-react';
@@ -55,17 +61,47 @@ export function NodesPoolPage({
   const [selectedSourceId, setSelectedSourceId] = useState<string | null>(
     () => urlParams.get('source') || null,
   );
-  const [statusTab, setStatusTab] = useState<'available' | 'blocked'>('available');
+  const [statusTab, setStatusTab] = useState<'available' | 'blocked' | 'manual'>('available');
   const [keyword, setKeyword] = useState('');
   const [cleaningOpen, setCleaningOpen] = useState(false);
 
-  // Modals
+  // Sync URL query params when navigating from another page (?pool=... / ?source=...)
+  useEffect(() => {
+    const p = urlParams.get('pool');
+    const s = urlParams.get('source');
+    if (p) {
+      setSelectedPoolId(p);
+      setSelectedSourceId(null);
+    } else if (s) {
+      setSelectedSourceId(s);
+      setSelectedPoolId(null);
+    }
+  }, [urlParams]);
+
+  // Import modal
   const [importOpen, setImportOpen] = useState(false);
   const [importMode, setImportMode] = useState<'subscription' | 'manual_uri'>('subscription');
   const [importName, setImportName] = useState('');
   const [importUrl, setImportUrl] = useState('');
   const [importUris, setImportUris] = useState('');
 
+  // Edit source modal
+  const [editingSource, setEditingSource] = useState<SourceSummaryDto | null>(null);
+  const [editSrcName, setEditSrcName] = useState('');
+  const [editSrcUrl, setEditSrcUrl] = useState('');
+  const [editSrcUa, setEditSrcUa] = useState('');
+  const [editSrcPrefix, setEditSrcPrefix] = useState('');
+  const [editSrcInterval, setEditSrcInterval] = useState(360);
+  const [editSrcProxy, setEditSrcProxy] = useState(false);
+
+  // Edit manual node modal
+  const [editingManual, setEditingManual] = useState<ManualNodeDto | null>(null);
+  const [editManualName, setEditManualName] = useState('');
+  const [editManualServer, setEditManualServer] = useState('');
+  const [editManualPort, setEditManualPort] = useState(443);
+  const [editManualEnabled, setEditManualEnabled] = useState(true);
+
+  // Pool editor modal
   const [poolDialogOpen, setPoolDialogOpen] = useState(false);
   const [editingPool, setEditingPool] = useState<NodePoolDto | null>(null);
   const [poolName, setPoolName] = useState('');
@@ -74,6 +110,11 @@ export function NodesPoolPage({
   const [poolIncludeManual, setPoolIncludeManual] = useState(true);
   const [poolOnlyQuality, setPoolOnlyQuality] = useState(false);
   const [poolRegions, setPoolRegions] = useState('');
+
+  // Probe options dialog
+  const [probeOptsOpen, setProbeOptsOpen] = useState(false);
+  const [selectedPlugins, setSelectedPlugins] = useState<string[]>([...DEFAULT_PROBE_PLUGIN_IDS]);
+  const [probeSpeedTest, setProbeSpeedTest] = useState(false);
 
   const { probing, progress, runProbe, stop } = useProbeStream();
 
@@ -86,6 +127,11 @@ export function NodesPoolPage({
     queryFn: api.listSources,
   });
 
+  const manualNodesQuery = useQuery({
+    queryKey: queryKeys.manualNodes.all(),
+    queryFn: api.listManualNodes,
+  });
+
   const poolsQuery = useQuery({
     queryKey: queryKeys.pools.all(),
     queryFn: api.listPools,
@@ -96,11 +142,29 @@ export function NodesPoolPage({
     queryFn: api.getCleaningConfig,
   });
 
+  const probeSettingsQuery = useQuery({
+    queryKey: queryKeys.settings.probe(),
+    queryFn: api.getProbeSettings,
+  });
+
+  useEffect(() => {
+    const saved = probeSettingsQuery.data?.config.enabledPlugins;
+    if (saved && saved.length > 0) {
+      setSelectedPlugins(saved);
+    }
+  }, [probeSettingsQuery.data?.config.enabledPlugins]);
+
+  // All-available baseline snapshot used to compute per-pool live counts & missing-health badges
+  const allAvailableQuery = useQuery({
+    queryKey: queryKeys.pools.inspect({ status: 'available', limit: 1000 }),
+    queryFn: () => api.inspectNodes({ status: 'available', limit: 1000 }),
+  });
+
   const inspectParams = useMemo(
     () => ({
       ...(selectedPoolId ? { poolId: selectedPoolId } : {}),
       ...(selectedSourceId ? { sourceId: selectedSourceId } : {}),
-      status: statusTab,
+      status: statusTab === 'blocked' ? ('blocked' as const) : ('available' as const),
       ...(keyword.trim() ? { keyword: keyword.trim() } : {}),
       limit: 500,
     }),
@@ -110,6 +174,7 @@ export function NodesPoolPage({
   const inspectQuery = useQuery({
     queryKey: queryKeys.pools.inspect(inspectParams),
     queryFn: () => api.inspectNodes(inspectParams),
+    enabled: statusTab !== 'manual',
   });
 
   const toggleSourceMut = useMutation({
@@ -118,6 +183,26 @@ export function NodesPoolPage({
     onSuccess: () => invalidateNodePoolQueries(qc),
     onError: (err) =>
       toast.error('更新订阅源失败', err instanceof Error ? err.message : String(err)),
+  });
+
+  const editSourceMut = useMutation({
+    mutationFn: async () => {
+      if (!editingSource) return;
+      return api.updateSource(editingSource.id, {
+        name: editSrcName.trim() || editingSource.name,
+        ...(editSrcUrl.trim() ? { url: editSrcUrl.trim() } : {}),
+        customUserAgent: editSrcUa.trim() || null,
+        prefixTag: editSrcPrefix.trim() || null,
+        syncIntervalMin: Math.max(5, Number(editSrcInterval) || 360),
+        useUpstreamProxy: editSrcProxy,
+      });
+    },
+    onSuccess: () => {
+      invalidateNodePoolQueries(qc);
+      setEditingSource(null);
+      toast.success('订阅源配置已更新');
+    },
+    onError: (err) => toast.error('更新失败', err instanceof Error ? err.message : String(err)),
   });
 
   const syncSourceMut = useMutation({
@@ -139,6 +224,48 @@ export function NodesPoolPage({
     onError: (err) => toast.error('删除失败', err instanceof Error ? err.message : String(err)),
   });
 
+  const updateManualMut = useMutation({
+    mutationFn: async () => {
+      if (!editingManual) return;
+      const detail = await api.getManualNode(editingManual.id);
+      if (!detail.config) {
+        return api.updateManualNode(editingManual.id, { enabled: editManualEnabled });
+      }
+      return api.updateManualNode(editingManual.id, {
+        enabled: editManualEnabled,
+        config: {
+          ...detail.config,
+          name: editManualName.trim() || detail.name,
+          server: editManualServer.trim() || detail.server,
+          port: Math.min(65535, Math.max(1, Number(editManualPort) || detail.port)),
+        },
+      });
+    },
+    onSuccess: () => {
+      invalidateNodePoolQueries(qc);
+      setEditingManual(null);
+      toast.success('自建节点已更新');
+    },
+    onError: (err) =>
+      toast.error('更新自建节点失败', err instanceof Error ? err.message : String(err)),
+  });
+
+  const toggleManualMut = useMutation({
+    mutationFn: ({ id, enabled }: { id: string; enabled: boolean }) =>
+      api.updateManualNode(id, { enabled }),
+    onSuccess: () => invalidateNodePoolQueries(qc),
+    onError: (err) => toast.error('更新失败', err instanceof Error ? err.message : String(err)),
+  });
+
+  const deleteManualMut = useMutation({
+    mutationFn: (id: string) => api.deleteManualNode(id),
+    onSuccess: () => {
+      invalidateNodePoolQueries(qc);
+      toast.success('已删除自建节点');
+    },
+    onError: (err) => toast.error('删除失败', err instanceof Error ? err.message : String(err)),
+  });
+
   const patchCleaningMut = useMutation({
     mutationFn: (patch: Partial<InPlaceCleaningConfig>) => api.patchCleaningConfig(patch),
     onSuccess: () => {
@@ -153,7 +280,8 @@ export function NodesPoolPage({
   const importMut = useMutation({
     mutationFn: async () => {
       if (importMode === 'subscription') {
-        const created = await api.createSource({
+        // Backend `createSource` already performs the initial sync automatically
+        await api.createSource({
           name: importName.trim() || undefined,
           kind: 'subscription',
           url: importUrl.trim(),
@@ -162,7 +290,6 @@ export function NodesPoolPage({
           useUpstreamProxy: false,
           sortOrder: 0,
         });
-        await api.syncSource(created.id);
       } else {
         await api.importManualNodesUri({
           input: importUris.trim(),
@@ -226,9 +353,54 @@ export function NodesPoolPage({
   });
 
   const sources = sourcesQuery.data ?? [];
+  const manualNodes = manualNodesQuery.data ?? [];
   const pools = poolsQuery.data ?? [];
   const cleaning = cleaningQuery.data?.config;
   const inspected = inspectQuery.data;
+
+  // Compute live available node count & missing-health warning for EVERY pool card
+  const poolStatsById = useMemo(() => {
+    const items = allAvailableQuery.data?.items ?? [];
+    const map = new Map<string, { count: number; missingHealth: number }>();
+    for (const pool of pools) {
+      const srcAllow = new Set(pool.sourceIds);
+      const regAllow = new Set(pool.regions.map((r) => r.toUpperCase()));
+      const regEx = new Set(pool.excludeRegions.map((r) => r.toUpperCase()));
+      let count = 0;
+      let missingHealth = 0;
+      for (const n of items) {
+        if (n.isManual) {
+          if (!pool.includeAllManualNodes && !pool.manualNodeIds.includes(n.id)) continue;
+        } else if (srcAllow.size > 0 && !srcAllow.has(n.sourceId)) {
+          continue;
+        }
+        const region = (n.region ?? '').toUpperCase();
+        if (regAllow.size > 0 && (!region || !regAllow.has(region))) continue;
+        if (regEx.size > 0 && region && regEx.has(region)) continue;
+        if (pool.onlyQuality && !n.isManual) {
+          if (!n.health?.ispType) {
+            missingHealth += 1;
+            continue;
+          }
+          if (n.health.ispType !== 'residential') continue;
+        }
+        count += 1;
+      }
+      map.set(pool.id, { count, missingHealth });
+    }
+    return map;
+  }, [pools, allAvailableQuery.data?.items]);
+
+  const filteredManualNodes = useMemo(() => {
+    const kw = keyword.trim().toLowerCase();
+    if (!kw) return manualNodes;
+    return manualNodes.filter(
+      (m) =>
+        m.name.toLowerCase().includes(kw) ||
+        m.server.toLowerCase().includes(kw) ||
+        m.protocol.toLowerCase().includes(kw),
+    );
+  }, [manualNodes, keyword]);
 
   const activeCleanSwitches = cleaning
     ? [
@@ -238,6 +410,24 @@ export function NodesPoolPage({
         cleaning.preserveManualName,
       ].filter(Boolean).length
     : 0;
+
+  const openEditSource = (src: SourceSummaryDto) => {
+    setEditingSource(src);
+    setEditSrcName(src.name);
+    setEditSrcUrl('');
+    setEditSrcUa(src.customUserAgent ?? '');
+    setEditSrcPrefix(src.prefixTag ?? '');
+    setEditSrcInterval(src.syncIntervalMin);
+    setEditSrcProxy(src.useUpstreamProxy);
+  };
+
+  const openEditManual = (mn: ManualNodeDto) => {
+    setEditingManual(mn);
+    setEditManualName(mn.name);
+    setEditManualServer(mn.server);
+    setEditManualPort(mn.port);
+    setEditManualEnabled(mn.enabled);
+  };
 
   const openCreatePool = () => {
     setEditingPool(null);
@@ -270,6 +460,24 @@ export function NodesPoolPage({
     e.preventDefault();
     if (!poolName.trim()) return;
     savePoolMut.mutate();
+  };
+
+  const togglePlugin = (id: string) => {
+    setSelectedPlugins((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
+    );
+  };
+
+  const triggerProbe = (sourceIds?: string[], totalHint?: number) => {
+    const plugins = selectedPlugins.length > 0 ? selectedPlugins : [...DEFAULT_PROBE_PLUGIN_IDS];
+    void runProbe(
+      {
+        ...(sourceIds ? { sourceIds } : {}),
+        speedTest: probeSpeedTest,
+      },
+      plugins,
+      totalHint ?? inspected?.counts.available ?? 0,
+    );
   };
 
   const selectedPoolObj = pools.find((p) => p.id === selectedPoolId) ?? null;
@@ -318,6 +526,7 @@ export function NodesPoolPage({
                         onClick={() => {
                           setSelectedPoolId(null);
                           setSelectedSourceId((prev) => (prev === src.id ? null : src.id));
+                          if (statusTab === 'manual') setStatusTab('available');
                         }}
                         className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 text-left"
                       >
@@ -326,9 +535,11 @@ export function NodesPoolPage({
                             'h-1.5 w-1.5 shrink-0 rounded-full',
                             !src.enabled
                               ? 'bg-slate-400'
-                              : isFallback || src.lastStatus === 'error'
-                                ? 'bg-amber-500'
-                                : 'bg-emerald-500',
+                              : src.lastStatus === 'error'
+                                ? 'bg-rose-500'
+                                : isFallback
+                                  ? 'bg-amber-500'
+                                  : 'bg-emerald-500',
                           )}
                         />
                         <span className="truncate text-xs font-semibold text-slate-900 dark:text-slate-100">
@@ -368,15 +579,11 @@ export function NodesPoolPage({
                         size="xs"
                         variant="ghost"
                         items={[
+                          { label: '编辑订阅源', onSelect: () => openEditSource(src) },
                           { label: '立即同步', onSelect: () => syncSourceMut.mutate(src.id) },
                           {
                             label: '仅测活此源',
-                            onSelect: () =>
-                              void runProbe(
-                                { sourceIds: [src.id] },
-                                [...DEFAULT_PROBE_PLUGIN_IDS],
-                                src.nodeCount,
-                              ),
+                            onSelect: () => triggerProbe([src.id], src.nodeCount),
                             disabled: probing,
                           },
                           {
@@ -413,16 +620,16 @@ export function NodesPoolPage({
             }
           />
           <div className="v3-master-scroll flex flex-col gap-1.5 p-2">
-            {/* Implicit "All Available" selection */}
             <button
               type="button"
               onClick={() => {
                 setSelectedPoolId(null);
                 setSelectedSourceId(null);
+                if (statusTab === 'manual') setStatusTab('available');
               }}
               className={cn(
                 'flex cursor-pointer items-center justify-between rounded-lg border px-2.5 py-2 text-left transition-colors',
-                !selectedPoolId && !selectedSourceId
+                !selectedPoolId && !selectedSourceId && statusTab !== 'manual'
                   ? 'border-indigo-500/60 bg-indigo-500/5'
                   : 'border-slate-200 bg-white hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-slate-700',
               )}
@@ -435,13 +642,18 @@ export function NodesPoolPage({
                   聚合全部启用源 + 自建节点
                 </p>
               </div>
-              <SemanticBadge tone="indigo">默认</SemanticBadge>
+              <SemanticBadge tone="indigo">
+                {allAvailableQuery.data?.counts.available ?? 0}
+              </SemanticBadge>
             </button>
 
             {pools.map((pool) => {
               const active = selectedPoolId === pool.id;
+              const stats = poolStatsById.get(pool.id);
               const showMissingHealth =
-                active && pool.onlyQuality && (inspected?.poolMissingHealthCount ?? 0) > 0;
+                pool.onlyQuality &&
+                ((stats?.missingHealth ?? 0) > 0 ||
+                  (active && (inspected?.poolMissingHealthCount ?? 0) > 0));
               return (
                 <div
                   key={pool.id}
@@ -458,6 +670,7 @@ export function NodesPoolPage({
                       onClick={() => {
                         setSelectedSourceId(null);
                         setSelectedPoolId(pool.id);
+                        if (statusTab === 'manual') setStatusTab('available');
                       }}
                       className="min-w-0 flex-1 cursor-pointer text-left"
                     >
@@ -465,6 +678,9 @@ export function NodesPoolPage({
                         {pool.name}
                       </p>
                     </button>
+                    <span className="font-mono text-[11px] text-slate-500">
+                      {stats?.count ?? 0}
+                    </span>
                     <V3Dropdown
                       label="操作"
                       size="xs"
@@ -500,13 +716,21 @@ export function NodesPoolPage({
         <PanelCard>
           <PanelHead
             title={
-              selectedPoolObj
-                ? `节点池 · ${selectedPoolObj.name}`
-                : selectedSourceId
-                  ? `订阅源 · ${sources.find((s) => s.id === selectedSourceId)?.name ?? ''}`
-                  : '全部洗后节点'
+              statusTab === 'manual'
+                ? '自建节点管理'
+                : selectedPoolObj
+                  ? `节点池 · ${selectedPoolObj.name}`
+                  : selectedSourceId
+                    ? `订阅源 · ${sources.find((s) => s.id === selectedSourceId)?.name ?? ''}`
+                    : '全部洗后节点'
             }
-            count={inspected ? `${inspected.counts.available}/${inspected.counts.input}` : '...'}
+            count={
+              statusTab === 'manual'
+                ? manualNodes.length
+                : inspected
+                  ? `${inspected.counts.available}/${inspected.counts.input}`
+                  : '...'
+            }
             right={
               <div className="flex flex-wrap items-center gap-1.5">
                 <V3Button variant="secondary" size="xs" onClick={() => setCleaningOpen((v) => !v)}>
@@ -516,6 +740,16 @@ export function NodesPoolPage({
                   ) : (
                     <ChevronDown className="h-3 w-3" />
                   )}
+                </V3Button>
+
+                <V3Button
+                  variant="ghost"
+                  size="xs"
+                  title="选择测活插件与测速选项"
+                  onClick={() => setProbeOptsOpen(true)}
+                >
+                  <SlidersHorizontal className="h-3 w-3" />
+                  <span>插件 ({selectedPlugins.length})</span>
                 </V3Button>
 
                 {probing ? (
@@ -528,9 +762,8 @@ export function NodesPoolPage({
                     variant="primary"
                     size="xs"
                     onClick={() =>
-                      void runProbe(
-                        selectedSourceId ? { sourceIds: [selectedSourceId] } : {},
-                        [...DEFAULT_PROBE_PLUGIN_IDS],
+                      triggerProbe(
+                        selectedSourceId ? [selectedSourceId] : undefined,
                         inspected?.counts.available ?? 0,
                       )
                     }
@@ -543,7 +776,7 @@ export function NodesPoolPage({
             }
           />
 
-          {/* Toolbar: [可用 | 已拦截] + Search */}
+          {/* Toolbar: [可用 | 已拦截 | 自建] + Search */}
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-3 py-2 dark:border-slate-800">
             <div className="inline-flex rounded-lg bg-slate-100 p-0.5 dark:bg-slate-800">
               <button
@@ -556,7 +789,8 @@ export function NodesPoolPage({
                     : 'text-slate-500 hover:text-slate-800 dark:text-slate-400',
                 )}
               >
-                可用 ({inspected?.counts.available ?? 0})
+                可用 ({inspected?.counts.available ?? allAvailableQuery.data?.counts.available ?? 0}
+                )
               </button>
               <button
                 type="button"
@@ -568,7 +802,19 @@ export function NodesPoolPage({
                     : 'text-slate-500 hover:text-slate-800 dark:text-slate-400',
                 )}
               >
-                已拦截 ({inspected?.counts.blocked ?? 0})
+                已拦截 ({inspected?.counts.blocked ?? allAvailableQuery.data?.counts.blocked ?? 0})
+              </button>
+              <button
+                type="button"
+                onClick={() => setStatusTab('manual')}
+                className={cn(
+                  'cursor-pointer rounded-md px-2.5 py-1 text-xs font-medium transition-colors',
+                  statusTab === 'manual'
+                    ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-slate-100'
+                    : 'text-slate-500 hover:text-slate-800 dark:text-slate-400',
+                )}
+              >
+                自建 ({manualNodes.length})
               </button>
             </div>
 
@@ -650,8 +896,8 @@ export function NodesPoolPage({
             </div>
           )}
 
-          {/* Diagnostics warning banner (e.g. onlyQuality missing health data) */}
-          {inspected && inspected.diagnostics.length > 0 && (
+          {/* Diagnostics warning banner */}
+          {statusTab !== 'manual' && inspected && inspected.diagnostics.length > 0 && (
             <div className="space-y-1 border-b border-amber-500/25 bg-amber-500/8 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">
               {inspected.diagnostics.map((d) => (
                 <p key={`${d.code}-${d.message}`}>
@@ -662,98 +908,170 @@ export function NodesPoolPage({
             </div>
           )}
 
-          {/* 4-Column High-Signal Node Table */}
-          <section className="v3-table-wrap max-h-[68vh]" aria-label="清洗后节点明细表">
-            <table className="v3-table">
-              <thead>
-                <tr>
-                  <th>洗后节点名称</th>
-                  <th>来源与协议</th>
-                  <th>{statusTab === 'blocked' ? '拦截原因' : 'IP 属性与解锁'}</th>
-                  <th className="text-right">延迟状态</th>
-                </tr>
-              </thead>
-              <tbody>
-                {inspectQuery.isLoading ? (
+          {/* Manual Nodes Management Table */}
+          {statusTab === 'manual' ? (
+            <section className="v3-table-wrap max-h-[68vh]" aria-label="自建节点管理表">
+              <table className="v3-table">
+                <thead>
                   <tr>
-                    <td colSpan={4} className="py-8 text-center text-xs text-slate-400">
-                      正在加载节点池...
-                    </td>
+                    <th>自建节点名称</th>
+                    <th>协议与地址</th>
+                    <th>启停</th>
+                    <th className="text-right">操作</th>
                   </tr>
-                ) : (inspected?.items.length ?? 0) === 0 ? (
-                  <tr>
-                    <td colSpan={4} className="py-8 text-center text-xs text-slate-400">
-                      {statusTab === 'blocked' ? '当前无被拦截节点' : '暂无匹配节点'}
-                    </td>
-                  </tr>
-                ) : (
-                  inspected?.items.map((node) => {
-                    const aiUnlocked = ['openai', 'claude', 'gemini', 'copilot'].some(
-                      (id) => node.health?.checks[id]?.ok,
-                    );
-                    const streamUnlocked = ['netflix', 'disney', 'youtube'].some(
-                      (id) => node.health?.checks[id]?.ok,
-                    );
-                    return (
+                </thead>
+                <tbody>
+                  {filteredManualNodes.length === 0 ? (
+                    <tr>
+                      <td colSpan={4} className="py-8 text-center text-xs text-slate-400">
+                        暂无自建节点，可点击左侧「导入 → 自建节点 URI」批量添加。
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredManualNodes.map((mn) => (
                       <tr
-                        key={`${node.status}-${node.id}`}
+                        key={mn.id}
                         className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40"
                       >
-                        <td data-label="洗后节点名称">
-                          <div className="flex min-w-0 items-center gap-1.5">
-                            <span className="truncate font-medium text-slate-900 dark:text-slate-100">
-                              {node.name}
-                            </span>
-                            {node.multiplier !== undefined && node.multiplier > 1 && (
-                              <SemanticBadge tone="amber">{node.multiplier}x</SemanticBadge>
-                            )}
-                          </div>
+                        <td data-label="自建节点名称" className="font-medium">
+                          {mn.name}
                         </td>
-                        <td data-label="来源与协议">
+                        <td data-label="协议与地址">
                           <div className="flex items-center gap-1.5">
-                            <span className="truncate text-slate-600 dark:text-slate-300">
-                              {node.sourceName}
-                            </span>
-                            <SemanticBadge tone="neutral">
-                              {node.protocol.toUpperCase()}
-                            </SemanticBadge>
+                            <SemanticBadge tone="neutral">{mn.protocol.toUpperCase()}</SemanticBadge>
+                            <code className="font-mono text-[11px] text-slate-500">
+                              {mn.server}:{mn.port}
+                            </code>
                           </div>
                         </td>
-                        <td data-label={statusTab === 'blocked' ? '拦截原因' : 'IP 属性与解锁'}>
-                          {statusTab === 'blocked' ? (
-                            <SemanticBadge tone="rose">
-                              {node.blockReason ?? '已过滤'}
-                            </SemanticBadge>
-                          ) : (
-                            <div className="flex flex-wrap items-center gap-1">
-                              {node.isManual && <SemanticBadge tone="indigo">自建</SemanticBadge>}
-                              {node.health?.ispType === 'residential' && (
-                                <SemanticBadge tone="emerald">家宽</SemanticBadge>
-                              )}
-                              {node.health?.isNativeIp && (
-                                <SemanticBadge tone="emerald">原生</SemanticBadge>
-                              )}
-                              {aiUnlocked && <SemanticBadge tone="violet">AI</SemanticBadge>}
-                              {streamUnlocked && <SemanticBadge tone="sky">流媒体</SemanticBadge>}
-                              {!node.isManual && !node.health && (
-                                <span className="text-[11px] text-slate-400">—</span>
-                              )}
-                            </div>
-                          )}
-                        </td>
-                        <td data-label="延迟状态" className="text-right">
-                          <SignalBars
-                            alive={node.health?.alive}
-                            latencyMs={node.health?.latencyMs}
+                        <td data-label="启停">
+                          <V3Switch
+                            checked={mn.enabled}
+                            ariaLabel={`启停自建节点 ${mn.name}`}
+                            onCheckedChange={(enabled) =>
+                              toggleManualMut.mutate({ id: mn.id, enabled })
+                            }
                           />
                         </td>
+                        <td data-label="操作" className="text-right">
+                          <div className="inline-flex items-center gap-1">
+                            <V3Button
+                              variant="ghost"
+                              size="xs"
+                              onClick={() => openEditManual(mn)}
+                            >
+                              <Pencil className="h-3 w-3" />
+                              <span>编辑</span>
+                            </V3Button>
+                            <V3Button
+                              variant="danger"
+                              size="xs"
+                              onClick={() => deleteManualMut.mutate(mn.id)}
+                            >
+                              <Trash2 className="h-3 w-3" />
+                            </V3Button>
+                          </div>
+                        </td>
                       </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
-          </section>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </section>
+          ) : (
+            /* 4-Column High-Signal Node Table */
+            <section className="v3-table-wrap max-h-[68vh]" aria-label="清洗后节点明细表">
+              <table className="v3-table">
+                <thead>
+                  <tr>
+                    <th>洗后节点名称</th>
+                    <th>来源与协议</th>
+                    <th>{statusTab === 'blocked' ? '拦截原因' : 'IP 属性与解锁'}</th>
+                    <th className="text-right">延迟状态</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {inspectQuery.isLoading ? (
+                    <tr>
+                      <td colSpan={4} className="py-8 text-center text-xs text-slate-400">
+                        正在加载节点池...
+                      </td>
+                    </tr>
+                  ) : (inspected?.items.length ?? 0) === 0 ? (
+                    <tr>
+                      <td colSpan={4} className="py-8 text-center text-xs text-slate-400">
+                        {statusTab === 'blocked' ? '当前无被拦截节点' : '暂无匹配节点'}
+                      </td>
+                    </tr>
+                  ) : (
+                    inspected?.items.map((node) => {
+                      const aiUnlocked = ['openai', 'claude', 'gemini', 'copilot'].some(
+                        (id) => node.health?.checks[id]?.ok,
+                      );
+                      const streamUnlocked = ['netflix', 'disney', 'youtube'].some(
+                        (id) => node.health?.checks[id]?.ok,
+                      );
+                      return (
+                        <tr
+                          key={`${node.status}-${node.id}`}
+                          className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40"
+                        >
+                          <td data-label="洗后节点名称">
+                            <div className="flex min-w-0 items-center gap-1.5">
+                              <span className="truncate font-medium text-slate-900 dark:text-slate-100">
+                                {node.name}
+                              </span>
+                              {node.multiplier !== undefined && node.multiplier > 1 && (
+                                <SemanticBadge tone="amber">{node.multiplier}x</SemanticBadge>
+                              )}
+                            </div>
+                          </td>
+                          <td data-label="来源与协议">
+                            <div className="flex items-center gap-1.5">
+                              <span className="truncate text-slate-600 dark:text-slate-300">
+                                {node.sourceName}
+                              </span>
+                              <SemanticBadge tone="neutral">
+                                {node.protocol.toUpperCase()}
+                              </SemanticBadge>
+                            </div>
+                          </td>
+                          <td data-label={statusTab === 'blocked' ? '拦截原因' : 'IP 属性与解锁'}>
+                            {statusTab === 'blocked' ? (
+                              <SemanticBadge tone="rose">
+                                {node.blockReason ?? '已过滤'}
+                              </SemanticBadge>
+                            ) : (
+                              <div className="flex flex-wrap items-center gap-1">
+                                {node.isManual && <SemanticBadge tone="indigo">自建</SemanticBadge>}
+                                {node.health?.ispType === 'residential' && (
+                                  <SemanticBadge tone="emerald">家宽</SemanticBadge>
+                                )}
+                                {node.health?.isNativeIp && (
+                                  <SemanticBadge tone="emerald">原生</SemanticBadge>
+                                )}
+                                {aiUnlocked && <SemanticBadge tone="violet">AI</SemanticBadge>}
+                                {streamUnlocked && <SemanticBadge tone="sky">流媒体</SemanticBadge>}
+                                {!node.isManual && !node.health && (
+                                  <span className="text-[11px] text-slate-400">—</span>
+                                )}
+                              </div>
+                            )}
+                          </td>
+                          <td data-label="延迟状态" className="text-right">
+                            <SignalBars
+                              alive={node.health?.alive}
+                              latencyMs={node.health?.latencyMs}
+                            />
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </section>
+          )}
         </PanelCard>
       </div>
 
@@ -832,6 +1150,233 @@ export function NodesPoolPage({
             </V3Button>
           </div>
         </form>
+      </V3Dialog>
+
+      {/* Edit Existing Subscription Source Dialog */}
+      <V3Dialog
+        open={Boolean(editingSource)}
+        onOpenChange={(open) => {
+          if (!open) setEditingSource(null);
+        }}
+        title="编辑订阅源"
+      >
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            editSourceMut.mutate();
+          }}
+          className="space-y-3"
+        >
+          <div className="space-y-1">
+            <label htmlFor="edit-src-name" className="block text-[11px] text-slate-500">
+              订阅源名称
+            </label>
+            <input
+              id="edit-src-name"
+              required
+              className="v3-input w-full"
+              value={editSrcName}
+              onChange={(e) => setEditSrcName(e.target.value)}
+            />
+          </div>
+          <div className="space-y-1">
+            <label htmlFor="edit-src-url" className="block text-[11px] text-slate-500">
+              替换订阅链接（留空保留原加密链接）
+            </label>
+            <input
+              id="edit-src-url"
+              type="url"
+              className="v3-input w-full font-mono"
+              value={editSrcUrl}
+              onChange={(e) => setEditSrcUrl(e.target.value)}
+              placeholder="留空则保持不变"
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <div className="space-y-1">
+              <label htmlFor="edit-src-prefix" className="block text-[11px] text-slate-500">
+                节点前缀标签（可选）
+              </label>
+              <input
+                id="edit-src-prefix"
+                className="v3-input w-full"
+                value={editSrcPrefix}
+                onChange={(e) => setEditSrcPrefix(e.target.value)}
+              />
+            </div>
+            <div className="space-y-1">
+              <label htmlFor="edit-src-interval" className="block text-[11px] text-slate-500">
+                自动同步间隔（分钟）
+              </label>
+              <input
+                id="edit-src-interval"
+                type="number"
+                min={5}
+                max={43200}
+                className="v3-input w-full font-mono"
+                value={editSrcInterval}
+                onChange={(e) => setEditSrcInterval(Number(e.target.value))}
+              />
+            </div>
+          </div>
+          <div className="space-y-1">
+            <label htmlFor="edit-src-ua" className="block text-[11px] text-slate-500">
+              自定义 User-Agent（留空跟随全局设置）
+            </label>
+            <input
+              id="edit-src-ua"
+              className="v3-input w-full font-mono"
+              value={editSrcUa}
+              onChange={(e) => setEditSrcUa(e.target.value)}
+            />
+          </div>
+          <V3Switch
+            checked={editSrcProxy}
+            label="拉取此源时使用全局上游代理"
+            onCheckedChange={setEditSrcProxy}
+          />
+          <div className="flex justify-end gap-2 pt-2">
+            <V3Button variant="secondary" onClick={() => setEditingSource(null)}>
+              取消
+            </V3Button>
+            <V3Button type="submit" variant="primary" disabled={editSourceMut.isPending}>
+              {editSourceMut.isPending ? '保存中...' : '保存修改'}
+            </V3Button>
+          </div>
+        </form>
+      </V3Dialog>
+
+      {/* Edit Manual Node Dialog */}
+      <V3Dialog
+        open={Boolean(editingManual)}
+        onOpenChange={(open) => {
+          if (!open) setEditingManual(null);
+        }}
+        title="编辑自建节点"
+      >
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            updateManualMut.mutate();
+          }}
+          className="space-y-3"
+        >
+          <div className="space-y-1">
+            <label htmlFor="edit-mn-name" className="block text-[11px] text-slate-500">
+              节点名称
+            </label>
+            <input
+              id="edit-mn-name"
+              required
+              className="v3-input w-full"
+              value={editManualName}
+              onChange={(e) => setEditManualName(e.target.value)}
+            />
+          </div>
+          <div className="grid grid-cols-3 gap-2">
+            <div className="col-span-2 space-y-1">
+              <label htmlFor="edit-mn-srv" className="block text-[11px] text-slate-500">
+                服务器地址
+              </label>
+              <input
+                id="edit-mn-srv"
+                required
+                className="v3-input w-full font-mono"
+                value={editManualServer}
+                onChange={(e) => setEditManualServer(e.target.value)}
+              />
+            </div>
+            <div className="space-y-1">
+              <label htmlFor="edit-mn-port" className="block text-[11px] text-slate-500">
+                端口
+              </label>
+              <input
+                id="edit-mn-port"
+                type="number"
+                min={1}
+                max={65535}
+                required
+                className="v3-input w-full font-mono"
+                value={editManualPort}
+                onChange={(e) => setEditManualPort(Number(e.target.value))}
+              />
+            </div>
+          </div>
+          <V3Switch
+            checked={editManualEnabled}
+            label="启用此自建节点"
+            onCheckedChange={setEditManualEnabled}
+          />
+          <div className="flex justify-end gap-2 pt-2">
+            <V3Button variant="secondary" onClick={() => setEditingManual(null)}>
+              取消
+            </V3Button>
+            <V3Button type="submit" variant="primary" disabled={updateManualMut.isPending}>
+              {updateManualMut.isPending ? '保存中...' : '保存修改'}
+            </V3Button>
+          </div>
+        </form>
+      </V3Dialog>
+
+      {/* Probe Plugin Options Dialog */}
+      <V3Dialog
+        open={probeOptsOpen}
+        onOpenChange={setProbeOptsOpen}
+        title="测活插件与测速选项"
+        description="选择手动触发测活时启用的解锁与诊断插件集。"
+      >
+        <div className="space-y-3 text-xs">
+          <div className="flex items-center justify-between">
+            <V3Switch
+              checked={probeSpeedTest}
+              label="附带带宽测速（仅手动生效，定时巡检始终关闭）"
+              onCheckedChange={setProbeSpeedTest}
+            />
+            <V3Button
+              size="xs"
+              variant="ghost"
+              onClick={() => setSelectedPlugins([...DEFAULT_PROBE_PLUGIN_IDS])}
+            >
+              恢复默认
+            </V3Button>
+          </div>
+          <div className="max-h-[300px] space-y-2 overflow-y-auto pr-1">
+            {PROBE_DIMENSIONS.map((dim) => {
+              const items = PROBE_PLUGIN_CATALOG.filter((p) => p.category === dim.id);
+              if (items.length === 0) return null;
+              return (
+                <div key={dim.id} className="space-y-1">
+                  <p className="text-[11px] font-semibold text-slate-500">{dim.label}</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {items.map((p) => {
+                      const active = selectedPlugins.includes(p.id);
+                      return (
+                        <button
+                          key={p.id}
+                          type="button"
+                          onClick={() => togglePlugin(p.id)}
+                          className={cn(
+                            'cursor-pointer rounded-md border px-2 py-1 text-[11px] transition-colors',
+                            active
+                              ? 'border-indigo-500 bg-indigo-500/12 text-indigo-700 dark:text-indigo-300'
+                              : 'border-slate-200 text-slate-600 dark:border-slate-700 dark:text-slate-300',
+                          )}
+                        >
+                          {p.name}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <V3Button variant="secondary" onClick={() => setProbeOptsOpen(false)}>
+              完成
+            </V3Button>
+          </div>
+        </div>
       </V3Dialog>
 
       {/* Virtual Node Pool Editor Dialog */}

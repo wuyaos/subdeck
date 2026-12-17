@@ -7,8 +7,10 @@ import {
   type StrategyExportV3,
 } from '@subdeck/shared';
 import type { ProfileDetailDto, TemplateDetailDto } from '@subdeck/shared/models';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createApp } from '../src/app';
+import { evaluateAndDispatchAlerts } from '../src/services/alerts/dispatch';
+import { resetPullLogThrottleCache } from '../src/services/subscription/subscription.service';
 
 const SAMPLE_SUB_YAML = `
 proxies:
@@ -334,6 +336,433 @@ describe('V3 Stage 2: orthogonal APIs, builtin overrides, ETag, pull log throttl
       expect(replaceRes.status).toBe(200);
       const replaceBody = (await replaceRes.json()) as { ok: boolean; warnings: string[] };
       expect(replaceBody.warnings.length).toBeGreaterThan(0);
+    } finally {
+      dbRuntime.close?.();
+    }
+  });
+
+  it('P0 #1: profile with poolId=null and empty sourceIds falls back to all enabled sources on /sub/:token', async () => {
+    const { app, dbRuntime, headers } = await createAuthedTestEnv();
+    try {
+      const srcRes = await app.request('/api/sources', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          name: 'Default Airport',
+          kind: 'subscription',
+          url: 'https://airport.example.com/sub',
+          syncNow: true,
+        }),
+      });
+      expect(srcRes.status).toBe(201);
+
+      // Default OutputsPage creation shape: no poolId and empty sourceIds
+      const profRes = await app.request('/api/profiles', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          name: 'Default All Sources',
+          templateId: 'builtin-youko-standard',
+          defaultTarget: 'mihomo',
+          poolId: null,
+          sourceIds: [],
+        }),
+      });
+      expect(profRes.status).toBe(201);
+      const prof = (await profRes.json()) as ProfileDetailDto;
+
+      const subRes = await app.request(`/sub/${prof.token}?target=mihomo`, {
+        headers: { 'User-Agent': 'clash-verge/v2.0.0' },
+      });
+      expect(subRes.status).toBe(200);
+      const yaml = await subRes.text();
+      expect(yaml).toContain('HK 01');
+      expect(yaml).toContain('JP 01');
+    } finally {
+      dbRuntime.close?.();
+    }
+  });
+
+  it('P0 #2 & P1 #6: config-v3 masks alertWebhookUrl, imports systemSettings, rolls back atomically on invalid FK, resets builtin overrides, and never stores redacted manual credentials', async () => {
+    const { app, dbRuntime, headers } = await createAuthedTestEnv();
+    try {
+      // Configure probe webhook URL + a source + a manual node + modify built-in template
+      const putProbe = await app.request('/api/settings/probe', {
+        method: 'PUT',
+        headers,
+        body: JSON.stringify({
+          enabled: false,
+          cron: '0 4 * * *',
+          alertWebhookUrl: 'https://api.telegram.org/bot12345:SUPER_SECRET_TOKEN/sendMessage?chat_id=1',
+          alertOnExpiryDays: 5,
+        }),
+      });
+      expect(putProbe.status).toBe(200);
+
+      const srcRes = await app.request('/api/sources', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          name: 'Keep Me Airport',
+          kind: 'subscription',
+          url: 'https://keep.example.com/sub?k=v',
+          syncNow: true,
+        }),
+      });
+      expect(srcRes.status).toBe(201);
+
+      const manRes = await app.request('/api/manual-nodes/import-uri', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          input: 'trojan://my-real-secret-pass@manual.example.com:443#ManualTrojan',
+          tags: ['home'],
+          enabled: true,
+        }),
+      });
+      expect(manRes.status).toBe(201);
+      const manData = (await manRes.json()) as { items: Array<{ id: string }> };
+      const manualId = manData.items[0]?.id ?? '';
+      expect(manualId).toBeTruthy();
+
+      // Modify built-in template
+      const tplBefore = (await (
+        await app.request('/api/templates/builtin-youko-standard', { headers })
+      ).json()) as TemplateDetailDto;
+      const modifiedIr = {
+        ...tplBefore.ir,
+        customRules: [
+          ...tplBefore.ir.customRules,
+          {
+            id: 'cr-will-reset',
+            type: 'DOMAIN',
+            value: 'reset-me.example.com',
+            target: { kind: 'builtin', target: 'DIRECT' },
+            position: 'top',
+            noResolve: false,
+            enabled: true,
+          },
+        ],
+      };
+      const patchTpl = await app.request('/api/templates/builtin-youko-standard', {
+        method: 'PUT',
+        headers,
+        body: JSON.stringify({ revision: tplBefore.revision, ir: modifiedIr }),
+      });
+      expect(patchTpl.status).toBe(200);
+
+      // P1 #10 check: GET modified builtin returns officialIr for baseline diffing
+      const tplModified = (await (
+        await app.request('/api/templates/builtin-youko-standard', { headers })
+      ).json()) as TemplateDetailDto;
+      expect(tplModified.isModified).toBe(true);
+      expect(tplModified.officialIr).toBeDefined();
+      expect(
+        tplModified.officialIr?.customRules.some((r) => r.id === 'cr-will-reset'),
+      ).toBe(false);
+
+      // Masked export must redact probe_config.alertWebhookUrl AND manual node password
+      const exportRes = await app.request('/api/backup/config-v3/export', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ maskSecrets: true }),
+      });
+      expect(exportRes.status).toBe(200);
+      const exported = (await exportRes.json()) as GlobalConfigV3;
+      const exportedProbeCfg = exported.systemSettings?.probe_config as Record<string, unknown>;
+      expect(exportedProbeCfg?.alertWebhookUrl).toBe(REDACTED_SECRET_PLACEHOLDER);
+      expect(exported.manualNodes[0]?.config.password).toBe(REDACTED_SECRET_PLACEHOLDER);
+
+      // Merge import updates non-secret systemSettings (alertOnExpiryDays) while preserving real alertWebhookUrl
+      exportedProbeCfg.alertOnExpiryDays = 9;
+      const mergeRes = await app.request('/api/backup/config-v3/import', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ config: exported, mode: 'merge' }),
+      });
+      expect(mergeRes.status).toBe(200);
+
+      const probeAfterMerge = (await (
+        await app.request('/api/settings/probe', { headers })
+      ).json()) as { config: { alertWebhookUrl: string | null; alertOnExpiryDays: number } };
+      expect(probeAfterMerge.config.alertOnExpiryDays).toBe(9);
+      expect(probeAfterMerge.config.alertWebhookUrl).toBe(
+        'https://api.telegram.org/bot12345:SUPER_SECRET_TOKEN/sendMessage?chat_id=1',
+      );
+
+      // Replace import with broken FK (non-existent templateId) MUST fail 400 and leave existing data untouched!
+      const brokenConfig: GlobalConfigV3 = {
+        ...exported,
+        profiles: [
+          {
+            id: 'prof-broken-fk',
+            name: 'Broken',
+            description: '',
+            token: 'token-broken-fk',
+            templateId: 'non-existent-template-id',
+            poolId: null,
+            sourceIds: [],
+            includeAllManualNodes: true,
+            manualNodeIds: [],
+            defaultTarget: 'mihomo',
+            defaultPlatform: 'all',
+            enabled: true,
+            autoSyncOnFetch: false,
+            queryOverrides: {},
+          },
+        ],
+      };
+      const brokenRes = await app.request('/api/backup/config-v3/import', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ config: brokenConfig, mode: 'replace' }),
+      });
+      expect(brokenRes.status).toBe(400);
+
+      // Existing source MUST still exist (atomic rollback / upfront validation prevented wipe!)
+      const sourcesAfterFail = (await (
+        await app.request('/api/sources', { headers })
+      ).json()) as { items: Array<{ name: string }> };
+      expect(sourcesAfterFail.items.some((s) => s.name === 'Keep Me Airport')).toBe(true);
+
+      // Replace import with overrideIr=null resets built-in override AND clears redacted manual password with warning
+      const replaceTarget: GlobalConfigV3 = {
+        ...exported,
+        templates: exported.templates.map((t) =>
+          t.id === 'builtin-youko-standard' ? { ...t, overrideIr: null } : t,
+        ),
+      };
+      const replaceRes = await app.request('/api/backup/config-v3/import', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ config: replaceTarget, mode: 'replace' }),
+      });
+      expect(replaceRes.status).toBe(200);
+      const replaceBody = (await replaceRes.json()) as { ok: boolean; warnings: string[] };
+      expect(replaceBody.warnings.some((w) => w.includes('ManualTrojan'))).toBe(true);
+
+      const tplAfterReplace = (await (
+        await app.request('/api/templates/builtin-youko-standard', { headers })
+      ).json()) as TemplateDetailDto;
+      expect(tplAfterReplace.isModified).toBe(false);
+      expect(tplAfterReplace.ir.customRules.some((r) => r.id === 'cr-will-reset')).toBe(false);
+
+      const manAfterReplace = (await (
+        await app.request(`/api/manual-nodes/${manualId}`, { headers })
+      ).json()) as { config?: { password?: string } };
+      expect(manAfterReplace.config?.password).not.toBe(REDACTED_SECRET_PLACEHOLDER);
+      expect(manAfterReplace.config?.password).toBe('');
+    } finally {
+      dbRuntime.close?.();
+    }
+  });
+
+  it('P1 #7: pull audit log throttle is non-starving across 10-minute intervals', async () => {
+    resetPullLogThrottleCache();
+    vi.useFakeTimers();
+    const { app, dbRuntime, headers } = await createAuthedTestEnv();
+    try {
+      const baseTime = new Date('2026-06-01T00:00:00.000Z').getTime();
+      vi.setSystemTime(baseTime);
+
+      const profRes = await app.request('/api/profiles', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          name: 'Throttle Test',
+          templateId: 'builtin-youko-standard',
+          defaultTarget: 'mihomo',
+        }),
+      });
+      const prof = (await profRes.json()) as ProfileDetailDto;
+
+      // Pull #1 at t = 0 -> logged (count = 1)
+      await app.request(`/sub/${prof.token}?target=mihomo`, {
+        headers: { 'User-Agent': 'clash-verge/v2.0.0' },
+      });
+      await Promise.resolve();
+
+      // Pull #2 at t = +5 min -> throttled (count stays 1)
+      vi.setSystemTime(baseTime + 5 * 60 * 1000);
+      await app.request(`/sub/${prof.token}?target=mihomo`, {
+        headers: { 'User-Agent': 'clash-verge/v2.0.0' },
+      });
+      await Promise.resolve();
+
+      // Pull #3 at t = +11 min (> 10 min since Pull #1, even though < 10 min since Pull #2!) -> MUST log (count = 2)
+      vi.setSystemTime(baseTime + 11 * 60 * 1000);
+      await app.request(`/sub/${prof.token}?target=mihomo`, {
+        headers: { 'User-Agent': 'clash-verge/v2.0.0' },
+      });
+      await Promise.resolve();
+
+      const pullLogsRes = await app.request('/api/system/audit-logs?category=pull', { headers });
+      const pullLogs = (await pullLogsRes.json()) as { total: number };
+      expect(pullLogs.total).toBe(2);
+    } finally {
+      vi.useRealTimers();
+      resetPullLogThrottleCache();
+      dbRuntime.close?.();
+    }
+  });
+
+  it('P1 #8, #9, #10: /ruleset/*.list avoids JSON cache collision, useGlobalCleaning preview works, PATCH profile returns poolName, and probe/alert audit logs persist', async () => {
+    const dbRuntime = createLocalDbRuntime({ dbPath: ':memory:', autoMigrate: true });
+    await seedBuiltinTemplates(dbRuntime);
+    const fetchFn: typeof fetch = async (input) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.includes('Telegram.yaml')) {
+        return new Response(
+          `payload:\n  - 'DOMAIN-SUFFIX,t.me'\n  - 'IP-CIDR,91.108.4.0/22,no-resolve'\n`,
+          { status: 200, headers: { 'Content-Type': 'text/yaml' } },
+        );
+      }
+      if (url.includes('webhook.example.com')) {
+        return new Response('ok', { status: 200 });
+      }
+      return new Response(SAMPLE_SUB_YAML, {
+        status: 200,
+        headers: {
+          'Content-Type': 'text/yaml',
+          'subscription-userinfo': 'upload=100; download=900; total=1000; expire=1700000000',
+        },
+      });
+    };
+
+    const deps = {
+      dbRuntime,
+      appSecret: 'test-stage2-p1-secret-0123456789abcdef',
+      runtime: 'node' as const,
+      fetchFn,
+    };
+    const app = createApp(deps);
+    try {
+      const setupRes = await app.request('/api/auth/setup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: 'admin', password: 'StrongPassword#2026' }),
+      });
+      const cookie = (setupRes.headers.get('set-cookie') ?? '').split(';')[0] ?? '';
+      const headers = { Cookie: cookie, 'Content-Type': 'application/json' };
+
+      // P1 #8: Request .json FIRST (populates cache), then .list -> MUST return plain text list, not cached JSON!
+      const jsonRes = await app.request('/ruleset/youko-bm-telegram.json');
+      expect(jsonRes.status).toBe(200);
+      expect(jsonRes.headers.get('content-type')).toContain('application/json');
+
+      const listRes = await app.request('/ruleset/youko-bm-telegram.list');
+      expect(listRes.status).toBe(200);
+      expect(listRes.headers.get('content-type')).toContain('text/plain');
+      const listText = await listRes.text();
+      expect(listText).toContain('DOMAIN-SUFFIX,t.me');
+      expect(listText).toContain('IP-CIDR,91.108.4.0/22,no-resolve');
+      expect(listText).not.toContain('payload:');
+
+      // Add source + sync (with high traffic usage so alert fires)
+      const srcRes = await app.request('/api/sources', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          name: 'High Usage Airport',
+          kind: 'subscription',
+          url: 'https://airport.example.com/sub',
+          syncNow: true,
+        }),
+      });
+      expect(srcRes.status).toBe(201);
+
+      // P1 #9: Template preview with useGlobalCleaning=true uses global cleaning_config without poolId
+      const previewRes = await app.request('/api/templates/builtin-youko-standard/preview', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ target: 'mihomo', useGlobalCleaning: true }),
+      });
+      expect(previewRes.status).toBe(200);
+      const previewBody = (await previewRes.json()) as {
+        cleaningSource?: string;
+        content: string;
+      };
+      expect(previewBody.cleaningSource).toBe('global');
+      // Default global in-place cleaning renames HK 01 -> 🇭🇰 香港 01 and strips info nodes
+      expect(previewBody.content).toContain('香港');
+      expect(previewBody.content).toContain('日本');
+      expect(previewBody.content).not.toContain('剩余流量：100GB');
+
+      // P2: PATCH /api/profiles/:id returns poolName
+      const poolRes = await app.request('/api/pools', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ name: 'My Named Pool' }),
+      });
+      const pool = (await poolRes.json()) as NodePoolDto;
+      const profRes = await app.request('/api/profiles', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          name: 'Pool Output',
+          templateId: 'builtin-youko-standard',
+          poolId: pool.id,
+        }),
+      });
+      const prof = (await profRes.json()) as ProfileDetailDto;
+      const patchProf = await app.request(`/api/profiles/${prof.id}`, {
+        method: 'PATCH',
+        headers,
+        body: JSON.stringify({ name: 'Pool Output Updated' }),
+      });
+      expect(patchProf.status).toBe(200);
+      const patchedProf = (await patchProf.json()) as ProfileDetailDto;
+      expect(patchedProf.poolName).toBe('My Named Pool');
+
+      // P1 #10: probe ingest writes category='probe' audit log
+      const ingestRes = await app.request('/api/probes/ingest', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          items: [
+            {
+              dedupKey: 'vless|hk1.example.com|443',
+              alive: true,
+              latencyMs: 55,
+              uptimeScore: 100,
+              exitIp: '1.2.3.4',
+              exitRegion: 'HK',
+              cfStatus: 'ok_same',
+              cfRegion: 'HK',
+              cnRedirect: false,
+              ispType: 'residential',
+              isNativeIp: true,
+              fraudScore: 5,
+              speedKbps: null,
+              checkedAt: Date.now(),
+              checks: {},
+            },
+          ],
+        }),
+      });
+      expect(ingestRes.status).toBe(200);
+
+      // P1 #10: alert dispatch writes category='alert' audit log
+      await app.request('/api/settings/probe', {
+        method: 'PUT',
+        headers,
+        body: JSON.stringify({
+          alertWebhookUrl: 'https://webhook.example.com/hook',
+          alertOnTrafficPercent: 80,
+          alertOnExpiryDays: 7,
+        }),
+      });
+      await evaluateAndDispatchAlerts(deps, 'subscription_sync');
+
+      const probeLogs = (await (
+        await app.request('/api/system/audit-logs?category=probe', { headers })
+      ).json()) as { total: number };
+      expect(probeLogs.total).toBeGreaterThanOrEqual(1);
+
+      const alertLogs = (await (
+        await app.request('/api/system/audit-logs?category=alert', { headers })
+      ).json()) as { total: number };
+      expect(alertLogs.total).toBeGreaterThanOrEqual(1);
     } finally {
       dbRuntime.close?.();
     }

@@ -50,9 +50,12 @@ export function toTemplateDetail(
   upstreamChanged = false,
 ): TemplateDetailDto {
   const ir = parseTemplateIr(resolveEffectiveTemplateIrJson(row));
+  const officialIr =
+    row.isBuiltin === 1 && row.overrideIrJson !== null ? parseTemplateIr(row.irJson) : undefined;
   return {
     ...toTemplateSummary(row, refCount, ir, upstreamChanged),
     ir,
+    ...(officialIr ? { officialIr } : {}),
   };
 }
 

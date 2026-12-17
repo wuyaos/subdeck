@@ -145,12 +145,16 @@ export function resolveEffectiveRulePipeline(ir: {
     }
   }
 
-  // Append any unlisted items deterministically so nothing is ever silently dropped
+  // Append any unlisted items deterministically (preserving original order for unlisted top rules)
+  const unlistedTop: EffectiveRuleEntry[] = [];
   for (const rule of customRules) {
     if (!seenCustoms.has(rule.id) && rule.position === 'top') {
-      ordered.unshift({ kind: 'custom', rule });
+      unlistedTop.push({ kind: 'custom', rule });
       seenCustoms.add(rule.id);
     }
+  }
+  if (unlistedTop.length > 0) {
+    ordered.unshift(...unlistedTop);
   }
   for (const rs of ruleSets) {
     if (!seenRuleSets.has(rs.id)) {
@@ -165,11 +169,13 @@ export function resolveEffectiveRulePipeline(ir: {
     }
   }
 
-  // Insert overseas-doh marker after any leading adblock rulesets (preserving DNS anti-leak)
+  // Insert overseas-doh marker after leading top custom rules and adblock rulesets
   let insertIdx = 0;
   for (let i = 0; i < ordered.length; i++) {
     const cur = ordered[i];
-    if (cur?.kind === 'ruleset' && cur.ruleSet.category === 'adblock') {
+    if (cur?.kind === 'custom' && cur.rule.position === 'top' && i === insertIdx) {
+      insertIdx = i + 1;
+    } else if (cur?.kind === 'ruleset' && cur.ruleSet.category === 'adblock') {
       insertIdx = i + 1;
     }
   }

@@ -1,5 +1,5 @@
 import { generateUuid } from '@subdeck/shared/crypto';
-import { desc, inArray, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { auditLogs } from '../schema';
 import type { DbRuntime, DbStatement } from '../types';
 
@@ -55,6 +55,20 @@ export async function countAuditLogs(
       : base;
   const row = await filtered.get();
   return Number(row?.count ?? 0);
+}
+
+export function getLatestAuditLogByCategoryAndTarget(
+  runtime: DbRuntime,
+  category: string,
+  targetId: string,
+): Promise<AuditLogRow | undefined> {
+  return runtime.db
+    .select()
+    .from(auditLogs)
+    .where(and(eq(auditLogs.category, category), eq(auditLogs.targetId, targetId)))
+    .orderBy(desc(auditLogs.createdAt))
+    .limit(1)
+    .get();
 }
 
 export function deleteAllAuditLogs(runtime: DbRuntime): DbStatement {

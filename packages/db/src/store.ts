@@ -2,6 +2,7 @@ import {
   countAuditLogs,
   createAuditLogStatement,
   deleteAllAuditLogs,
+  getLatestAuditLogByCategoryAndTarget,
   listAuditLogs,
   writeAuditLog,
 } from './repositories/audit.repo';
@@ -16,6 +17,7 @@ import {
 import {
   createMcpSnapshotAndPrune,
   deleteAllMcpSnapshots,
+  deleteMcpSnapshotById,
   getMcpSnapshotById,
   insertMcpSnapshot,
   listMcpSnapshots,
@@ -148,6 +150,7 @@ export const auditRepo = {
   countAuditLogs,
   createAuditLogStatement,
   deleteAllAuditLogs,
+  getLatestAuditLogByCategoryAndTarget,
   listAuditLogs,
   writeAuditLog,
 };
@@ -162,6 +165,7 @@ export const healthRepo = {
 export const mcpRepo = {
   createMcpSnapshotAndPrune,
   deleteAllMcpSnapshots,
+  deleteMcpSnapshotById,
   getMcpSnapshotById,
   insertMcpSnapshot,
   listMcpSnapshots,

@@ -1,6 +1,7 @@
 import { getProbePluginCatalogEntry } from '@subdeck/shared';
 import type { AppDeps } from '../../types';
 import { scheduleAlertEvaluation } from '../alerts/dispatch';
+import { writeAuditLog } from '../audit';
 import { gatherNodesForCompile } from '../compile';
 import { resolveStore } from '../store';
 import { createDbIpCachePort } from './ip-cache';
@@ -97,6 +98,12 @@ export async function runScheduledHealthProbe(
 
     const aliveCount = results.filter((r) => r.alive).length;
     const { skippedDirtyWrite } = await upsertNodeHealthBatch(deps.dbRuntime, results);
+    await writeAuditLog(deps.dbRuntime, {
+      category: 'probe',
+      action: 'probe.scheduled.done',
+      level: skippedDirtyWrite ? 'warn' : 'info',
+      detail: { total: results.length, alive: aliveCount, skippedDirtyWrite },
+    });
 
     scheduleAlertEvaluation(deps as AppDeps, 'scheduled_probe');
 

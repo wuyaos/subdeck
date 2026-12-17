@@ -1,5 +1,6 @@
 import { createLogger } from '@subdeck/shared';
 import type { AppDeps } from '../../types';
+import { writeAuditLog } from '../audit';
 import { resolveStore } from './../store';
 import { evaluateAlertCandidates } from './evaluate';
 import { sendAlertToProvider } from './providers';
@@ -46,9 +47,23 @@ export async function evaluateAndDispatchAlerts(
       nextState[event.key] = now;
       stateChanged = true;
       logger.info('alert sent', { key: event.key, provider: result.provider, trigger });
+      await writeAuditLog(deps.dbRuntime, {
+        category: 'alert',
+        action: `alert.${event.kind}`,
+        level: 'warn',
+        detail: { key: event.key, title: event.title, provider: result.provider, trigger },
+        createdAt: now,
+      }).catch(() => undefined);
     } else {
       // 失败不更新冷却：避免告警被静默吞掉 24h。
       logger.warn('alert dispatch failed', { key: event.key, error: result.error, trigger });
+      await writeAuditLog(deps.dbRuntime, {
+        category: 'alert',
+        action: `alert.${event.kind}.failed`,
+        level: 'error',
+        detail: { key: event.key, title: event.title, error: result.error, trigger },
+        createdAt: now,
+      }).catch(() => undefined);
     }
   }
 

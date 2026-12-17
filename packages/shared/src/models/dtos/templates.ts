@@ -29,6 +29,8 @@ export type TemplateSummaryDto = z.infer<typeof TemplateSummaryDtoSchema>;
 
 export const TemplateDetailDtoSchema = TemplateSummaryDtoSchema.extend({
   ir: TemplateIRv1Schema,
+  /** Official built-in baseline IR, included when `isBuiltin && isModified` for diff views. */
+  officialIr: TemplateIRv1Schema.optional(),
 });
 export type TemplateDetailDto = z.infer<typeof TemplateDetailDtoSchema>;
 
@@ -68,6 +70,8 @@ export type ImportTemplateRequest = z.infer<typeof ImportTemplateRequestSchema>;
 export const PreviewTemplateRequestSchema = z.object({
   ir: TemplateIRv1Schema.optional(),
   poolId: z.string().nullable().optional(),
+  /** Explicitly use global `cleaning_config` over all enabled sources even without a named `poolId`. */
+  useGlobalCleaning: z.boolean().optional(),
   sourceIds: z.array(z.string()).default([]),
   includeAllManualNodes: z.boolean().default(true),
   manualNodeIds: z.array(z.string()).default([]),

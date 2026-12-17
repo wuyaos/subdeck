@@ -13,7 +13,8 @@ import {
   Terminal,
   Upload,
 } from 'lucide-react';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useSearch } from 'wouter';
 import { api } from '@/api/client';
 import type { McpToolCatalogItem } from '@/api/endpoints/v3.api';
 import { queryKeys } from '@/api/query-keys';
@@ -48,10 +49,25 @@ const SKILL_MODULE_OPTIONS = [
   { id: 'snapshot_rollback', label: '写前快照与无密钥回滚规范' },
 ] as const;
 
+function resolveTabFromUrl(raw: string | null): 'catalog' | 'skill' | 'snapshots' {
+  if (raw === 'skill') return 'skill';
+  if (raw === 'rollback' || raw === 'snapshots') return 'snapshots';
+  return 'catalog';
+}
+
 export function McpAccessPage() {
   const qc = useQueryClient();
   const toast = useToast();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const searchStr = useSearch();
+  const [activeTab, setActiveTab] = useState<string>(() =>
+    resolveTabFromUrl(new URLSearchParams(searchStr).get('tab')),
+  );
+  useEffect(() => {
+    const raw = new URLSearchParams(searchStr).get('tab');
+    if (raw) setActiveTab(resolveTabFromUrl(raw));
+  }, [searchStr]);
 
   const [snippetMode, setSnippetMode] = useState<SnippetMode>('http');
   const [copiedSnippet, setCopiedSnippet] = useState(false);
@@ -419,7 +435,7 @@ export function McpAccessPage() {
         {/* Right 7 columns: Single-focus 3 tabs */}
         <div className="lg:col-span-7">
           <PanelCard>
-            <V3Tabs defaultValue="catalog">
+            <V3Tabs value={activeTab} onValueChange={setActiveTab}>
               <div className="panel-head">
                 <V3TabsList>
                   <V3TabsTrigger value="catalog">

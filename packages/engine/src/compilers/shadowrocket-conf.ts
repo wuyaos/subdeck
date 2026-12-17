@@ -1,3 +1,4 @@
+import type { Diagnostic } from '@subdeck/shared';
 import type { ResolvedCompilePlan, ResolvedProxyNode } from '../graph/types';
 import { sanitizeP1NodeName } from '../pipeline/rename';
 import {
@@ -22,16 +23,88 @@ import type { CompileOutput, CompilerPlugin } from './types';
 function formatShadowrocketProxyLine(node: ResolvedProxyNode): string {
   const safeName = sanitizeP1NodeName(node.name);
   if (node.protocol === 'vless') {
-    const tlsPart = node.tls?.enabled
-      ? `, tls=true${node.tls.serverName ? `, sni=${node.tls.serverName}` : ''}${node.tls.skipCertVerify ? ', skip-cert-verify=true' : ''}`
-      : '';
-    const flowPart = node.flow ? `, flow=${node.flow}` : '';
-    return `${safeName} = vless, ${node.server}, ${node.port}, uuid=${node.uuid ?? ''}${flowPart}${tlsPart}`;
+    const parts: string[] = [
+      `${safeName} = vless`,
+      node.server,
+      String(node.port),
+      `uuid=${node.uuid ?? ''}`,
+    ];
+    if (node.flow) {
+      parts.push(`flow=${node.flow}`);
+      if (node.flow.includes('vision')) parts.push('xtls=2');
+    }
+    if (node.tls?.enabled) {
+      parts.push('tls=true');
+      if (node.tls.serverName) {
+        parts.push(`sni=${node.tls.serverName}`);
+        if (node.tls.reality) parts.push(`peer=${node.tls.serverName}`);
+      }
+      if (node.tls.skipCertVerify) parts.push('skip-cert-verify=true');
+      if (node.tls.reality) {
+        parts.push(`pbk=${node.tls.reality.publicKey}`);
+        if (node.tls.reality.shortId) parts.push(`sid=${node.tls.reality.shortId}`);
+      }
+    }
+    if (node.transport?.type === 'ws' || node.transport?.type === 'httpupgrade') {
+      parts.push('obfs=websocket');
+      if (node.transport.path) parts.push(`path=${node.transport.path}`);
+      const host =
+        node.transport.headers?.Host ??
+        node.transport.headers?.host ??
+        (node.transport.type === 'httpupgrade' ? node.transport.host : undefined);
+      if (host) parts.push(`obfsParam=${host}`);
+    } else if (node.transport?.type === 'grpc') {
+      parts.push('obfs=grpc');
+      if (node.transport.serviceName) parts.push(`path=${node.transport.serviceName}`);
+    }
+    return parts.join(', ');
   }
+
   if (node.protocol === 'wireguard') {
-    return `${safeName} = wireguard, ${node.server}, ${node.port}, private-key=${node.wg?.privateKey ?? ''}, public-key=${node.wg?.publicKey ?? ''}`;
+    const parts: string[] = [
+      `${safeName} = wireguard`,
+      node.server,
+      String(node.port),
+      `private-key=${node.wg?.privateKey ?? ''}`,
+      `public-key=${node.wg?.publicKey ?? ''}`,
+    ];
+    if (node.wg?.ip) parts.push(`self-ip=${node.wg.ip}`);
+    if (node.wg?.ipv6) parts.push(`self-ip-v6=${node.wg.ipv6}`);
+    if (node.wg?.preSharedKey) parts.push(`preshared-key=${node.wg.preSharedKey}`);
+    if (node.wg?.mtu) parts.push(`mtu=${node.wg.mtu}`);
+    if (node.wg?.reserved && node.wg.reserved.length === 3) {
+      parts.push(`reserved=${node.wg.reserved.join(',')}`);
+    }
+    return parts.join(', ');
   }
+
+  if (node.protocol === 'hysteria2') {
+    const parts: string[] = [
+      `${safeName} = hysteria2`,
+      node.server,
+      String(node.port),
+      `password=${node.password ?? ''}`,
+    ];
+    if (node.obfs?.type) parts.push(`obfs=${node.obfs.type}`);
+    if (node.obfs?.password) parts.push(`obfs-password=${node.obfs.password}`);
+    if (node.tls?.serverName) parts.push(`sni=${node.tls.serverName}`);
+    if (node.tls?.skipCertVerify) parts.push('skip-cert-verify=true');
+    return parts.join(', ');
+  }
+
   return formatSurgeProxyLine(node);
+}
+
+/** Map known MetaCubeX binary `.mrs` geoip rulesets to native Shadowrocket `GEOIP` directives. */
+function mapKnownMrsToGeoIp(rsId: string): string | null {
+  switch (rsId) {
+    case 'mcx-cn-ip':
+      return 'CN';
+    case 'mcx-private-ip':
+      return 'LAN';
+    default:
+      return null;
+  }
 }
 
 /**
@@ -48,8 +121,11 @@ export const shadowrocketConfCompiler: CompilerPlugin = {
   supportedProtocols: SHADOWROCKET_PROTOCOLS,
 
   compile(plan: ResolvedCompilePlan): CompileOutput {
-    const { ir, groups, groupById, ruleSets, customRules, finalTarget } = plan;
+    const { ir, groups, groupById, ruleSets, customRules, finalTarget, publicBaseUrl } = plan;
     const cleanNodes = plan.nodes.filter((n) => !n.isChainedClone);
+    const cleanBaseUrl = publicBaseUrl ? publicBaseUrl.replace(/\/+$/, '') : undefined;
+    const diagnostics: Diagnostic[] = [...maybePortBindingDiagnostics(plan, 'Shadowrocket (.conf)')];
+    const skippedMrsNames: string[] = [];
 
     const generalSection = [
       '[General]',
@@ -140,22 +216,40 @@ export const shadowrocketConfCompiler: CompilerPlugin = {
       if (rs.catalogId === 'builtin-geoip-cn' || rs.id === 'builtin-geoip-cn') {
         const code = rs.sources.builtinGeo?.code ?? 'CN';
         ruleLines.push(`GEOIP,${code},${target}${rs.noResolve ? ',no-resolve' : ''}`);
-      } else if (rs.sources.mihomo) {
-        const url = rewriteRuleSourceUrl(
-          rs.sources.mihomo.url,
-          plan.ruleMirror,
-          plan.ruleMirrorProxyPrefix,
-        );
-        ruleLines.push(`RULE-SET,${url},${target}`);
       } else if (rs.sources.builtinGeo) {
         const kind = rs.sources.builtinGeo.kind === 'geoip' ? 'GEOIP' : 'GEOSITE';
         const suffix = kind === 'GEOIP' && rs.noResolve ? ',no-resolve' : '';
         ruleLines.push(`${kind},${rs.sources.builtinGeo.code},${target}${suffix}`);
+      } else if (rs.sources.mihomo) {
+        const { format, url: rawUrl } = rs.sources.mihomo;
+        if (format === 'mrs') {
+          const geoCode = mapKnownMrsToGeoIp(rs.catalogId ?? rs.id);
+          if (geoCode) {
+            ruleLines.push(`GEOIP,${geoCode},${target}${rs.noResolve ? ',no-resolve' : ''}`);
+          } else {
+            skippedMrsNames.push(rs.name);
+          }
+        } else if (format === 'yaml' && cleanBaseUrl && rs.catalogId) {
+          ruleLines.push(`RULE-SET,${cleanBaseUrl}/ruleset/${rs.catalogId}.list,${target}`);
+        } else {
+          const url = rewriteRuleSourceUrl(rawUrl, plan.ruleMirror, plan.ruleMirrorProxyPrefix);
+          ruleLines.push(`RULE-SET,${url},${target}`);
+        }
       } else if (rs.sources.inlineRules) {
         for (const inline of rs.sources.inlineRules) {
           ruleLines.push(`${inline},${target}`);
         }
       }
+    }
+
+    if (skippedMrsNames.length > 0) {
+      diagnostics.push({
+        code: 'CAPABILITY_DOWNGRADE',
+        severity: 'warn',
+        stage: 'compile',
+        message: `Shadowrocket (.conf) does not support Mihomo binary .mrs rule-sets; omitted ${skippedMrsNames.length} rule-set(s): ${skippedMrsNames.slice(0, 4).join(', ')}${skippedMrsNames.length > 4 ? '…' : ''}.`,
+        hint: 'Use text/list rule-sets (e.g. OpenClash/ACL4SSR) or Mihomo/Sing-box targets for full MetaCubeX .mrs rule coverage.',
+      });
     }
 
     const finalName = resolveTargetName(finalTarget, groupById);
@@ -176,7 +270,7 @@ export const shadowrocketConfCompiler: CompilerPlugin = {
 
     return {
       content: lines.join('\n'),
-      diagnostics: [...maybePortBindingDiagnostics(plan, 'Shadowrocket (.conf)')],
+      diagnostics,
     };
   },
 };

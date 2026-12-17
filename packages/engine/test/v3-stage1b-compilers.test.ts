@@ -306,4 +306,124 @@ describe('V3 Stage 1B: excludedItems, unified ruleOrder, rules-flat, and shadowr
     expect(doc.listeners).toBeUndefined();
     expect(doc['sub-rules']).toBeUndefined();
   });
+
+  it('shadowrocket-conf emits VLESS Reality/WS & WireGuard fields, skips binary .mrs, and converts YAML via /ruleset/*.list when publicBaseUrl is provided', () => {
+    const ir = structuredClone(YOUKO_STANDARD_TEMPLATE_IR);
+    ir.ruleSets = [
+      {
+        id: 'mcx-openai',
+        catalogId: 'mcx-openai',
+        name: 'OpenAI MRS',
+        category: 'ai',
+        enabled: true,
+        target: { kind: 'group', groupId: ir.groups[0]?.id ?? 'proxy' },
+        noResolve: true,
+        useLiveConverter: false,
+        sources: {
+          mihomo: {
+            url: 'https://github.com/MetaCubeX/meta-rules-dat/raw/refs/heads/meta/geo/geosite/openai.mrs',
+            behavior: 'domain',
+            format: 'mrs',
+            intervalSec: 86400,
+          },
+        },
+      },
+      {
+        id: 'mcx-cn-ip',
+        catalogId: 'mcx-cn-ip',
+        name: 'CN IP MRS',
+        category: 'china',
+        enabled: true,
+        target: { kind: 'builtin', target: 'DIRECT' },
+        noResolve: true,
+        useLiveConverter: false,
+        sources: {
+          mihomo: {
+            url: 'https://github.com/MetaCubeX/meta-rules-dat/raw/refs/heads/meta/geo/geoip/cn.mrs',
+            behavior: 'ipcidr',
+            format: 'mrs',
+            intervalSec: 86400,
+          },
+        },
+      },
+      {
+        id: 'vpsdance-cursor',
+        catalogId: 'vpsdance-cursor',
+        name: 'Cursor YAML',
+        category: 'ai',
+        enabled: true,
+        target: { kind: 'group', groupId: ir.groups[0]?.id ?? 'proxy' },
+        noResolve: true,
+        useLiveConverter: true,
+        sources: {
+          mihomo: {
+            url: 'https://raw.githubusercontent.com/VPSDance/ai-proxy-rules/main/rules/clash/cursor.yaml',
+            behavior: 'classical',
+            format: 'yaml',
+            intervalSec: 86400,
+          },
+        },
+      },
+    ];
+    const nodes: ProxyNode[] = [
+      makeNode({
+        id: 'vless-reality',
+        name: 'US Reality',
+        server: 'reality.example.com',
+        flow: 'xtls-rprx-vision',
+        tls: {
+          enabled: true,
+          serverName: 'www.microsoft.com',
+          reality: { publicKey: 'PUBKEY123', shortId: 'abcd' },
+        },
+      }),
+      makeNode({
+        id: 'vless-ws',
+        name: 'JP WS',
+        server: 'ws.example.com',
+        transport: { type: 'ws', path: '/ws', headers: { Host: 'cdn.example.com' } },
+      }),
+      {
+        id: 'wg-1',
+        name: 'Home WG',
+        protocol: 'wireguard',
+        server: 'wg.example.com',
+        port: 51820,
+        wg: {
+          privateKey: 'PRIV',
+          publicKey: 'PUB',
+          preSharedKey: 'PSK',
+          ip: '10.66.66.2/32',
+          mtu: 1280,
+          reserved: [1, 2, 3],
+        },
+        meta: { sourceId: 'manual', sourceName: 'Manual', isManual: true },
+      },
+    ];
+
+    const out = compileTemplate({
+      ir,
+      nodes,
+      target: 'shadowrocket-conf',
+      mode: 'distribute',
+      publicBaseUrl: 'https://sub.example.com',
+    });
+
+    // Reality + WS + WireGuard fields preserved
+    expect(out.content).toContain('pbk=PUBKEY123');
+    expect(out.content).toContain('sid=abcd');
+    expect(out.content).toContain('obfs=websocket');
+    expect(out.content).toContain('path=/ws');
+    expect(out.content).toContain('obfsParam=cdn.example.com');
+    expect(out.content).toContain('self-ip=10.66.66.2/32');
+    expect(out.content).toContain('preshared-key=PSK');
+    expect(out.content).toContain('mtu=1280');
+    expect(out.content).toContain('reserved=1,2,3');
+
+    // Binary .mrs never emitted verbatim; known geoip mapped; YAML uses .list converter
+    expect(out.content).not.toContain('.mrs');
+    expect(out.content).toContain('GEOIP,CN,DIRECT,no-resolve');
+    expect(out.content).toContain('RULE-SET,https://sub.example.com/ruleset/vpsdance-cursor.list,');
+    expect(out.diagnostics.some((d) => d.code === 'CAPABILITY_DOWNGRADE')).toBe(true);
+  });
 });

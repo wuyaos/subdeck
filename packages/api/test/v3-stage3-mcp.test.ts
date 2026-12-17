@@ -324,4 +324,238 @@ describe('V3 Stage 3: Dual-Runtime Global MCP Server (18 tools)', () => {
       nodeEnv.dbRuntime.close?.();
     }
   });
+
+  it('P0 #2 & P0 #3: MCP config export masks alertWebhookUrl, and subdeck_sync_and_probe registers abort controller & releases lock cleanly', async () => {
+    let observedSignal: AbortSignal | undefined;
+    let releaseRun!: () => void;
+    const runBlocked = new Promise<void>((resolve) => {
+      releaseRun = resolve;
+    });
+
+    const mockAdapter: ProbeAdapter = {
+      getStatus: () => ({ available: true, corePath: '/usr/bin/mihomo' }),
+      runProbe: async (opts) => {
+        observedSignal = opts.signal;
+        await runBlocked;
+        return [];
+      },
+    };
+
+    const env = await setupMcpEnv({ runtime: 'node', probeAdapter: mockAdapter });
+    try {
+      await env.app.request('/api/mcp/settings', {
+        method: 'PATCH',
+        headers: env.adminHeaders,
+        body: JSON.stringify({
+          enabled: true,
+          writeNodesAndPools: true,
+          writeStrategies: true,
+          writeOutputsAndSys: true,
+        }),
+      });
+
+      // Configure secret webhook URL
+      await env.app.request('/api/settings/probe', {
+        method: 'PUT',
+        headers: env.adminHeaders,
+        body: JSON.stringify({
+          alertWebhookUrl: 'https://hooks.slack.com/services/T000/B000/SECRET_KEY',
+        }),
+      });
+
+      // P0 #2: MCP export masks alertWebhookUrl
+      const expRes = await env.callMcp('tools/call', {
+        name: 'subdeck_io_global_config',
+        arguments: { action: 'export' },
+      });
+      const exported = (
+        expRes.body as {
+          result: { structuredContent: { systemSettings: { probe_config: { alertWebhookUrl: string } } } };
+        }
+      ).result.structuredContent;
+      expect(exported.systemSettings.probe_config.alertWebhookUrl).toBe(REDACTED_SECRET_PLACEHOLDER);
+
+      // Add a source so probe has real targets
+      await env.app.request('/api/sources', {
+        method: 'POST',
+        headers: env.adminHeaders,
+        body: JSON.stringify({
+          name: 'Probe Src',
+          kind: 'subscription',
+          url: 'https://airport.example.com/sub',
+          syncNow: true,
+        }),
+      });
+
+      // Start MCP async probe -> must register active run so /api/probes/abort can abort it!
+      const startRes = await env.callMcp('tools/call', {
+        name: 'subdeck_sync_and_probe',
+        arguments: { runProbe: true },
+      });
+      const startData = (
+        startRes.body as { result: { structuredContent: { probeStatus: string } } }
+      ).result.structuredContent;
+      expect(startData.probeStatus).toBe('started');
+
+      // Wait briefly for microtask chain to enter runProbe
+      await new Promise((r) => setTimeout(r, 20));
+      expect(observedSignal).toBeDefined();
+      expect(observedSignal?.aborted).toBe(false);
+
+      const abortRes = await env.app.request('/api/probes/abort', {
+        method: 'POST',
+        headers: env.adminHeaders,
+      });
+      const abortBody = (await abortRes.json()) as { aborted: boolean };
+      expect(abortBody.aborted).toBe(true);
+      expect(observedSignal?.aborted).toBe(true);
+
+      releaseRun();
+      await new Promise((r) => setTimeout(r, 20));
+
+      // Lock MUST have been released after completion
+      const pluginsAfter = (await (
+        await env.app.request('/api/probes/plugins', { headers: env.adminHeaders })
+      ).json()) as { running: boolean };
+      expect(pluginsAfter.running).toBe(false);
+    } finally {
+      releaseRun();
+      env.dbRuntime.close?.();
+    }
+  });
+
+  it('P1 #4 & P1 #5: preserves existing policy slot members, populates catalog ruleset sources, rolls back new custom templates+profiles atomically, and cleans orphan snapshots on validation failure', async () => {
+    const env = await setupMcpEnv();
+    try {
+      await env.app.request('/api/mcp/settings', {
+        method: 'PATCH',
+        headers: env.adminHeaders,
+        body: JSON.stringify({
+          enabled: true,
+          writeNodesAndPools: true,
+          writeStrategies: true,
+          writeOutputsAndSys: true,
+          autoSnapshotOnWrite: true,
+        }),
+      });
+
+      // P1 #4a: Renaming an existing select group preserves its existing members and type
+      const beforeTpl = (await (
+        await env.app.request('/api/templates/builtin-youko-standard', { headers: env.adminHeaders })
+      ).json()) as { ir: { groups: Array<{ id: string; type: string; members: unknown[] }> } };
+      const targetGroup = beforeTpl.ir.groups.find((g) => g.type === 'select' && g.members.length > 0);
+      expect(targetGroup).toBeDefined();
+      if (!targetGroup) throw new Error('Expected a non-empty select group');
+
+      const renameGroupRes = await env.callMcp('tools/call', {
+        name: 'subdeck_upsert_policy_slot',
+        arguments: {
+          schemeId: 'builtin-youko-standard',
+          action: 'upsert',
+          slotId: targetGroup.id,
+          name: 'Renamed Without Losing Members',
+        },
+      });
+      expect((renameGroupRes.body as { result: { isError?: boolean } }).result.isError).toBeFalsy();
+
+      const afterRenameTpl = (await (
+        await env.app.request('/api/templates/builtin-youko-standard', { headers: env.adminHeaders })
+      ).json()) as { ir: { groups: Array<{ id: string; name: string; type: string; members: unknown[] }> } };
+      const renamedGroup = afterRenameTpl.ir.groups.find((g) => g.id === targetGroup.id);
+      expect(renamedGroup?.name).toBe('Renamed Without Losing Members');
+      expect(renamedGroup?.type).toBe(targetGroup.type);
+      expect(renamedGroup?.members).toEqual(targetGroup.members);
+
+      // P1 #4b: Adding a catalog ruleset ID populates real mihomo/singbox sources; unknown ID fails cleanly without orphan snapshot
+      const snapsBeforeInvalid = (await (
+        await env.app.request('/api/mcp/snapshots', { headers: env.adminHeaders })
+      ).json()) as { items: Array<{ id: string }> };
+
+      const badRsRes = await env.callMcp('tools/call', {
+        name: 'subdeck_upsert_rule_group',
+        arguments: {
+          schemeId: 'builtin-youko-standard',
+          action: 'upsert_ruleset',
+          itemId: 'completely-unknown-ruleset-id',
+          target: { kind: 'builtin', target: 'DIRECT' },
+        },
+      });
+      expect((badRsRes.body as { result: { isError?: boolean } }).result.isError).toBe(true);
+
+      // P1 #5: Failed write tool MUST NOT leave an orphan snapshot
+      const snapsAfterInvalid = (await (
+        await env.app.request('/api/mcp/snapshots', { headers: env.adminHeaders })
+      ).json()) as { items: Array<{ id: string }> };
+      expect(snapsAfterInvalid.items).toHaveLength(snapsBeforeInvalid.items.length);
+
+      // Clone built-in into a NEW custom template via MCP (produces snapshot before custom template exists!)
+      const cloneRes = await env.callMcp('tools/call', {
+        name: 'subdeck_io_strategy',
+        arguments: {
+          action: 'clone',
+          schemeId: 'builtin-youko-standard',
+          nameOverride: 'Temp Cloned Strategy',
+        },
+      });
+      const cloneContent = (
+        cloneRes.body as { result: { structuredContent: { snapshotId: string; id: string } } }
+      ).result.structuredContent;
+      const snapBeforeClone = cloneContent.snapshotId;
+      const newTplId = cloneContent.id;
+      expect(newTplId).toBeTruthy();
+
+      // Add a known catalog ruleset (youko-bm-telegram) onto the cloned template after deleting it if present
+      await env.callMcp('tools/call', {
+        name: 'subdeck_upsert_rule_group',
+        arguments: {
+          schemeId: newTplId,
+          action: 'delete_ruleset',
+          itemId: 'youko-bm-telegram',
+        },
+      });
+      const addCatRes = await env.callMcp('tools/call', {
+        name: 'subdeck_upsert_rule_group',
+        arguments: {
+          schemeId: newTplId,
+          action: 'upsert_ruleset',
+          itemId: 'youko-bm-telegram',
+          target: { kind: 'builtin', target: 'DIRECT' },
+        },
+      });
+      expect((addCatRes.body as { result: { isError?: boolean } }).result.isError).toBeFalsy();
+      const clonedDetail = (await (
+        await env.app.request(`/api/templates/${newTplId}`, { headers: env.adminHeaders })
+      ).json()) as { ir: { ruleSets: Array<{ id: string; sources: { mihomo?: { url: string } } }> } };
+      const addedRs = clonedDetail.ir.ruleSets.find((r) => r.id === 'youko-bm-telegram');
+      expect(addedRs?.sources.mihomo?.url).toContain('Telegram.yaml');
+
+      // Create a NEW profile referencing the NEW custom template (FK dependency: profile -> template!)
+      const newProfRes = await env.callMcp('tools/call', {
+        name: 'subdeck_upsert_output',
+        arguments: {
+          action: 'create',
+          name: 'Profile On Cloned Strategy',
+          schemeId: newTplId,
+        },
+      });
+      const newProfId = (
+        newProfRes.body as { result: { structuredContent: { profile: { id: string } } } }
+      ).result.structuredContent.profile.id;
+      expect(newProfId).toBeTruthy();
+
+      // P1 #5: Roll back to snapBeforeClone -> MUST atomically delete profile BEFORE deleting custom template (no FK error!)
+      const rbRes = await env.callMcp('tools/call', {
+        name: 'subdeck_rollback_snapshot',
+        arguments: { action: 'rollback', snapshotId: snapBeforeClone },
+      });
+      expect((rbRes.body as { result: { isError?: boolean } }).result.isError).toBeFalsy();
+
+      const tplGone = await env.app.request(`/api/templates/${newTplId}`, { headers: env.adminHeaders });
+      expect(tplGone.status).toBe(404);
+      const profGone = await env.app.request(`/api/profiles/${newProfId}`, { headers: env.adminHeaders });
+      expect(profGone.status).toBe(404);
+    } finally {
+      env.dbRuntime.close?.();
+    }
+  });
 });

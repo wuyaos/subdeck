@@ -1,6 +1,10 @@
 import type { NodeHealthDto, NodeHealthListResponse } from '@subdeck/shared';
 import { describe, expect, it } from 'vitest';
-import { applyProbeBatchToHealthCache } from '../lib/merge-probe-stream';
+import type { InspectNodesResponseDto } from '@/api/endpoints/v3.api';
+import {
+  applyProbeBatchToHealthCache,
+  applyProbeBatchToInspectCache,
+} from '../lib/merge-probe-stream';
 
 function makeHealth(overrides: Partial<NodeHealthDto> = {}): NodeHealthDto {
   return {
@@ -147,5 +151,80 @@ describe('applyProbeBatchToHealthCache', () => {
       residentialNodes: 1,
       avgLatencyMs: 95,
     });
+  });
+});
+
+describe('applyProbeBatchToInspectCache', () => {
+  function makeInspectCache(health?: NodeHealthDto): InspectNodesResponseDto {
+    return {
+      items: [
+        {
+          id: 'n1',
+          dedupKey: 'k1',
+          name: 'US 01',
+          originalName: 'US-01',
+          status: 'available',
+          protocol: 'vless',
+          server: 'us1.example.com',
+          port: 443,
+          sourceId: 's1',
+          sourceName: '机场A',
+          isManual: false,
+          region: 'US',
+          multiplier: 1,
+          health,
+        },
+      ],
+      counts: { input: 1, available: 1, blocked: 0, filteredOut: 0, deduped: 0, matched: 1 },
+      cleaningConfig: {
+        stripInfoNodes: true,
+        stripDeadNodes: true,
+        dedupIp: true,
+        maxRate: 0,
+        regions: [],
+        renameStyle: 'region_quality',
+        preserveManualName: true,
+      },
+      poolMissingHealthCount: 0,
+      diagnostics: [],
+    };
+  }
+
+  it('merges Pass 1 liveness and Pass 2 progress frames into inspect items matched by dedupKey', () => {
+    const initial = makeInspectCache(makeHealth({ latencyMs: 120, speedKbps: 20480 }));
+
+    // Pass 1 alive updates latency without clearing deep probe badges
+    const afterPass1 = applyProbeBatchToInspectCache(initial, [
+      {
+        type: 'liveness',
+        result: makeHealth({
+          latencyMs: 66,
+          checks: {},
+          ispType: null,
+          speedKbps: null,
+          checkedAt: 2000,
+        }),
+      },
+    ]);
+    expect(afterPass1?.items[0]?.health?.latencyMs).toBe(66);
+    expect(afterPass1?.items[0]?.health?.checks.openai?.ok).toBe(true);
+    expect(afterPass1?.items[0]?.health?.speedKbps).toBe(20480);
+
+    // Pass 2 progress updates exitRegion and checks while preserving speedKbps when null
+    const afterPass2 = applyProbeBatchToInspectCache(afterPass1, [
+      {
+        type: 'progress',
+        result: makeHealth({
+          latencyMs: 70,
+          exitRegion: 'JP',
+          speedKbps: null,
+          checks: { openai: { ok: true, badge: 'GPT⁺' }, claude: { ok: true, badge: 'CL' } },
+          checkedAt: 3000,
+        }),
+      },
+    ]);
+    expect(afterPass2?.items[0]?.region).toBe('JP');
+    expect(afterPass2?.items[0]?.health?.checks.claude?.ok).toBe(true);
+    expect(afterPass2?.items[0]?.health?.speedKbps).toBe(20480);
   });
 });

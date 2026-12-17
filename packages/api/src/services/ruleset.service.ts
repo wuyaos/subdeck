@@ -42,6 +42,55 @@ export interface ConvertedRuleset {
  * Cache-miss path of GET /ruleset/:file.json — fetches the upstream Clash ruleset,
  * live-converts it to sing-box JSON and fills the cache.
  */
+/**
+ * Extract plain-text Clash/Shadowrocket rules from a Clash YAML (`payload:`) or text ruleset.
+ */
+export async function fetchRulesetAsPlainList(
+  deps: AppDeps,
+  mihomoUrl: string,
+  mihomoFormat: 'yaml' | 'text',
+): Promise<string> {
+  const sysSettings = await loadSystemSettings(deps.dbRuntime, deps.appSecret);
+  let fetchImpl: typeof fetch = deps.fetchFn ?? fetch;
+  if (
+    sysSettings.dto.upstreamProxyEnabled &&
+    sysSettings.upstreamProxyUrl &&
+    deps.createProxyFetch
+  ) {
+    fetchImpl = deps.createProxyFetch(sysSettings.upstreamProxyUrl);
+  }
+
+  const upstreamRes = await fetchImpl(mihomoUrl, {
+    method: 'GET',
+    headers: {
+      'User-Agent': sysSettings.dto.defaultFetchUserAgent,
+      Accept: 'text/plain, text/yaml, */*',
+    },
+    signal: AbortSignal.timeout(15_000),
+  });
+
+  if (!upstreamRes.ok) {
+    throw new ApiError(
+      502,
+      `Upstream ruleset fetch failed with HTTP ${upstreamRes.status}`,
+      'UPSTREAM_FETCH_ERROR',
+    );
+  }
+
+  const rawText = await upstreamRes.text();
+  if (mihomoFormat === 'text') return rawText;
+
+  // Convert Clash YAML `payload:` list into Shadowrocket/Clash text lines
+  const out: string[] = [];
+  for (const rawLine of rawText.split(/\r?\n/)) {
+    const trimmed = rawLine.trim();
+    if (!trimmed || trimmed.startsWith('#') || trimmed === 'payload:') continue;
+    const item = trimmed.replace(/^-\s*/, '').replace(/^['"]|['"]$/g, '').trim();
+    if (item) out.push(item);
+  }
+  return out.join('\n');
+}
+
 export async function fetchAndConvertRuleset(
   deps: AppDeps,
   id: string,

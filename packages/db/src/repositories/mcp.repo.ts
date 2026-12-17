@@ -72,6 +72,10 @@ export async function createMcpSnapshotAndPrune(
   return row;
 }
 
+export function deleteMcpSnapshotById(runtime: DbRuntime, id: string): DbStatement {
+  return runtime.db.delete(mcpSnapshots).where(eq(mcpSnapshots.id, id));
+}
+
 export function deleteAllMcpSnapshots(runtime: DbRuntime): DbStatement {
   return runtime.db.delete(mcpSnapshots);
 }

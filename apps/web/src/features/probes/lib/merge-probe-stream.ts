@@ -1,4 +1,5 @@
 import type { NodeHealthDto, NodeHealthListResponse, SourceHealthScorecard } from '@subdeck/shared';
+import type { InspectNodesResponseDto } from '@/api/endpoints/v3.api';
 
 export interface ProbeStreamPatch {
   type: 'liveness' | 'progress';
@@ -146,4 +147,43 @@ export function applyProbeBatchToHealthCache(
     nodes: nextNodes,
     scorecards: computeScorecardsFromNodes(nextNodes),
   };
+}
+
+/**
+ * 将 SSE 批次帧中的 `result` 实时合并进 V3 `/api/pools/inspect` 缓存，
+ * 让节点池列表在测活期间逐批刷新延迟、IP 属性与解锁徽章，无需等到任务结束。
+ */
+export function applyProbeBatchToInspectCache(
+  prev: InspectNodesResponseDto | undefined,
+  patches: readonly ProbeStreamPatch[],
+): InspectNodesResponseDto | undefined {
+  if (!prev || patches.length === 0) return prev;
+
+  const byKey = new Map<string, ProbeStreamPatch[]>();
+  for (const patch of patches) {
+    const list = byKey.get(patch.result.dedupKey);
+    if (list) list.push(patch);
+    else byKey.set(patch.result.dedupKey, [patch]);
+  }
+
+  let changed = false;
+  const nextItems = prev.items.map((item) => {
+    const key = item.dedupKey ?? item.health?.dedupKey;
+    if (!key) return item;
+    const nodePatches = byKey.get(key);
+    if (!nodePatches || nodePatches.length === 0) return item;
+    changed = true;
+    let nextHealth: NodeHealthDto | null = item.health ?? null;
+    for (const patch of nodePatches) {
+      nextHealth = mergeNodeHealth(nextHealth, patch);
+    }
+    return {
+      ...item,
+      region: nextHealth?.exitRegion ?? item.region,
+      health: nextHealth ?? undefined,
+    };
+  });
+
+  if (!changed) return prev;
+  return { ...prev, items: nextItems };
 }

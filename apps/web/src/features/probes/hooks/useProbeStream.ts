@@ -5,7 +5,12 @@ import { api } from '@/api/client';
 import { queryKeys } from '@/api/query-keys';
 import { parseProbeStreamEvent, streamSse } from '@/api/sse-client';
 import { useToast } from '@/components/ui/Toast';
-import { applyProbeBatchToHealthCache, type ProbeStreamPatch } from '../lib/merge-probe-stream';
+import type { InspectNodesResponseDto } from '@/api/endpoints/v3.api';
+import {
+  applyProbeBatchToHealthCache,
+  applyProbeBatchToInspectCache,
+  type ProbeStreamPatch,
+} from '../lib/merge-probe-stream';
 
 export interface ProbeRunOptions {
   sourceIds?: string[];
@@ -58,6 +63,9 @@ export function useProbeStream() {
     pendingPatchesRef.current = [];
     qc.setQueryData<NodeHealthListResponse>(queryKeys.probes.health(), (prev) =>
       applyProbeBatchToHealthCache(prev, patches),
+    );
+    qc.setQueriesData<InspectNodesResponseDto>({ queryKey: ['node-pools', 'inspect'] }, (prev) =>
+      applyProbeBatchToInspectCache(prev, patches),
     );
   }, [qc]);
 

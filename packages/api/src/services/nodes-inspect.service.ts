@@ -25,6 +25,7 @@ export interface InspectNodesQuery {
 
 export interface InspectedNodeItem {
   id: string;
+  dedupKey: string;
   name: string;
   originalName: string;
   status: 'available' | 'blocked';
@@ -116,7 +117,8 @@ export async function inspectCleanedNodes(
     status: 'available' | 'blocked',
     blockReason?: string,
   ): InspectedNodeItem => {
-    const health = nodeHealthMap.get(computeNodeHealthKey(node));
+    const dedupKey = computeNodeHealthKey(node);
+    const health = nodeHealthMap.get(dedupKey);
     const renamed = renameMap.get(node.id);
     const originalName = renamed?.originalName ?? node.name;
     const region =
@@ -128,6 +130,7 @@ export async function inspectCleanedNodes(
     const multiplier = node.meta?.detectedMultiplier ?? detectMultiplier(originalName);
     return {
       id: node.id,
+      dedupKey,
       name: node.name,
       originalName,
       status,

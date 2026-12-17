@@ -1,4 +1,9 @@
-import type { ProbeConfig, RuleMirror } from '@subdeck/shared';
+import {
+  type BackupInspectResponse,
+  PROBE_PLUGIN_CATALOG,
+  type ProbeConfig,
+  type RuleMirror,
+} from '@subdeck/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertTriangle,
@@ -55,13 +60,17 @@ export function SettingsLogsPage() {
     counts: Record<string, number>;
   } | null>(null);
 
-  // Legacy AES-GCM backup passphrase
+  // Legacy AES-GCM backup export & restore (for APP_SECRET rotation)
   const [legacyPassphrase, setLegacyPassphrase] = useState('');
+  const [legacyRestoreText, setLegacyRestoreText] = useState('');
+  const [legacyInspect, setLegacyInspect] = useState<BackupInspectResponse | null>(null);
+  const legacyFileInputRef = useRef<HTMLInputElement | null>(null);
 
   // System settings local form
   const [brandingTitle, setBrandingTitle] = useState('SubDeck');
   const [defaultUa, setDefaultUa] = useState('mihomo');
   const [ruleMirror, setRuleMirror] = useState<RuleMirror>('jsdelivr-testingcf');
+  const [ruleMirrorProxyPrefix, setRuleMirrorProxyPrefix] = useState('');
   const [upstreamProxyEnabled, setUpstreamProxyEnabled] = useState(false);
   const [upstreamProxyUrl, setUpstreamProxyUrl] = useState('');
 
@@ -94,6 +103,7 @@ export function SettingsLogsPage() {
     setBrandingTitle(s.brandingTitle);
     setDefaultUa(s.defaultFetchUserAgent);
     setRuleMirror(s.ruleMirror);
+    setRuleMirrorProxyPrefix(s.ruleMirrorProxyPrefix ?? '');
     setUpstreamProxyEnabled(s.upstreamProxyEnabled);
   }, [settingsQuery.data]);
 
@@ -166,12 +176,45 @@ export function SettingsLogsPage() {
     onError: (err) => toast.error('导出失败', err instanceof Error ? err.message : String(err)),
   });
 
+  const legacyInspectMut = useMutation({
+    mutationFn: () =>
+      api.inspectBackup({
+        backup: JSON.parse(legacyRestoreText.trim()),
+        passphrase: legacyPassphrase.trim() || undefined,
+      }),
+    onSuccess: (info) => {
+      setLegacyInspect(info);
+      toast.success('备份校验通过', '确认无误后点击「确认恢复」');
+    },
+    onError: (err) => {
+      setLegacyInspect(null);
+      toast.error('备份校验失败', err instanceof Error ? err.message : String(err));
+    },
+  });
+
+  const legacyRestoreMut = useMutation({
+    mutationFn: () =>
+      api.restoreBackup({
+        mode: 'replace',
+        backup: JSON.parse(legacyRestoreText.trim()),
+        passphrase: legacyPassphrase.trim() || undefined,
+      }),
+    onSuccess: () => {
+      setLegacyRestoreText('');
+      setLegacyInspect(null);
+      void qc.invalidateQueries();
+      toast.success('V1 加密备份已恢复', '已使用当前 APP_SECRET 重新加密落库');
+    },
+    onError: (err) => toast.error('恢复失败', err instanceof Error ? err.message : String(err)),
+  });
+
   const saveSettingsMut = useMutation({
     mutationFn: () =>
       api.updateSettings({
         brandingTitle: brandingTitle.trim() || 'SubDeck',
         defaultFetchUserAgent: defaultUa.trim() || 'mihomo',
         ruleMirror,
+        ruleMirrorProxyPrefix: ruleMirrorProxyPrefix.trim() || null,
         upstreamProxyEnabled,
         ...(upstreamProxyUrl.trim() ? { upstreamProxyUrl: upstreamProxyUrl.trim() } : {}),
       }),
@@ -410,8 +453,8 @@ export function SettingsLogsPage() {
               {importResult && (
                 <div className="rounded-lg border border-emerald-200 bg-emerald-50/70 p-2 text-[11px] text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-300">
                   <div>导入统计：{JSON.stringify(importResult.counts)}</div>
-                  {importResult.warnings.map((w, i) => (
-                    <div key={i} className="mt-0.5 text-amber-700 dark:text-amber-300">
+                  {importResult.warnings.map((w) => (
+                    <div key={w} className="mt-0.5 text-amber-700 dark:text-amber-300">
                       ⚠ {w}
                     </div>
                   ))}
@@ -421,23 +464,69 @@ export function SettingsLogsPage() {
 
             <details className="border-t border-slate-100 pt-2 dark:border-slate-800/80">
               <summary className="cursor-pointer text-[11px] text-slate-500 hover:text-slate-700 dark:text-slate-400">
-                兼容旧版 AES-GCM 加密备份导出
+                口令加密备份与跨 APP_SECRET 恢复 (V1 AES-GCM)
               </summary>
-              <div className="mt-2 flex items-center gap-2">
-                <input
-                  type="password"
-                  value={legacyPassphrase}
-                  onChange={(e) => setLegacyPassphrase(e.target.value)}
-                  placeholder="可选备份加密口令"
-                  className="v3-input h-7 flex-1 text-xs"
-                />
-                <V3Button
-                  size="xs"
-                  disabled={legacyExportMut.isPending}
-                  onClick={() => legacyExportMut.mutate()}
-                >
-                  导出 V1 备份
-                </V3Button>
+              <div className="mt-2 space-y-2">
+                <div className="flex items-center gap-2">
+                  <input
+                    type="password"
+                    value={legacyPassphrase}
+                    onChange={(e) => setLegacyPassphrase(e.target.value)}
+                    placeholder="备份口令（更换 APP_SECRET 时推荐设置）"
+                    className="v3-input h-7 flex-1 text-xs"
+                  />
+                  <V3Button
+                    size="xs"
+                    disabled={legacyExportMut.isPending}
+                    onClick={() => legacyExportMut.mutate()}
+                  >
+                    导出 V1
+                  </V3Button>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <input
+                    ref={legacyFileInputRef}
+                    type="file"
+                    accept=".json,application/json"
+                    className="hidden"
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0];
+                      if (!file) return;
+                      try {
+                        setLegacyRestoreText(await file.text());
+                        setLegacyInspect(null);
+                      } finally {
+                        e.target.value = '';
+                      }
+                    }}
+                  />
+                  <V3Button size="xs" onClick={() => legacyFileInputRef.current?.click()}>
+                    <Upload className="h-3 w-3" />
+                    载入 V1 备份
+                  </V3Button>
+                  <V3Button
+                    size="xs"
+                    disabled={!legacyRestoreText.trim() || legacyInspectMut.isPending}
+                    onClick={() => legacyInspectMut.mutate()}
+                  >
+                    校验口令
+                  </V3Button>
+                  <V3Button
+                    size="xs"
+                    variant="danger"
+                    disabled={!legacyInspect || legacyRestoreMut.isPending}
+                    onClick={() => legacyRestoreMut.mutate()}
+                  >
+                    {legacyRestoreMut.isPending ? '恢复中...' : '确认恢复'}
+                  </V3Button>
+                </div>
+                {legacyInspect && (
+                  <div className="rounded border border-emerald-500/30 bg-emerald-500/8 p-2 text-[11px] text-emerald-700 dark:text-emerald-300">
+                    校验通过：源 {legacyInspect.counts.sources} · 自建{' '}
+                    {legacyInspect.counts.manualNodes} · 模板 {legacyInspect.counts.templates} · 终端{' '}
+                    {legacyInspect.counts.profiles}
+                  </div>
+                )}
               </div>
             </details>
           </div>
@@ -501,6 +590,22 @@ export function SettingsLogsPage() {
                 <option value="off">直连 GitHub Raw</option>
               </select>
             </div>
+
+            {ruleMirror === 'ghproxy' && (
+              <div>
+                <label htmlFor="sys-ghproxy-prefix" className="mb-1 block text-[11px] text-slate-500">
+                  GHProxy 代理前缀 URL
+                </label>
+                <input
+                  id="sys-ghproxy-prefix"
+                  type="url"
+                  value={ruleMirrorProxyPrefix}
+                  onChange={(e) => setRuleMirrorProxyPrefix(e.target.value)}
+                  placeholder="https://ghfast.top/"
+                  className="v3-input h-8 w-full font-mono text-xs"
+                />
+              </div>
+            )}
 
             {testMirrorsMut.data?.results && (
               <div className="flex flex-wrap gap-1.5">
@@ -609,6 +714,76 @@ export function SettingsLogsPage() {
                     }
                     className="v3-input h-8 w-full font-mono text-xs"
                   />
+                </div>
+                <div>
+                  <label htmlFor="probe-exp-days" className="mb-1 block text-[11px] text-slate-500">
+                    订阅到期预警（天）
+                  </label>
+                  <input
+                    id="probe-exp-days"
+                    type="number"
+                    min={0}
+                    max={90}
+                    value={probeDraft.alertOnExpiryDays}
+                    onChange={(e) =>
+                      setProbeDraft({
+                        ...probeDraft,
+                        alertOnExpiryDays: Math.max(0, Number(e.target.value) || 0),
+                      })
+                    }
+                    className="v3-input h-8 w-full font-mono text-xs"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="probe-traffic-pct" className="mb-1 block text-[11px] text-slate-500">
+                    流量耗尽预警（%）
+                  </label>
+                  <input
+                    id="probe-traffic-pct"
+                    type="number"
+                    min={0}
+                    max={100}
+                    value={probeDraft.alertOnTrafficPercent}
+                    onChange={(e) =>
+                      setProbeDraft({
+                        ...probeDraft,
+                        alertOnTrafficPercent: Math.min(100, Math.max(0, Number(e.target.value) || 0)),
+                      })
+                    }
+                    className="v3-input h-8 w-full font-mono text-xs"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <span className="block text-[11px] text-slate-500">
+                  定时启用探测插件 ({probeDraft.enabledPlugins.length})
+                </span>
+                <div className="flex flex-wrap gap-1">
+                  {PROBE_PLUGIN_CATALOG.map((p) => {
+                    const active = probeDraft.enabledPlugins.includes(p.id);
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() =>
+                          setProbeDraft({
+                            ...probeDraft,
+                            enabledPlugins: active
+                              ? probeDraft.enabledPlugins.filter((id) => id !== p.id)
+                              : [...probeDraft.enabledPlugins, p.id],
+                          })
+                        }
+                        className={
+                          active
+                            ? 'cursor-pointer rounded border border-indigo-500 bg-indigo-500/12 px-1.5 py-0.5 text-[10px] text-indigo-700 dark:text-indigo-300'
+                            : 'cursor-pointer rounded border border-slate-200 px-1.5 py-0.5 text-[10px] text-slate-500 dark:border-slate-700'
+                        }
+                      >
+                        {p.name}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 

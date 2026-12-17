@@ -15,6 +15,7 @@ import {
   Download,
   KeyRound,
   MoreHorizontal,
+  Pencil,
   Play,
   Plus,
   QrCode,
@@ -86,6 +87,21 @@ export function OutputsPage() {
   const [qrOpen, setQrOpen] = useState(false);
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
   const [simPullOpen, setSimPullOpen] = useState(false);
+  const [simPullLoading, setSimPullLoading] = useState(false);
+  const [simPullResult, setSimPullResult] = useState<{
+    status: number;
+    etag: string | null;
+    contentType: string | null;
+    targetHeader: string | null;
+    nodesHeader: string | null;
+    warningsHeader: string | null;
+    userinfoHeader: string | null;
+    bytes: number;
+    error?: string;
+  } | null>(null);
+  const [editProfileOpen, setEditProfileOpen] = useState(false);
+  const [editProfileName, setEditProfileName] = useState('');
+  const [editProfileDesc, setEditProfileDesc] = useState('');
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [rotateConfirmOpen, setRotateConfirmOpen] = useState(false);
 
@@ -130,14 +146,12 @@ export function OutputsPage() {
 
   const activeProfile = detailQuery.data ?? profiles.find((p) => p.id === activeProfileId) ?? null;
 
+  const activeIdForSync = activeProfile?.id ?? null;
+  const activeDefaultTarget = activeProfile?.defaultTarget ?? 'auto';
   useEffect(() => {
-    if (!activeProfile) return;
-    if (activeProfile.defaultTarget !== 'auto') {
-      setPreviewTarget(activeProfile.defaultTarget);
-    } else {
-      setPreviewTarget('mihomo');
-    }
-  }, [activeProfile?.id, activeProfile?.defaultTarget]);
+    if (!activeIdForSync) return;
+    setPreviewTarget(activeDefaultTarget !== 'auto' ? activeDefaultTarget : 'mihomo');
+  }, [activeIdForSync, activeDefaultTarget]);
 
   const effectivePreviewSourceIds = useMemo(() => {
     if (!activeProfile) return enabledSourceIds;
@@ -181,13 +195,52 @@ export function OutputsPage() {
   const activeSubUrl = useMemo(() => {
     const detail = detailQuery.data;
     if (!detail) return '';
+    const targetKey = detail.defaultTarget === 'auto' ? 'auto' : previewTarget;
     const byTarget =
-      detail.urls[previewTarget] || detail.urls.auto || Object.values(detail.urls)[0] || '';
+      detail.urls[targetKey] || detail.urls.auto || Object.values(detail.urls)[0] || '';
     if (!byTarget) return '';
     if (byTarget.startsWith('http://') || byTarget.startsWith('https://')) return byTarget;
     if (typeof window !== 'undefined') return `${window.location.origin}${byTarget}`;
     return byTarget;
   }, [detailQuery.data, previewTarget]);
+
+  const runLiveSimulatedPull = async () => {
+    if (!activeSubUrl) return;
+    setSimPullLoading(true);
+    setSimPullResult(null);
+    try {
+      const pullUrl =
+        activeProfile?.defaultTarget === 'auto'
+          ? `${activeSubUrl}${activeSubUrl.includes('?') ? '&' : '?'}target=${encodeURIComponent(previewTarget)}`
+          : activeSubUrl;
+      const res = await fetch(pullUrl, { method: 'GET', cache: 'no-store' });
+      const text = await res.text();
+      setSimPullResult({
+        status: res.status,
+        etag: res.headers.get('etag'),
+        contentType: res.headers.get('content-type'),
+        targetHeader: res.headers.get('x-subdeck-target'),
+        nodesHeader: res.headers.get('x-subdeck-nodes'),
+        warningsHeader: res.headers.get('x-subdeck-warnings'),
+        userinfoHeader: res.headers.get('subscription-userinfo'),
+        bytes: new Blob([text]).size,
+      });
+    } catch (err) {
+      setSimPullResult({
+        status: 0,
+        etag: null,
+        contentType: null,
+        targetHeader: null,
+        nodesHeader: null,
+        warningsHeader: null,
+        userinfoHeader: null,
+        bytes: 0,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    } finally {
+      setSimPullLoading(false);
+    }
+  };
 
   useEffect(() => {
     if (!qrOpen || !activeSubUrl) {
@@ -394,13 +447,10 @@ export function OutputsPage() {
                 actions={
                   <div className="flex flex-wrap items-center gap-1.5">
                     <select
-                      aria-label="选择客户端编译格式"
+                      aria-label="切换预览编译格式"
+                      title="仅切换下方预览格式；如需修改终端默认下发格式请在编译选项中调整"
                       value={previewTarget}
-                      onChange={(e) => {
-                        const next = e.target.value as TargetFormat;
-                        setPreviewTarget(next);
-                        updateMut.mutate({ defaultTarget: next });
-                      }}
+                      onChange={(e) => setPreviewTarget(e.target.value as TargetFormat)}
                       className="v3-select h-7 text-xs"
                     >
                       <optgroup label="主流客户端">
@@ -445,9 +495,21 @@ export function OutputsPage() {
                           disabled: !previewQuery.data?.content,
                         },
                         {
-                          label: '模拟客户端拉取',
+                          label: '重命名 / 编辑备注',
+                          icon: <Pencil className="h-3.5 w-3.5" />,
+                          onSelect: () => {
+                            setEditProfileName(activeProfile.name);
+                            setEditProfileDesc(activeProfile.description);
+                            setEditProfileOpen(true);
+                          },
+                        },
+                        {
+                          label: '真实模拟拉取 (/sub)',
                           icon: <Play className="h-3.5 w-3.5" />,
-                          onSelect: () => setSimPullOpen(true),
+                          onSelect: () => {
+                            setSimPullOpen(true);
+                            void runLiveSimulatedPull();
+                          },
                         },
                         {
                           label: '轮换订阅 Token',
@@ -605,7 +667,41 @@ export function OutputsPage() {
                 </div>
 
                 {optionsOpen && (
-                  <div className="grid gap-3 rounded-lg border border-slate-200 bg-slate-50/70 p-2.5 sm:grid-cols-2 lg:grid-cols-4 dark:border-slate-800 dark:bg-slate-900/50">
+                  <div className="grid gap-3 rounded-lg border border-slate-200 bg-slate-50/70 p-2.5 sm:grid-cols-2 lg:grid-cols-5 dark:border-slate-800 dark:bg-slate-900/50">
+                    <div>
+                      <label
+                        htmlFor="opt-default-target"
+                        className="mb-1 block text-[11px] text-slate-500 dark:text-slate-400"
+                      >
+                        终端默认下发格式
+                      </label>
+                      <select
+                        id="opt-default-target"
+                        value={activeProfile.defaultTarget}
+                        onChange={(e) => {
+                          const next = e.target.value as ProfileTarget;
+                          updateMut.mutate({ defaultTarget: next });
+                          if (next !== 'auto') setPreviewTarget(next);
+                        }}
+                        className="v3-select h-7 w-full text-xs"
+                      >
+                        <option value="auto">自动识别 (UA 自适应)</option>
+                        <optgroup label="主流客户端">
+                          {PRIMARY_FORMATS.map((f) => (
+                            <option key={f.value} value={f.value}>
+                              {f.label}
+                            </option>
+                          ))}
+                        </optgroup>
+                        <optgroup label="兼容格式">
+                          {COMPAT_FORMATS.map((f) => (
+                            <option key={f.value} value={f.value}>
+                              {f.label}
+                            </option>
+                          ))}
+                        </optgroup>
+                      </select>
+                    </div>
                     <div>
                       <label
                         htmlFor="opt-dns-mode"
@@ -688,8 +784,8 @@ export function OutputsPage() {
                 {/* Diagnostics warnings if any */}
                 {previewQuery.data && previewQuery.data.diagnostics.length > 0 && (
                   <div className="space-y-1 rounded-lg border border-amber-200 bg-amber-50/60 p-2.5 text-[11px] text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-300">
-                    {previewQuery.data.diagnostics.slice(0, 4).map((d, idx) => (
-                      <div key={`${d.code}-${idx}`} className="flex items-start gap-1.5">
+                    {previewQuery.data.diagnostics.slice(0, 4).map((d) => (
+                      <div key={`${d.code}-${d.message}`} className="flex items-start gap-1.5">
                         <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                         <span>
                           <strong>[{d.code}]</strong> {d.message}
@@ -852,50 +948,106 @@ export function OutputsPage() {
         </div>
       </V3Dialog>
 
-      {/* Simulate Pull Dialog */}
+      {/* Edit Profile Name & Description Dialog */}
+      <V3Dialog
+        open={editProfileOpen}
+        onOpenChange={setEditProfileOpen}
+        title="重命名 / 编辑终端备注"
+        footer={
+          <>
+            <V3Button size="sm" onClick={() => setEditProfileOpen(false)}>
+              取消
+            </V3Button>
+            <V3Button
+              size="sm"
+              variant="primary"
+              disabled={updateMut.isPending || !editProfileName.trim()}
+              onClick={() => {
+                updateMut.mutate(
+                  { name: editProfileName.trim(), description: editProfileDesc.trim() },
+                  {
+                    onSuccess: () => {
+                      setEditProfileOpen(false);
+                      toast.success('终端信息已更新');
+                    },
+                  },
+                );
+              }}
+            >
+              保存
+            </V3Button>
+          </>
+        }
+      >
+        <div className="space-y-3">
+          <div>
+            <label htmlFor="edit-prof-name" className="mb-1 block text-xs font-medium">
+              终端名称
+            </label>
+            <input
+              id="edit-prof-name"
+              value={editProfileName}
+              onChange={(e) => setEditProfileName(e.target.value)}
+              className="v3-input h-8 w-full text-xs"
+            />
+          </div>
+          <div>
+            <label htmlFor="edit-prof-desc" className="mb-1 block text-xs font-medium">
+              备注说明
+            </label>
+            <input
+              id="edit-prof-desc"
+              value={editProfileDesc}
+              onChange={(e) => setEditProfileDesc(e.target.value)}
+              className="v3-input h-8 w-full text-xs"
+            />
+          </div>
+        </div>
+      </V3Dialog>
+
+      {/* Real /sub/:token Simulate Pull Dialog */}
       <V3Dialog
         open={simPullOpen}
         onOpenChange={setSimPullOpen}
-        title="模拟客户端拉取诊断"
+        title="真实模拟客户端拉取诊断 (/sub/:token)"
         description={`目标格式：${formatLabel(previewTarget)}`}
+        footer={
+          <V3Button
+            size="sm"
+            variant="primary"
+            disabled={simPullLoading}
+            onClick={() => void runLiveSimulatedPull()}
+          >
+            {simPullLoading ? '拉取中...' : '重新拉取'}
+          </V3Button>
+        }
       >
         <div className="space-y-2.5 text-xs">
           <div className="rounded-lg border border-slate-200 bg-slate-50 p-2.5 font-mono text-[11px] dark:border-slate-800 dark:bg-slate-900">
-            <div>GET {activeSubUrl}</div>
-            <div className="mt-1 text-slate-500">
-              Content-Type: {previewQuery.data?.contentType ?? 'text/plain; charset=utf-8'}
-            </div>
-            <div className="text-slate-500">
-              Payload Size: {new Blob([previewQuery.data?.content ?? '']).size.toLocaleString()}{' '}
-              bytes
-            </div>
-            <div className="text-slate-500">
-              Cleaning Source: {previewQuery.data?.cleaningSource ?? 'global'}
-            </div>
+            <div className="break-all">GET {activeSubUrl}</div>
+            {simPullLoading ? (
+              <div className="mt-2 text-slate-400">正在向 /sub/:token 发起真实请求...</div>
+            ) : simPullResult?.error ? (
+              <div className="mt-2 text-rose-600 dark:text-rose-400">
+                请求失败：{simPullResult.error}
+              </div>
+            ) : simPullResult ? (
+              <div className="mt-1.5 space-y-0.5 text-slate-600 dark:text-slate-300">
+                <div>HTTP Status: {simPullResult.status}</div>
+                <div>Content-Type: {simPullResult.contentType ?? '—'}</div>
+                <div>ETag: {simPullResult.etag ?? '—'}</div>
+                <div>X-SubDeck-Target: {simPullResult.targetHeader ?? '—'}</div>
+                <div>X-SubDeck-Nodes: {simPullResult.nodesHeader ?? '—'}</div>
+                <div>X-SubDeck-Warnings: {simPullResult.warningsHeader ?? '0'}</div>
+                {simPullResult.userinfoHeader && (
+                  <div className="break-all">
+                    Subscription-Userinfo: {simPullResult.userinfoHeader}
+                  </div>
+                )}
+                <div>Payload Size: {simPullResult.bytes.toLocaleString()} bytes</div>
+              </div>
+            ) : null}
           </div>
-          {previewQuery.data?.stats && (
-            <div className="grid grid-cols-3 gap-2 text-center">
-              <div className="rounded-lg border border-slate-200 p-2 dark:border-slate-800">
-                <div className="text-[10px] text-slate-400">存活节点</div>
-                <div className="font-mono text-sm font-semibold">
-                  {previewQuery.data.stats.survivingNodeCount}
-                </div>
-              </div>
-              <div className="rounded-lg border border-slate-200 p-2 dark:border-slate-800">
-                <div className="text-[10px] text-slate-400">有效策略组</div>
-                <div className="font-mono text-sm font-semibold">
-                  {previewQuery.data.stats.emittedGroupCount}
-                </div>
-              </div>
-              <div className="rounded-lg border border-slate-200 p-2 dark:border-slate-800">
-                <div className="text-[10px] text-slate-400">折叠/剪枝组</div>
-                <div className="font-mono text-sm font-semibold">
-                  {previewQuery.data.stats.foldedGroupCount}/
-                  {previewQuery.data.stats.prunedGroupCount}
-                </div>
-              </div>
-            </div>
-          )}
         </div>
       </V3Dialog>
 

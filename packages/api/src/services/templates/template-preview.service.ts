@@ -72,6 +72,11 @@ async function loadPreviewInputs(deps: AppDeps, id: string, body: PreviewTemplat
     includeAllManualNodes = pool.includeAllManualNodes === 1;
     manualNodeIds = parseJsonArray<string>(pool.manualNodeIdsJson);
     cleaningConfig = await store.settings.getCleaningConfig();
+  } else if (body.useGlobalCleaning) {
+    if (sourceIds.length === 0) {
+      sourceIds = (await store.sources.listEnabledSourceIds()).map((row) => row.id);
+    }
+    cleaningConfig = await store.settings.getCleaningConfig();
   }
 
   const [gathered, systemSettings, nodeHealthMap] = await Promise.all([

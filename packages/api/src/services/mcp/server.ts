@@ -285,6 +285,20 @@ export async function handleMcpJsonRpc(
         }),
       );
     } catch (err) {
+      // Remove orphan pre-write snapshot when validation / lookup failed before mutating state
+      if (snapshotId) {
+        const isPreWriteFailure =
+          (err instanceof ApiError && err.status >= 400 && err.status < 500) ||
+          (err instanceof Error && err.name === 'ZodError');
+        if (isPreWriteFailure) {
+          try {
+            await store.mcp.deleteMcpSnapshotById(snapshotId);
+          } catch {
+            // ignore cleanup failure
+          }
+          snapshotId = undefined;
+        }
+      }
       const msg = err instanceof ApiError ? err.message : err instanceof Error ? err.message : String(err);
       await writeAuditLog(deps.dbRuntime, {
         category: 'mcp',
@@ -295,7 +309,7 @@ export async function handleMcpJsonRpc(
       return c.json(
         jsonRpcResult(id, {
           isError: true,
-          content: [{ type: 'text', text: JSON.stringify({ error: msg, snapshotId }) }],
+          content: [{ type: 'text', text: JSON.stringify({ error: msg, ...(snapshotId ? { snapshotId } : {}) }) }],
         }),
       );
     }
