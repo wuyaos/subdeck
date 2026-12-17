@@ -51,14 +51,24 @@ function normalizeRow(row: unknown[]): unknown[] {
  * all `CREATE TABLE IF NOT EXISTS`, so columns added in later releases never appear on old
  * files — add them here with `ALTER TABLE`, swallowing only the "duplicate column" error.
  */
-function applyLocalColumnMigrations(sqlite: DatabaseSync): void {
+function execIdempotentAlter(sqlite: DatabaseSync, sqlText: string): void {
   try {
-    sqlite.exec(
-      "ALTER TABLE `profiles` ADD COLUMN `default_platform` text DEFAULT 'auto' NOT NULL;",
-    );
+    sqlite.exec(sqlText);
   } catch (err) {
     if (!(err instanceof Error && /duplicate column name/i.test(err.message))) throw err;
   }
+}
+
+function applyLocalColumnMigrations(sqlite: DatabaseSync): void {
+  execIdempotentAlter(
+    sqlite,
+    "ALTER TABLE `profiles` ADD COLUMN `default_platform` text DEFAULT 'auto' NOT NULL;",
+  );
+  execIdempotentAlter(sqlite, 'ALTER TABLE `templates` ADD COLUMN `override_ir_json` text;');
+  execIdempotentAlter(sqlite, 'ALTER TABLE `templates` ADD COLUMN `override_base_hash` text;');
+  execIdempotentAlter(sqlite, 'ALTER TABLE `profiles` ADD COLUMN `pool_id` text;');
+  // Created after `pool_id` is guaranteed to exist on pre-existing local databases.
+  sqlite.exec('CREATE INDEX IF NOT EXISTS `idx_profiles_pool` ON `profiles` (`pool_id`);');
 }
 
 /**

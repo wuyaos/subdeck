@@ -106,6 +106,7 @@ export async function createProfile(
     name: body.name,
     description: body.description,
     templateId: body.templateId,
+    poolId: body.poolId ?? null,
     sourceIdsJson: JSON.stringify(body.sourceIds),
     includeAllManualNodes: body.includeAllManualNodes ? 1 : 0,
     manualNodeIdsJson: JSON.stringify(body.manualNodeIds),

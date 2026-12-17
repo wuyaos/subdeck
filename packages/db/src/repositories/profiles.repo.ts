@@ -71,3 +71,26 @@ export function listProfileIdsByTemplate(
     .from(profiles)
     .where(eq(profiles.templateId, templateId));
 }
+
+/** Profiles bound to a virtual node pool. */
+export function listProfilesReferencingPool(
+  runtime: DbRuntime,
+  poolId: string,
+): Promise<Array<{ id: string; name: string }>> {
+  return runtime.db
+    .select({ id: profiles.id, name: profiles.name })
+    .from(profiles)
+    .where(eq(profiles.poolId, poolId));
+}
+
+/** Detach all profiles from a deleted virtual pool so they cleanly fall back to own source lists. */
+export function clearProfilePoolId(
+  runtime: DbRuntime,
+  poolId: string,
+  now = Date.now(),
+): DbStatement {
+  return runtime.db
+    .update(profiles)
+    .set({ poolId: null, updatedAt: now })
+    .where(eq(profiles.poolId, poolId));
+}

@@ -14,6 +14,8 @@ export const TemplateSummaryDtoSchema = z.object({
   name: z.string(),
   description: z.string(),
   isBuiltin: z.boolean(),
+  isModified: z.boolean().optional(),
+  upstreamChanged: z.boolean().optional(),
   presetKey: z.string().nullable(),
   schemaVersion: z.literal(1),
   revision: z.number().int().positive(),
@@ -65,6 +67,7 @@ export type ImportTemplateRequest = z.infer<typeof ImportTemplateRequestSchema>;
 
 export const PreviewTemplateRequestSchema = z.object({
   ir: TemplateIRv1Schema.optional(),
+  poolId: z.string().nullable().optional(),
   sourceIds: z.array(z.string()).default([]),
   includeAllManualNodes: z.boolean().default(true),
   manualNodeIds: z.array(z.string()).default([]),
@@ -81,5 +84,6 @@ export const PreviewTemplateResponseSchema = z.object({
   topology: TopologyGraphSchema,
   stats: CompileStatsSchema,
   clientView: ClientViewSnapshotSchema.optional(),
+  cleaningSource: z.enum(['global', 'template']).optional(),
 });
 export type PreviewTemplateResponse = z.infer<typeof PreviewTemplateResponseSchema>;

@@ -117,8 +117,30 @@ describe('D1 migration chain — drizzle/*.sql', () => {
       applyMigration(d1, last);
 
       expect(
-        d1.prepare('SELECT default_platform FROM profiles WHERE id = ?').get('p-legacy'),
-      ).toEqual({ default_platform: 'auto' });
+        d1
+          .prepare('SELECT default_platform, pool_id FROM profiles WHERE id = ?')
+          .get('p-legacy'),
+      ).toEqual({ default_platform: 'auto', pool_id: null });
+
+      expect(
+        d1
+          .prepare('SELECT override_ir_json, override_base_hash FROM templates WHERE id = ?')
+          .get('tpl-legacy'),
+      ).toEqual({ override_ir_json: null, override_base_hash: null });
+
+      d1.prepare(
+        `INSERT INTO node_pools (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)`,
+      ).run('pool-1', '全部可用池', 1, 1);
+      d1.prepare(
+        `INSERT INTO mcp_snapshots (id, tool_name, summary, payload_json, created_at) VALUES (?, ?, ?, ?, ?)`,
+      ).run('snap-1', 'subdeck_update_cleaning', 'test', '{}', 1);
+      expect(d1.prepare('SELECT id, name FROM node_pools WHERE id = ?').get('pool-1')).toEqual({
+        id: 'pool-1',
+        name: '全部可用池',
+      });
+      expect(
+        d1.prepare('SELECT id, tool_name FROM mcp_snapshots WHERE id = ?').get('snap-1'),
+      ).toEqual({ id: 'snap-1', tool_name: 'subdeck_update_cleaning' });
     } finally {
       d1.close();
     }

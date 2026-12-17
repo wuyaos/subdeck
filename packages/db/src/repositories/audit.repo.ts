@@ -1,5 +1,5 @@
 import { generateUuid } from '@subdeck/shared/crypto';
-import { desc, sql } from 'drizzle-orm';
+import { desc, inArray, sql } from 'drizzle-orm';
 import { auditLogs } from '../schema';
 import type { DbRuntime, DbStatement } from '../types';
 
@@ -31,20 +31,32 @@ export async function writeAuditLog(runtime: DbRuntime, input: AuditLogInput): P
   await createAuditLogStatement(runtime, input);
 }
 
-/** Newest first, paged (admin audit log viewer). */
+/** Newest first, paged (admin audit log viewer & MCP query). */
 export function listAuditLogs(
   runtime: DbRuntime,
-  page: { limit: number; offset: number },
+  page: { limit: number; offset: number; categories?: readonly string[] },
 ): Promise<AuditLogRow[]> {
-  return runtime.db
-    .select()
-    .from(auditLogs)
-    .orderBy(desc(auditLogs.createdAt))
-    .limit(page.limit)
-    .offset(page.offset);
+  const base = runtime.db.select().from(auditLogs);
+  const filtered =
+    page.categories && page.categories.length > 0
+      ? base.where(inArray(auditLogs.category, [...page.categories]))
+      : base;
+  return filtered.orderBy(desc(auditLogs.createdAt)).limit(page.limit).offset(page.offset);
 }
 
-export async function countAuditLogs(runtime: DbRuntime): Promise<number> {
-  const row = await runtime.db.select({ count: sql<number>`count(*)` }).from(auditLogs).get();
+export async function countAuditLogs(
+  runtime: DbRuntime,
+  categories?: readonly string[],
+): Promise<number> {
+  const base = runtime.db.select({ count: sql<number>`count(*)` }).from(auditLogs);
+  const filtered =
+    categories && categories.length > 0
+      ? base.where(inArray(auditLogs.category, [...categories]))
+      : base;
+  const row = await filtered.get();
   return Number(row?.count ?? 0);
+}
+
+export function deleteAllAuditLogs(runtime: DbRuntime): DbStatement {
+  return runtime.db.delete(auditLogs);
 }

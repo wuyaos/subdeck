@@ -1,6 +1,7 @@
 import {
   countAuditLogs,
   createAuditLogStatement,
+  deleteAllAuditLogs,
   listAuditLogs,
   writeAuditLog,
 } from './repositories/audit.repo';
@@ -13,6 +14,23 @@ import {
   upsertNodeHealthBatch,
 } from './repositories/health.repo';
 import {
+  createMcpSnapshotAndPrune,
+  deleteAllMcpSnapshots,
+  getMcpSnapshotById,
+  insertMcpSnapshot,
+  listMcpSnapshots,
+  pruneOldMcpSnapshots,
+} from './repositories/mcp.repo';
+import {
+  deleteAllNodePools,
+  deleteNodePool,
+  getNodePoolById,
+  insertNodePool,
+  listNodePools,
+  updateNodePool,
+} from './repositories/pools.repo';
+import {
+  clearProfilePoolId,
   deleteAllProfiles,
   deleteProfile,
   getProfileById,
@@ -21,6 +39,7 @@ import {
   listAllProfiles,
   listProfileIdsByTemplate,
   listProfilesByCreatedAtDesc,
+  listProfilesReferencingPool,
   listProfilesReferencingTemplate,
   listProfileTemplateIds,
   updateProfile,
@@ -28,11 +47,16 @@ import {
 import {
   deleteAllSystemSettings,
   getAlertCooldownState,
+  getCleaningConfig,
+  getCleaningConfigWithMeta,
+  getMcpConfig,
   getProbeConfig,
   getSystemSetting,
   insertSystemSetting,
   listAllSystemSettings,
   saveAlertCooldownState,
+  saveCleaningConfig,
+  saveMcpConfig,
   saveProbeConfig,
   updateSystemSetting,
 } from './repositories/settings.repo';
@@ -77,6 +101,8 @@ import {
   listBuiltinTemplates,
   listTemplateIdNames,
   listTemplatesBuiltinFirst,
+  resetBuiltinTemplateOverride,
+  saveBuiltinTemplateOverride,
   updateTemplate,
 } from './repositories/templates.repo';
 import {
@@ -118,7 +144,13 @@ export function bindRepo<T extends Record<string, RepoFn>>(
   return bound as BoundRepo<T>;
 }
 
-export const auditRepo = { countAuditLogs, createAuditLogStatement, listAuditLogs, writeAuditLog };
+export const auditRepo = {
+  countAuditLogs,
+  createAuditLogStatement,
+  deleteAllAuditLogs,
+  listAuditLogs,
+  writeAuditLog,
+};
 export const healthRepo = {
   getIpCacheEntry,
   listNodeHealth,
@@ -127,7 +159,24 @@ export const healthRepo = {
   upsertNodeHealth,
   upsertNodeHealthBatch,
 };
+export const mcpRepo = {
+  createMcpSnapshotAndPrune,
+  deleteAllMcpSnapshots,
+  getMcpSnapshotById,
+  insertMcpSnapshot,
+  listMcpSnapshots,
+  pruneOldMcpSnapshots,
+};
+export const poolsRepo = {
+  deleteAllNodePools,
+  deleteNodePool,
+  getNodePoolById,
+  insertNodePool,
+  listNodePools,
+  updateNodePool,
+};
 export const profilesRepo = {
+  clearProfilePoolId,
   deleteAllProfiles,
   deleteProfile,
   getProfileByTokenHash,
@@ -137,17 +186,23 @@ export const profilesRepo = {
   listProfileTemplateIds,
   listProfileIdsByTemplate,
   listProfilesByCreatedAtDesc,
+  listProfilesReferencingPool,
   listProfilesReferencingTemplate,
   updateProfile,
 };
 export const settingsRepo = {
   deleteAllSystemSettings,
   getAlertCooldownState,
+  getCleaningConfig,
+  getCleaningConfigWithMeta,
+  getMcpConfig,
   getProbeConfig,
   getSystemSetting,
   insertSystemSetting,
   listAllSystemSettings,
   saveAlertCooldownState,
+  saveCleaningConfig,
+  saveMcpConfig,
   saveProbeConfig,
   updateSystemSetting,
 };
@@ -192,6 +247,8 @@ export const templatesRepo = {
   listBuiltinTemplates,
   listTemplateIdNames,
   listTemplatesBuiltinFirst,
+  resetBuiltinTemplateOverride,
+  saveBuiltinTemplateOverride,
   updateTemplate,
 };
 export const usersRepo = {
@@ -212,6 +269,8 @@ export class SubDeckStore {
   readonly runtime: DbRuntime;
   readonly audit: BoundRepo<typeof auditRepo>;
   readonly health: BoundRepo<typeof healthRepo>;
+  readonly mcp: BoundRepo<typeof mcpRepo>;
+  readonly pools: BoundRepo<typeof poolsRepo>;
   readonly profiles: BoundRepo<typeof profilesRepo>;
   readonly settings: BoundRepo<typeof settingsRepo>;
   readonly sources: BoundRepo<typeof sourcesRepo>;
@@ -222,6 +281,8 @@ export class SubDeckStore {
     this.runtime = runtime;
     this.audit = bindRepo(runtime, auditRepo);
     this.health = bindRepo(runtime, healthRepo);
+    this.mcp = bindRepo(runtime, mcpRepo);
+    this.pools = bindRepo(runtime, poolsRepo);
     this.profiles = bindRepo(runtime, profilesRepo);
     this.settings = bindRepo(runtime, settingsRepo);
     this.sources = bindRepo(runtime, sourcesRepo);

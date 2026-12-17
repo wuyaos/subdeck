@@ -5,7 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { eq } from 'drizzle-orm';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createLocalDbRuntime } from '../src/adapter-local';
-import { profiles } from '../src/schema';
+import { nodePools, profiles, templates } from '../src/schema';
 
 /**
  * `templates` / `profiles` 建表语句逐字取自 v2.0 基线（ed7ccd9 的 migrations.ts），`profiles` 尚无
@@ -127,6 +127,37 @@ describe('local column migration — pre-existing v2.0 database file', () => {
       ).toEqual({ default_platform: 'router' });
     } finally {
       persisted.close();
+    }
+
+    // V3 增量列与新表同样已幂等补齐。
+    expect(tableInfo(dbPath, 'templates').map((c) => c.name)).toEqual(
+      expect.arrayContaining(['override_ir_json', 'override_base_hash']),
+    );
+    expect(tableInfo(dbPath, 'profiles').map((c) => c.name)).toContain('pool_id');
+
+    const v3Check = createLocalDbRuntime({ dbPath, autoMigrate: true });
+    try {
+      const tplRows = await v3Check.db
+        .select({
+          id: templates.id,
+          overrideIrJson: templates.overrideIrJson,
+          overrideBaseHash: templates.overrideBaseHash,
+        })
+        .from(templates);
+      expect(tplRows).toEqual([
+        { id: 'tpl-legacy', overrideIrJson: null, overrideBaseHash: null },
+      ]);
+      await v3Check.db.insert(nodePools).values({
+        id: 'pool-migrated',
+        name: '迁移后池',
+        createdAt: 10,
+        updatedAt: 10,
+      });
+      expect(await v3Check.db.select({ id: nodePools.id }).from(nodePools)).toEqual([
+        { id: 'pool-migrated' },
+      ]);
+    } finally {
+      v3Check.close?.();
     }
 
     // 幂等：同一库文件再次打开不得因 duplicate column 抛错，且已写入的值保留。

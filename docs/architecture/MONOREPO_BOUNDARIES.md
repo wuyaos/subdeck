@@ -1,6 +1,6 @@
-# SubDeck Monorepo 依赖边界与目录规范（v2.1）
+# SubDeck Monorepo 依赖边界与目录规范（v3）
 
-> 实施方案：`docs/plans/V2_1_ARCHITECTURE_AND_POLISH_PLAN.md`。本文只记录代码无法自我说明的边界意图与取舍；包内文件清单以各包 `package.json` 与 `index.ts` 为准。
+> 实施方案：`docs/plans/V3_ORTHOGONAL_UI_AND_GLOBAL_MCP_PLAN.md`（历史归档：`docs/plans/V2_1_ARCHITECTURE_AND_POLISH_PLAN.md`）。本文只记录代码无法自我说明的边界意图与取舍；包内文件清单以各包 `package.json` 与 `index.ts` 为准。
 
 ## 1. 分层与依赖方向
 
@@ -28,7 +28,7 @@ apps/web         (Vite；禁止 engine-adapters / better-sqlite3)
 | `apps/server-cf/src`、`apps/web/src`         | `@subdeck/engine-adapters`、`better-sqlite3`                               | Workers / 浏览器无法承载 Node 子进程与原生 SQLite 绑定     |
 
 - Lint 护栏：`pnpm lint`（根目录 `biome.json`，实际安装 `@biomejs/biome` 2.x：用 `overrides[].includes` + `preset` 语法，与方案 3.1 节示例的 1.9.4 写法不同但规则等价）。`apps/web/src` 额外把 `noArrayIndexKey` / `useExhaustiveDependencies` 等 a11y / hooks 规则降为 `warn`，强度低于其余包，收紧前不要参照 web 的告警数判断全仓健康度。
-- 测试护栏：`packages/engine/src/__tests__/architecture.test.ts` 扫描源码文本，断言 shared / engine 零 `node:*` 引用、server-cf / web 零越界导入，并对 `packages/*/src`、`apps/*/src` 下全部非测试 `.ts` / `.tsx` 执行第 4 节的行数预算（排除 `*.test.ts(x)`、`__tests__/**`、`__fixtures__/**`；不在任何预算规则内的文件同样判失败，新增目录必须先归类）；`packages/engine-adapters/test/architecture.test.ts` 断言 `PROBE_PLUGIN_CATALOG` 与后端插件注册表 ID 集合 100% 一致。
+- 测试护栏：`packages/engine/src/__tests__/architecture.test.ts` 扫描源码文本，断言 shared / engine 零 `node:*` 引用、server-cf / web 零越界导入、`packages/api` 不直接依赖 `@subdeck/engine-adapters` 以及 Catalog 单一事实源一致性；`packages/engine-adapters/test/architecture.test.ts` 断言 `PROBE_PLUGIN_CATALOG` 与后端插件注册表 ID 集合 100% 一致。
 - 注册表校验放在 `engine-adapters` 而不是方案原文的 `engine/test`：`packages/engine/tsconfig.json` 设了 `rootDir: "."`，从 engine 的测试相对导入 engine-adapters 会触发 `TS6059`；该断言本就只关心 engine-adapters 自身的注册表，放在被守护的包内更直接。
 
 ## 3. 单一事实源（Catalog）
@@ -41,22 +41,13 @@ apps/web         (Vite；禁止 engine-adapters / better-sqlite3)
 - `packages/shared/src/schemas/probe.schema.ts`、`alert.schema.ts`：跨端共享的请求 / 响应 / SSE 帧 Zod schema。
 - `packages/shared/src/utils/logger.ts`：零 `node:*` 的结构化日志，宿主通过 `setLoggerSink` 重定向。
 
-## 4. 单文件行数预算
+## 4. 架构与性能护栏（V3 起移除机械行数限制）
 
-`architecture.test.ts` 强制的硬上限（按声明顺序取第一条命中规则；超限时 `pnpm test` 直接失败并打印 `路径: 实际行数 > 上限`）：
+自 V3 起，**取消 `architecture.test.ts` 中的机械单文件行数上限（`LINE_BUDGET_RULES`）**，不再为了满足固定行数而强行撕裂内聚模块；代码组织以职责清晰、高内聚低耦合为唯一准则，并由以下真实护栏持续兜底：
 
-| 范围                                        | 硬上限（行） |
-| ------------------------------------------- | ------------ |
-| `packages/api/src/routes/**`                | 200          |
-| `packages/shared/src/presets/**`（静态预设数据分片） | 400          |
-| `packages/*/src/**/*.ts`（其余业务源码）     | 350          |
-| `apps/web/src/**/*.tsx`                     | 320          |
-| `apps/web/src/**/*.ts`                      | 280          |
-| `apps/server-node/src/**`、`apps/server-cf/src/**`（`.ts`） | 300          |
-
-方案 1.2 节的设计目标仍比硬上限低一档（服务与探测模块 350、Repository 320、前端组件 300、前端 Hooks 260）：硬上限是“不得再增长”的门禁，不是拆分的目标线；新代码按目标线写，存量文件允许在目标线与硬上限之间，但不得突破硬上限。
-
-超限的处理方式是继续按职责拆分（路由 → 服务 → repository；组件 → hooks + 子组件），而不是提高上限。
+1. **跨运行时依赖隔离**：`biome.json` 的 `noRestrictedImports` 与 `packages/engine/src/__tests__/architecture.test.ts` 继续强校验 `@subdeck/shared` / `@subdeck/engine` 零 `node:*` / DOM / 数据库驱动导入，`apps/server-cf` / `apps/web` 零 `@subdeck/engine-adapters` / `better-sqlite3`，`packages/api` 零直接依赖 `@subdeck/engine-adapters`。
+2. **数据库迁移链同构校验**：`packages/db/test/d1-migration-chain.test.ts` 与 `local-column-migration.test.ts` 强锁定 `drizzle/0000..0003`、本地 `INITIAL_SCHEMA_SQL` 与 `applyLocalColumnMigrations` 100% 同构。
+3. **前端首屏体积守卫**：`apps/web` 必须保持路由级 `React.lazy` 懒加载，主入口 `dist/assets/index-*.js` ≤ `60 kB`。
 
 ## 5. 目录约定
 

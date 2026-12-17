@@ -87,6 +87,8 @@ CREATE TABLE IF NOT EXISTS \`templates\` (
   \`preset_key\` text,
   \`schema_version\` integer DEFAULT 1 NOT NULL,
   \`ir_json\` text NOT NULL,
+  \`override_ir_json\` text,
+  \`override_base_hash\` text,
   \`revision\` integer DEFAULT 1 NOT NULL,
   \`created_at\` integer NOT NULL,
   \`updated_at\` integer NOT NULL
@@ -107,6 +109,7 @@ CREATE TABLE IF NOT EXISTS \`profiles\` (
   \`token_prefix\` text NOT NULL,
   \`default_target\` text DEFAULT 'auto' NOT NULL,
   \`default_platform\` text DEFAULT 'auto' NOT NULL,
+  \`pool_id\` text,
   \`query_overrides_json\` text DEFAULT '{}' NOT NULL,
   \`enabled\` integer DEFAULT 1 NOT NULL,
   \`auto_sync_on_fetch\` integer DEFAULT 0 NOT NULL,
@@ -162,4 +165,29 @@ CREATE TABLE IF NOT EXISTS \`ip_cache\` (
   \`expires_at\` integer NOT NULL
 );
 CREATE INDEX IF NOT EXISTS \`idx_ip_cache_expires\` ON \`ip_cache\` (\`expires_at\`);
+
+CREATE TABLE IF NOT EXISTS \`node_pools\` (
+  \`id\` text PRIMARY KEY NOT NULL,
+  \`name\` text NOT NULL,
+  \`description\` text DEFAULT '' NOT NULL,
+  \`source_ids_json\` text DEFAULT '[]' NOT NULL,
+  \`include_all_manual_nodes\` integer DEFAULT 1 NOT NULL,
+  \`manual_node_ids_json\` text DEFAULT '[]' NOT NULL,
+  \`only_quality\` integer DEFAULT 0 NOT NULL,
+  \`regions_json\` text DEFAULT '[]' NOT NULL,
+  \`exclude_regions_json\` text DEFAULT '[]' NOT NULL,
+  \`sort_order\` integer DEFAULT 0 NOT NULL,
+  \`created_at\` integer NOT NULL,
+  \`updated_at\` integer NOT NULL
+);
+CREATE INDEX IF NOT EXISTS \`idx_node_pools_sort\` ON \`node_pools\` (\`sort_order\`);
+
+CREATE TABLE IF NOT EXISTS \`mcp_snapshots\` (
+  \`id\` text PRIMARY KEY NOT NULL,
+  \`tool_name\` text NOT NULL,
+  \`summary\` text NOT NULL,
+  \`payload_json\` text NOT NULL,
+  \`created_at\` integer NOT NULL
+);
+CREATE INDEX IF NOT EXISTS \`idx_mcp_snapshots_created_at\` ON \`mcp_snapshots\` (\`created_at\`);
 `;

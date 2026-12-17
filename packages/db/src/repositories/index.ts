@@ -1,5 +1,7 @@
 export * from './audit.repo';
 export * from './health.repo';
+export * from './mcp.repo';
+export * from './pools.repo';
 export * from './profiles.repo';
 export * from './settings.repo';
 export * from './sources.repo';

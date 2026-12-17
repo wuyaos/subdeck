@@ -102,6 +102,8 @@ export const templates = sqliteTable(
     presetKey: text('preset_key').unique(),
     schemaVersion: integer('schema_version').notNull().default(1),
     irJson: text('ir_json').notNull(),
+    overrideIrJson: text('override_ir_json'),
+    overrideBaseHash: text('override_base_hash'),
     revision: integer('revision').notNull().default(1),
     createdAt: integer('created_at').notNull(),
     updatedAt: integer('updated_at').notNull(),
@@ -118,6 +120,7 @@ export const profiles = sqliteTable(
     templateId: text('template_id')
       .notNull()
       .references(() => templates.id, { onDelete: 'restrict' }),
+    poolId: text('pool_id'),
     sourceIdsJson: text('source_ids_json').notNull().default('[]'),
     includeAllManualNodes: integer('include_all_manual_nodes').notNull().default(1),
     manualNodeIdsJson: text('manual_node_ids_json').notNull().default('[]'),
@@ -135,7 +138,10 @@ export const profiles = sqliteTable(
     createdAt: integer('created_at').notNull(),
     updatedAt: integer('updated_at').notNull(),
   },
-  (table) => [index('idx_profiles_template').on(table.templateId)],
+  (table) => [
+    index('idx_profiles_template').on(table.templateId),
+    index('idx_profiles_pool').on(table.poolId),
+  ],
 );
 
 export const auditLogs = sqliteTable(
@@ -190,6 +196,37 @@ export const ipCache = sqliteTable(
   (table) => [index('idx_ip_cache_expires').on(table.expiresAt)],
 );
 
+export const nodePools = sqliteTable(
+  'node_pools',
+  {
+    id: text('id').primaryKey(),
+    name: text('name').notNull(),
+    description: text('description').notNull().default(''),
+    sourceIdsJson: text('source_ids_json').notNull().default('[]'),
+    includeAllManualNodes: integer('include_all_manual_nodes').notNull().default(1),
+    manualNodeIdsJson: text('manual_node_ids_json').notNull().default('[]'),
+    onlyQuality: integer('only_quality').notNull().default(0),
+    regionsJson: text('regions_json').notNull().default('[]'),
+    excludeRegionsJson: text('exclude_regions_json').notNull().default('[]'),
+    sortOrder: integer('sort_order').notNull().default(0),
+    createdAt: integer('created_at').notNull(),
+    updatedAt: integer('updated_at').notNull(),
+  },
+  (table) => [index('idx_node_pools_sort').on(table.sortOrder)],
+);
+
+export const mcpSnapshots = sqliteTable(
+  'mcp_snapshots',
+  {
+    id: text('id').primaryKey(),
+    toolName: text('tool_name').notNull(),
+    summary: text('summary').notNull(),
+    payloadJson: text('payload_json').notNull(),
+    createdAt: integer('created_at').notNull(),
+  },
+  (table) => [index('idx_mcp_snapshots_created_at').on(table.createdAt)],
+);
+
 export const schema = {
   users,
   systemSettings,
@@ -201,6 +238,8 @@ export const schema = {
   auditLogs,
   nodeHealth,
   ipCache,
+  nodePools,
+  mcpSnapshots,
 };
 
 export type SubDeckSchema = typeof schema;
