@@ -42,6 +42,7 @@ describe('queryKeys', () => {
       ['manual-nodes'],
       ['probe-health'],
       ['template-client-view'],
+      ['node-pools'],
     ]);
   });
 });

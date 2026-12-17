@@ -45,6 +45,20 @@ export const queryKeys = {
     health: () => ['probe-health'] as const,
   },
 
+  pools: {
+    all: () => ['node-pools'] as const,
+    inspect: (params: Record<string, unknown>) => ['node-pools', 'inspect', params] as const,
+  },
+
+  cleaning: {
+    config: () => ['cleaning-config'] as const,
+  },
+
+  mcp: {
+    settings: () => ['mcp-settings'] as const,
+    snapshots: () => ['mcp-snapshots'] as const,
+  },
+
   settings: {
     /** 定时体检 / 告警配置（GET/PUT /api/settings/probe）；键为 ['system-settings'] 的子前缀。 */
     probe: () => ['system-settings', 'probe'] as const,
@@ -58,6 +72,7 @@ export const queryKeys = {
       /** 前缀键：invalidate 时同时命中 `dashboard` 子键。 */
       all: () => ['audit-logs'] as const,
       dashboard: () => ['audit-logs', 'dashboard'] as const,
+      filtered: (category: string) => ['audit-logs', 'filtered', category] as const,
     },
   },
 } as const;
@@ -74,4 +89,5 @@ export function invalidateNodePoolQueries(qc: {
   void qc.invalidateQueries({ queryKey: queryKeys.manualNodes.all() });
   void qc.invalidateQueries({ queryKey: queryKeys.probes.health() });
   void qc.invalidateQueries({ queryKey: queryKeys.templates.clientViewsAll() });
+  void qc.invalidateQueries({ queryKey: queryKeys.pools.all() });
 }

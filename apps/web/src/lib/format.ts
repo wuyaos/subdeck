@@ -1,5 +1,9 @@
 import type { TargetFormat } from '@subdeck/shared';
 
+export function cn(...classes: Array<string | false | null | undefined>): string {
+  return classes.filter(Boolean).join(' ');
+}
+
 export function formatBytes(bytes: number | null | undefined): string {
   if (bytes === null || bytes === undefined || !Number.isFinite(bytes)) return '-';
   if (bytes === 0) return '0 B';

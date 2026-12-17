@@ -43,6 +43,11 @@ export const templatesApi = {
       }),
       'template',
     ),
+  resetBuiltinTemplate: async (id: string) =>
+    unwrapItem<TemplateDetailDto>(
+      await request<unknown>(`/api/templates/${encodeURIComponent(id)}/reset`, { method: 'POST' }),
+      'template',
+    ),
   deleteTemplate: (id: string) =>
     request<{ ok: boolean }>(`/api/templates/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   validateTemplate: (body: ValidateTemplateRequest) =>
@@ -63,7 +68,7 @@ export const templatesApi = {
       }),
       'template',
     ),
-  exportTemplateText: async (id: string, format: 'json' | 'yaml'): Promise<string> => {
+  exportTemplateText: async (id: string, format: 'json' | 'yaml' | 'v3'): Promise<string> => {
     const res = await fetch(`/api/templates/${encodeURIComponent(id)}/export?format=${format}`, {
       credentials: 'include',
     });
@@ -74,6 +79,22 @@ export const templatesApi = {
   },
   previewTemplate: (id: string, body: PreviewTemplateRequest) =>
     request<PreviewTemplateResponse>(`/api/templates/${encodeURIComponent(id)}/preview`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  previewTemplateRulesFlat: (id: string, body: PreviewTemplateRequest) =>
+    request<{
+      entries: Array<{
+        order: number;
+        source: string;
+        sourceId?: string;
+        sourceName?: string;
+        line: string;
+        target: string;
+      }>;
+      text: string;
+      cleaningSource: 'global' | 'template';
+    }>(`/api/templates/${encodeURIComponent(id)}/rules-flat`, {
       method: 'POST',
       body: JSON.stringify(body),
     }),

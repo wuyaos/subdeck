@@ -89,4 +89,15 @@ export const systemApi = {
       'logs',
       'auditLogs',
     ),
+  queryAuditLogs: (params: { category?: string; limit?: number; offset?: number } = {}) => {
+    const sp = new URLSearchParams();
+    if (params.category && params.category !== 'all') sp.set('category', params.category);
+    if (params.limit !== undefined) sp.set('limit', String(params.limit));
+    if (params.offset !== undefined) sp.set('offset', String(params.offset));
+    const qs = sp.toString();
+    return request<{ items: AuditLogDto[]; total: number }>(
+      `/api/system/audit-logs${qs ? `?${qs}` : ''}`,
+    );
+  },
+  clearAuditLogs: () => request<{ ok: boolean }>('/api/system/audit-logs', { method: 'DELETE' }),
 };

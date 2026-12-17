@@ -4,10 +4,25 @@
 @layer base {
   :root {
     color-scheme: light;
+    --bg-canvas: #f8fafc;
+    --bg-surface: #ffffff;
+    --bg-subtle: #f1f5f9;
+    --bg-hover: #f8fafc;
+    --border-subtle: #e2e8f0;
+    --border-strong: #cbd5e1;
+    --sidebar-w: 164px;
+    --sidebar-collapsed-w: 56px;
+    --rail-mobile-w: 48px;
   }
 
   :root.dark {
     color-scheme: dark;
+    --bg-canvas: #020617;
+    --bg-surface: #0f172a;
+    --bg-subtle: #1e293b;
+    --bg-hover: #1e293b;
+    --border-subtle: #1e293b;
+    --border-strong: #334155;
   }
 
   html {
@@ -19,12 +34,11 @@
   body {
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB",
       "Microsoft YaHei", "Helvetica Neue", Helvetica, Arial, sans-serif;
-    background-color: #f8fafc;
+    background-color: var(--bg-canvas);
     color: #0f172a;
   }
 
   :root.dark body {
-    background-color: #020617;
     color: #f1f5f9;
   }
 
@@ -36,7 +50,154 @@
   code,
   pre,
   .font-mono {
-    font-family: ui-monospace, SFMono-Regular, "JetBrains Mono", Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    font-family: ui-monospace, SFMono-Regular, "JetBrains Mono", Menlo, Monaco, Consolas,
+      "Liberation Mono", monospace;
+  }
+}
+
+/* Standardized V3 panel carrier & 40px header */
+.panel-card {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 0.75rem;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+.panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-height: 40px;
+  padding: 0 0.75rem;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.v3-input,
+.v3-select {
+  height: 30px;
+  border-radius: 0.5rem;
+  border: 1px solid var(--border-strong);
+  background-color: var(--bg-surface);
+  padding: 0 0.625rem;
+  font-size: 0.75rem;
+  color: inherit;
+  outline: none;
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+
+.v3-input:focus,
+.v3-select:focus {
+  border-color: #4f46e5;
+  box-shadow: 0 0 0 2px rgba(79, 70, 229, 0.16);
+}
+
+/* Two-column master-detail workspace (>= 540px side-by-side; <= 540px horizontal scroll-snap strip) */
+.v3-master-detail {
+  display: grid;
+  grid-template-columns: minmax(220px, 272px) minmax(0, 1fr);
+  gap: 0.75rem;
+  align-items: start;
+}
+
+.v3-master-detail > * {
+  min-width: 0;
+}
+
+.v3-detail-container {
+  container-type: inline-size;
+  min-width: 0;
+}
+
+@media (max-width: 540px) {
+  .v3-master-detail {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .v3-master-scroll {
+    display: flex !important;
+    flex-direction: row !important;
+    gap: 0.5rem;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    padding-bottom: 0.25rem;
+  }
+
+  .v3-master-scroll > * {
+    flex: 0 0 216px;
+    scroll-snap-align: start;
+  }
+}
+
+/* Responsive high-density table -> stacked cards at <= 540px or narrow container */
+.v3-table-wrap {
+  container-type: inline-size;
+  overflow-x: auto;
+  max-width: 100%;
+}
+
+.v3-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.75rem;
+}
+
+.v3-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background-color: var(--bg-subtle);
+  padding: 0.45rem 0.625rem;
+  text-align: left;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  color: #64748b;
+  border-bottom: 1px solid var(--border-subtle);
+  white-space: nowrap;
+}
+
+.v3-table tbody td {
+  padding: 0.5rem 0.625rem;
+  border-bottom: 1px solid var(--border-subtle);
+  vertical-align: middle;
+}
+
+.v3-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+@container (max-width: 520px) {
+  .v3-table thead {
+    display: none;
+  }
+
+  .v3-table,
+  .v3-table tbody,
+  .v3-table tr,
+  .v3-table td {
+    display: block;
+    width: 100%;
+  }
+
+  .v3-table tbody tr {
+    padding: 0.5rem 0.625rem;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+
+  .v3-table tbody td {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.2rem 0;
+    border-bottom: none;
+  }
+
+  .v3-table tbody td[data-label]::before {
+    content: attr(data-label);
+    font-size: 0.6875rem;
+    color: #64748b;
+    flex-shrink: 0;
   }
 }
 
@@ -55,14 +216,6 @@
   border-radius: 9999px;
 }
 
-::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
-}
-
 :root.dark ::-webkit-scrollbar-thumb {
   background: #334155;
-}
-
-:root.dark ::-webkit-scrollbar-thumb:hover {
-  background: #475569;
 }

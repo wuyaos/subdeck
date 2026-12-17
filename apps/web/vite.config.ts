@@ -50,6 +50,9 @@ export default defineConfig({
             if (pkg.startsWith('lucide-react/')) {
               return 'vendor-icons';
             }
+            if (pkg.startsWith('@radix-ui/')) {
+              return 'vendor-radix';
+            }
           }
           if (normalized.includes('/packages/shared/')) {
             return 'subdeck-shared';
