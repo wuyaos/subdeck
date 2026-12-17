@@ -16,7 +16,13 @@ export function applyQueryOverrides(ir: TemplateIRv1, overrides?: QueryOverrides
     dns: {
       ...ir.dns,
       ...(overrides.ipv6 !== undefined ? { ipv6: overrides.ipv6 } : {}),
+      ...(overrides.dnsMode !== undefined ? { mode: overrides.dnsMode } : {}),
     },
+    ...(overrides.multiPortEnabled === false
+      ? {
+          portBindings: (ir.portBindings ?? []).map((b) => ({ ...b, enabled: false })),
+        }
+      : {}),
     groupDefaults: {
       ...ir.groupDefaults,
       ...(overrides.threshold !== undefined ? { weakRegionThreshold: overrides.threshold } : {}),
@@ -92,6 +98,16 @@ export function rewriteTargetsAfterPruning(
   const ruleSets = ir.ruleSets.map((rs) => ({
     ...rs,
     target: rewriteTargetRef(rs.target, foldedGroupRedirect, prunedGroupIds, finalTarget),
+    ...(rs.excludeTarget
+      ? {
+          excludeTarget: rewriteTargetRef(
+            rs.excludeTarget,
+            foldedGroupRedirect,
+            prunedGroupIds,
+            finalTarget,
+          ),
+        }
+      : {}),
   }));
 
   const customRules = ir.customRules.map((rule) => ({

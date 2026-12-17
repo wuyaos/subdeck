@@ -1,4 +1,5 @@
-import type { CustomRule, Diagnostic, PlatformFilter, TargetRef } from '@subdeck/shared';
+import type { CustomRule, Diagnostic, PlatformFilter, RuleSetBinding, TargetRef } from '@subdeck/shared';
+import { parseExcludedItem, resolveExcludeBypassTarget } from '../../rules/pipeline-order';
 import { convertClashRulesetToSingbox } from '../../converters/clash-ruleset-to-singbox';
 import type { ResolvedCompilePlan, ResolvedGroup } from '../../graph/types';
 import { expandCustomRuleValuesForPlatform } from '../../rules/custom-rules';
@@ -152,6 +153,117 @@ export type EnsureFn = (
   downloadDetour?: string,
 ) => void;
 
+function compileExcludedItemToSingbox(
+  rawItem: string,
+  actionFields: Record<string, unknown>,
+): Record<string, unknown> | null {
+  const parsed = parseExcludedItem(rawItem);
+  if (!parsed) return null;
+  switch (parsed.type) {
+    case 'DOMAIN':
+      return { domain: [parsed.value], ...actionFields };
+    case 'DOMAIN-SUFFIX':
+      return { domain_suffix: [parsed.value], ...actionFields };
+    case 'DOMAIN-KEYWORD':
+      return { domain_keyword: [parsed.value], ...actionFields };
+    case 'DOMAIN-REGEX':
+      return { domain_regex: [parsed.value], ...actionFields };
+    case 'IP-CIDR':
+    case 'IP-CIDR6':
+      return { ip_cidr: [parsed.value], ...actionFields };
+  }
+}
+
+export function compileSingleSingboxRuleSet(
+  rs: RuleSetBinding,
+  plan: ResolvedCompilePlan,
+  diagnostics: Diagnostic[],
+  routeRules: Record<string, unknown>[],
+  routeRuleSetsMap: Map<string, Record<string, unknown>>,
+  ensureRemoteRuleSet: EnsureFn,
+): void {
+  const { groupById, publicBaseUrl, finalTarget } = plan;
+  const cleanBaseUrl = publicBaseUrl ? publicBaseUrl.replace(/\/$/, '') : undefined;
+
+  if (!rs.enabled) return;
+  if (rs.catalogId === 'builtin-final' || rs.id === 'builtin-final') return;
+
+  // Emit excludedItems bypass rules immediately BEFORE this rule-set
+  if (rs.excludedItems && rs.excludedItems.length > 0) {
+    const bypassAction = buildActionForTarget(
+      resolveExcludeBypassTarget(rs, finalTarget),
+      groupById,
+    );
+    for (const rawItem of rs.excludedItems) {
+      const compiled = compileExcludedItemToSingbox(rawItem, bypassAction);
+      if (compiled) routeRules.push(compiled);
+    }
+  }
+
+  const actionFields =
+    rs.category === 'adblock' &&
+    rs.target.kind === 'group' &&
+    isRejectGroup(groupById.get(rs.target.groupId))
+      ? { action: 'reject' }
+      : buildActionForTarget(rs.target, groupById);
+
+  if (rs.catalogId === 'builtin-geoip-cn' || rs.id === 'builtin-geoip-cn') {
+    const code = (rs.sources.builtinGeo?.code ?? 'CN').toLowerCase();
+    const tag = `geoip-${code}`;
+    ensureRemoteRuleSet(tag, `${MCX_SING_BASE}/geoip/${code}.srs`, 'binary');
+    routeRules.push({ rule_set: [tag], ...actionFields });
+    return;
+  }
+
+  if (
+    rs.catalogId === 'acl-lan' ||
+    (rs.sources.builtinGeo?.kind === 'geoip' &&
+      rs.sources.builtinGeo.code.toUpperCase() === 'LAN')
+  ) {
+    routeRules.push({ ip_is_private: true, ...actionFields });
+    return;
+  }
+
+  if (rs.sources.singbox) {
+    const sb = rs.sources.singbox;
+    const detourName = sb.downloadDetourGroupId
+      ? groupById.get(sb.downloadDetourGroupId)?.displayName
+      : undefined;
+    ensureRemoteRuleSet(rs.id, sb.url, sb.format, sb.updateInterval, detourName);
+    routeRules.push({ rule_set: [rs.id], ...actionFields });
+    return;
+  }
+
+  if (rs.useLiveConverter && cleanBaseUrl) {
+    const slug = rs.catalogId || rs.id;
+    ensureRemoteRuleSet(rs.id, `${cleanBaseUrl}/ruleset/${slug}.json`, 'source');
+    routeRules.push({ rule_set: [rs.id], ...actionFields });
+    return;
+  }
+
+  if (rs.sources.inlineRules && rs.sources.inlineRules.length > 0) {
+    const converted = convertClashRulesetToSingbox(rs.sources.inlineRules.join('\n'), 'text');
+    if (converted.json.rules.length > 0) {
+      routeRuleSetsMap.set(rs.id, {
+        tag: rs.id,
+        type: 'inline',
+        rules: converted.json.rules,
+      });
+      routeRules.push({ rule_set: [rs.id], ...actionFields });
+    }
+    return;
+  }
+
+  diagnostics.push({
+    code: 'SINGBOX_RULESET_MISSING',
+    severity: 'warn',
+    stage: 'compile',
+    entityType: 'ruleset',
+    entityId: rs.id,
+    message: `Rule-set "${rs.name}" (${rs.id}) lacks a Sing-box source and live converter base URL; skipped.`,
+  });
+}
+
 export function compileSingboxRuleSetRules(
   plan: ResolvedCompilePlan,
   diagnostics: Diagnostic[],
@@ -159,76 +271,14 @@ export function compileSingboxRuleSetRules(
   routeRuleSetsMap: Map<string, Record<string, unknown>>,
   ensureRemoteRuleSet: EnsureFn,
 ): void {
-  const { groupById, ruleSets, publicBaseUrl } = plan;
-
-  // Rule-sets
-  const cleanBaseUrl = publicBaseUrl ? publicBaseUrl.replace(/\/$/, '') : undefined;
-
-  for (const rs of ruleSets) {
-    if (!rs.enabled) continue;
-    if (rs.catalogId === 'builtin-final' || rs.id === 'builtin-final') continue;
-
-    const actionFields =
-      rs.category === 'adblock' &&
-      rs.target.kind === 'group' &&
-      isRejectGroup(groupById.get(rs.target.groupId))
-        ? { action: 'reject' }
-        : buildActionForTarget(rs.target, groupById);
-
-    if (rs.catalogId === 'builtin-geoip-cn' || rs.id === 'builtin-geoip-cn') {
-      const code = (rs.sources.builtinGeo?.code ?? 'CN').toLowerCase();
-      const tag = `geoip-${code}`;
-      ensureRemoteRuleSet(tag, `${MCX_SING_BASE}/geoip/${code}.srs`, 'binary');
-      routeRules.push({ rule_set: [tag], ...actionFields });
-      continue;
-    }
-
-    if (
-      rs.catalogId === 'acl-lan' ||
-      (rs.sources.builtinGeo?.kind === 'geoip' &&
-        rs.sources.builtinGeo.code.toUpperCase() === 'LAN')
-    ) {
-      routeRules.push({ ip_is_private: true, ...actionFields });
-      continue;
-    }
-
-    if (rs.sources.singbox) {
-      const sb = rs.sources.singbox;
-      const detourName = sb.downloadDetourGroupId
-        ? groupById.get(sb.downloadDetourGroupId)?.displayName
-        : undefined;
-      ensureRemoteRuleSet(rs.id, sb.url, sb.format, sb.updateInterval, detourName);
-      routeRules.push({ rule_set: [rs.id], ...actionFields });
-      continue;
-    }
-
-    if (rs.useLiveConverter && cleanBaseUrl) {
-      const slug = rs.catalogId || rs.id;
-      ensureRemoteRuleSet(rs.id, `${cleanBaseUrl}/ruleset/${slug}.json`, 'source');
-      routeRules.push({ rule_set: [rs.id], ...actionFields });
-      continue;
-    }
-
-    if (rs.sources.inlineRules && rs.sources.inlineRules.length > 0) {
-      const converted = convertClashRulesetToSingbox(rs.sources.inlineRules.join('\n'), 'text');
-      if (converted.json.rules.length > 0) {
-        routeRuleSetsMap.set(rs.id, {
-          tag: rs.id,
-          type: 'inline',
-          rules: converted.json.rules,
-        });
-        routeRules.push({ rule_set: [rs.id], ...actionFields });
-      }
-      continue;
-    }
-
-    diagnostics.push({
-      code: 'SINGBOX_RULESET_MISSING',
-      severity: 'warn',
-      stage: 'compile',
-      entityType: 'ruleset',
-      entityId: rs.id,
-      message: `Rule-set "${rs.name}" (${rs.id}) lacks a Sing-box source and live converter base URL; skipped.`,
-    });
+  for (const rs of plan.ruleSets) {
+    compileSingleSingboxRuleSet(
+      rs,
+      plan,
+      diagnostics,
+      routeRules,
+      routeRuleSetsMap,
+      ensureRemoteRuleSet,
+    );
   }
 }

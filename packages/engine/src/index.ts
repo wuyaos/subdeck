@@ -1,5 +1,6 @@
 import {
   type Diagnostic,
+  type InPlaceCleaningConfig,
   type NodeHealthDto,
   type ProxyNode,
   type QueryOverrides,
@@ -18,6 +19,11 @@ import { expandRelayGroups } from './graph/relay';
 import { resolveTemplateGraph } from './graph/resolve';
 
 export { DEFAULT_GHPROXY_PREFIX, rewriteRuleSourceUrl } from './compilers/mirror';
+export {
+  compileRulesFlat,
+  type FlatRuleEntry,
+  type RulesFlatResult,
+} from './compilers/rules-flat';
 export { COMPILERS, type CompilerMeta } from './compilers/registry';
 export type { CapabilityLevel, CompileResult, CompilerPlugin } from './compilers/types';
 export {
@@ -77,10 +83,25 @@ export {
   sanitizeP1NodeName,
 } from './pipeline/rename';
 export {
+  applyVirtualNodePoolFilter,
+  type BlockedNodeEntry,
+  type InPlaceCleaningResult,
+  type PoolFilterResult,
+  runInPlaceCleaning,
+  type VirtualPoolFilterSpec,
+} from './pipeline/in-place-cleaning';
+export {
   type PipelineRenameEntry,
   type PipelineRunResult,
   runNodePipeline,
 } from './pipeline/run-pipeline';
+export {
+  type EffectiveRuleEntry,
+  type ParsedExcludedRule,
+  parseExcludedItem,
+  resolveEffectiveRulePipeline,
+  resolveExcludeBypassTarget,
+} from './rules/pipeline-order';
 export {
   ANDROID_PKG_RE,
   detectPlatformFromUserAgent,
@@ -121,6 +142,8 @@ export interface CompileInput {
   ruleMirror?: RuleMirror;
   ruleMirrorProxyPrefix?: string | null;
   nodeHealthMap?: ReadonlyMap<string, NodeHealthDto>;
+  cleaningConfig?: InPlaceCleaningConfig;
+  poolFilter?: import('./pipeline/in-place-cleaning').VirtualPoolFilterSpec;
 }
 
 /**
@@ -231,6 +254,8 @@ export function compileTemplate(input: CompileInput): CompileResult {
     ruleMirror: input.ruleMirror,
     ruleMirrorProxyPrefix: input.ruleMirrorProxyPrefix,
     nodeHealthMap: input.nodeHealthMap,
+    cleaningConfig: input.cleaningConfig,
+    poolFilter: input.poolFilter,
   });
 
   const filteredPlan = filterPlanByProtocolMatrix(resolvedPlan, compiler);
@@ -246,5 +271,6 @@ export function compileTemplate(input: CompileInput): CompileResult {
     topology: filteredPlan.topology,
     stats: filteredPlan.stats,
     clientView,
+    cleaningSource: filteredPlan.cleaningSource,
   };
 }

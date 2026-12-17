@@ -55,4 +55,5 @@ export interface ResolvedCompilePlan {
   stats: CompileStats;
   prunedGroups: ClientViewPrunedGroup[];
   pruneWhenEmptyIds?: ReadonlySet<string>;
+  cleaningSource: 'global' | 'template';
 }

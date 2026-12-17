@@ -26,7 +26,7 @@ const LOON_PROTOCOLS: ReadonlySet<ProxyProtocol> = new Set([
   'http',
 ]);
 
-const SHADOWROCKET_PROTOCOLS: ReadonlySet<ProxyProtocol> = new Set([
+export const SHADOWROCKET_PROTOCOLS: ReadonlySet<ProxyProtocol> = new Set([
   'vless',
   'vmess',
   'trojan',
@@ -47,7 +47,7 @@ const QUANX_PROTOCOLS: ReadonlySet<ProxyProtocol> = new Set([
   'http',
 ]);
 
-function maybePortBindingDiagnostics(plan: ResolvedCompilePlan, clientName: string) {
+export function maybePortBindingDiagnostics(plan: ResolvedCompilePlan, clientName: string) {
   if (!(plan.ir.portBindings ?? []).some((b) => b.enabled)) return [];
   return [
     {
@@ -59,7 +59,7 @@ function maybePortBindingDiagnostics(plan: ResolvedCompilePlan, clientName: stri
   ];
 }
 
-function formatSurgeProxyLine(node: ResolvedProxyNode): string {
+export function formatSurgeProxyLine(node: ResolvedProxyNode): string {
   const safeName = sanitizeP1NodeName(node.name);
   const tlsPart = node.tls?.enabled
     ? `, tls=true${node.tls.serverName ? `, sni=${node.tls.serverName}` : ''}${node.tls.skipCertVerify ? ', skip-cert-verify=true' : ''}`

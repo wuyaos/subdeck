@@ -27,6 +27,8 @@ export const RuleSetBindingSchema = z.object({
   target: TargetRefSchema,
   noResolve: z.boolean().default(true),
   useLiveConverter: z.boolean().default(false),
+  excludedItems: z.array(z.string().min(1)).optional(),
+  excludeTarget: TargetRefSchema.optional(),
   sources: z.object({
     mihomo: z
       .object({
@@ -94,3 +96,9 @@ export const CustomRuleSchema = z.object({
   comment: z.string().optional(),
 });
 export type CustomRule = z.infer<typeof CustomRuleSchema>;
+
+export const RuleOrderEntrySchema = z.object({
+  kind: z.enum(['ruleset', 'custom']),
+  id: z.string().min(1),
+});
+export type RuleOrderEntry = z.infer<typeof RuleOrderEntrySchema>;

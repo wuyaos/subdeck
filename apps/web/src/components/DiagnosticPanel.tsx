@@ -88,6 +88,11 @@ const CODE_COPY: Record<DiagnosticCode, { title: string; explanation: string }> 
     explanation:
       '严格质量条件（如家宽/风险分/解锁）命中节点数低于保底阈值，编译器已逐级放宽条件以确保策略组不断网。',
   },
+  POOL_QUALITY_MISSING_HEALTH: {
+    title: '高纯净节点池缺少体检数据',
+    explanation:
+      '订阅节点缺少探测写入的 ISP 属性（ispType），高纯净池已严格剔除这些节点（自建节点仍保留）；请运行测活或通过 /api/probes/ingest 上报采集结果。',
+  },
 };
 
 export function DiagnosticPanel({

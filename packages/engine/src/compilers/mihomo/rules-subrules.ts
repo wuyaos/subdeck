@@ -6,6 +6,11 @@ import {
   ruleAppliesToPlatform,
   ruleAppliesToPort,
 } from '../../rules/custom-rules';
+import {
+  parseExcludedItem,
+  resolveEffectiveRulePipeline,
+  resolveExcludeBypassTarget,
+} from '../../rules/pipeline-order';
 import { rewriteRuleSourceUrl } from '../mirror';
 import { extractHostFromDnsUrl, isIpv4, isIpv6 } from './dns-listeners';
 import { resolveTargetName } from './proxies-groups';
@@ -34,92 +39,94 @@ export function buildRuleProviders(plan: ResolvedCompilePlan): Record<string, un
   return ruleProviders;
 }
 
+function emitMihomoRuleSet(
+  rs: ResolvedCompilePlan['ruleSets'][number],
+  plan: ResolvedCompilePlan,
+  rules: string[],
+): void {
+  const { groupById, finalTarget } = plan;
+  if (!rs.enabled) return;
+  if (rs.catalogId === 'builtin-final' || rs.id === 'builtin-final') return;
+
+  // Emit excludedItems bypass lines immediately BEFORE this rule-set
+  if (rs.excludedItems && rs.excludedItems.length > 0) {
+    const bypassTarget = resolveTargetName(resolveExcludeBypassTarget(rs, finalTarget), groupById);
+    for (const rawItem of rs.excludedItems) {
+      const parsed = parseExcludedItem(rawItem);
+      if (!parsed) continue;
+      const suffix = parsed.needsNoResolve ? ',no-resolve' : '';
+      rules.push(`${parsed.type},${parsed.value},${bypassTarget}${suffix}`);
+    }
+  }
+
+  const target = resolveTargetName(rs.target, groupById);
+  if (rs.catalogId === 'builtin-geoip-cn' || rs.id === 'builtin-geoip-cn') {
+    const code = rs.sources.builtinGeo?.code ?? 'CN';
+    rules.push(`GEOIP,${code},${target}${rs.noResolve ? ',no-resolve' : ''}`);
+  } else if (rs.sources.mihomo) {
+    rules.push(`RULE-SET,${rs.id},${target}${rs.noResolve ? ',no-resolve' : ''}`);
+  } else if (rs.sources.builtinGeo) {
+    const kind = rs.sources.builtinGeo.kind === 'geoip' ? 'GEOIP' : 'GEOSITE';
+    const suffix = kind === 'GEOIP' && rs.noResolve ? ',no-resolve' : '';
+    rules.push(`${kind},${rs.sources.builtinGeo.code},${target}${suffix}`);
+  } else if (rs.sources.inlineRules) {
+    for (const inline of rs.sources.inlineRules) {
+      rules.push(`${inline},${target}`);
+    }
+  }
+}
+
 export function buildRules(plan: ResolvedCompilePlan): string[] {
   const { ir, groups, groupById, ruleSets, customRules, finalTarget, dnsProxyGroupId } = plan;
-  // 6. Rules in exact OpenClash-Rules precedence order
   const rules: string[] = [];
 
-  // 6.1 Custom rules (position: top, scoped to main port & platform)
-  for (const rule of customRules) {
-    if (!rule.enabled || rule.position !== 'top') continue;
-    if (!ruleAppliesToPort(rule, 'main') || !ruleAppliesToPlatform(rule, plan.platform)) continue;
-    const target = resolveTargetName(rule.target, groupById);
-    const suffix = rule.noResolve ? ',no-resolve' : '';
-    for (const val of expandCustomRuleValuesForPlatform(rule, plan.platform)) {
-      rules.push(`${rule.type},${val},${target}${suffix}`);
-    }
-  }
+  const pipeline = resolveEffectiveRulePipeline({
+    ruleSets,
+    customRules,
+    ruleOrder: ir.ruleOrder,
+  });
 
-  // 6.2 Ad-block ruleSets
-  for (const rs of ruleSets) {
-    if (!rs.enabled || rs.category !== 'adblock') continue;
-    if (rs.catalogId === 'builtin-final' || rs.id === 'builtin-final') continue;
-    const target = resolveTargetName(rs.target, groupById);
-    if (rs.sources.mihomo) {
-      rules.push(`RULE-SET,${rs.id},${target}${rs.noResolve ? ',no-resolve' : ''}`);
-    } else if (rs.sources.inlineRules) {
-      for (const inline of rs.sources.inlineRules) {
-        rules.push(`${inline},${target}`);
+  for (const entry of pipeline) {
+    if (entry.kind === 'custom') {
+      const rule = entry.rule;
+      if (!rule.enabled) continue;
+      if (!ruleAppliesToPort(rule, 'main') || !ruleAppliesToPlatform(rule, plan.platform)) continue;
+      const target = resolveTargetName(rule.target, groupById);
+      const suffix = rule.noResolve ? ',no-resolve' : '';
+      for (const val of expandCustomRuleValuesForPlatform(rule, plan.platform)) {
+        rules.push(`${rule.type},${val},${target}${suffix}`);
       }
+      continue;
     }
-  }
 
-  // 6.3 Overseas DoH explicit proxy rules (AFTER adblock, BEFORE pt.list / oc-pt!)
-  if (ir.dns.enabled && ir.dns.respectRules) {
-    const dnsProxyName = dnsProxyGroupId
-      ? (groupById.get(dnsProxyGroupId)?.displayName ?? groups[0]?.displayName)
-      : groups[0]?.displayName;
-    if (dnsProxyName) {
-      const seenHosts = new Set<string>();
-      for (const rawUrl of ir.dns.overseasDns) {
-        const host = extractHostFromDnsUrl(rawUrl);
-        if (!host || seenHosts.has(host)) continue;
-        seenHosts.add(host);
-        if (isIpv4(host)) {
-          rules.push(`IP-CIDR,${host}/32,${dnsProxyName},no-resolve`);
-        } else if (isIpv6(host)) {
-          rules.push(`IP-CIDR6,${host}/128,${dnsProxyName},no-resolve`);
-        } else {
-          rules.push(`DOMAIN,${host},${dnsProxyName}`);
+    if (entry.kind === 'overseas-doh') {
+      if (ir.dns.enabled && ir.dns.respectRules) {
+        const dnsProxyName = dnsProxyGroupId
+          ? (groupById.get(dnsProxyGroupId)?.displayName ?? groups[0]?.displayName)
+          : groups[0]?.displayName;
+        if (dnsProxyName) {
+          const seenHosts = new Set<string>();
+          for (const rawUrl of ir.dns.overseasDns) {
+            const host = extractHostFromDnsUrl(rawUrl);
+            if (!host || seenHosts.has(host)) continue;
+            seenHosts.add(host);
+            if (isIpv4(host)) {
+              rules.push(`IP-CIDR,${host}/32,${dnsProxyName},no-resolve`);
+            } else if (isIpv6(host)) {
+              rules.push(`IP-CIDR6,${host}/128,${dnsProxyName},no-resolve`);
+            } else {
+              rules.push(`DOMAIN,${host},${dnsProxyName}`);
+            }
+          }
         }
       }
+      continue;
     }
+
+    emitMihomoRuleSet(entry.ruleSet, plan, rules);
   }
 
-  // 6.4 Remaining enabled ruleSets
-  for (const rs of ruleSets) {
-    if (!rs.enabled || rs.category === 'adblock') continue;
-    if (rs.catalogId === 'builtin-final' || rs.id === 'builtin-final') continue;
-    const target = resolveTargetName(rs.target, groupById);
-
-    if (rs.catalogId === 'builtin-geoip-cn' || rs.id === 'builtin-geoip-cn') {
-      const code = rs.sources.builtinGeo?.code ?? 'CN';
-      rules.push(`GEOIP,${code},${target}${rs.noResolve ? ',no-resolve' : ''}`);
-    } else if (rs.sources.mihomo) {
-      rules.push(`RULE-SET,${rs.id},${target}${rs.noResolve ? ',no-resolve' : ''}`);
-    } else if (rs.sources.builtinGeo) {
-      const kind = rs.sources.builtinGeo.kind === 'geoip' ? 'GEOIP' : 'GEOSITE';
-      const suffix = kind === 'GEOIP' && rs.noResolve ? ',no-resolve' : '';
-      rules.push(`${kind},${rs.sources.builtinGeo.code},${target}${suffix}`);
-    } else if (rs.sources.inlineRules) {
-      for (const inline of rs.sources.inlineRules) {
-        rules.push(`${inline},${target}`);
-      }
-    }
-  }
-
-  // 6.5 Custom rules (position: before-final, scoped to main port & platform)
-  for (const rule of customRules) {
-    if (!rule.enabled || rule.position !== 'before-final') continue;
-    if (!ruleAppliesToPort(rule, 'main') || !ruleAppliesToPlatform(rule, plan.platform)) continue;
-    const target = resolveTargetName(rule.target, groupById);
-    const suffix = rule.noResolve ? ',no-resolve' : '';
-    for (const val of expandCustomRuleValuesForPlatform(rule, plan.platform)) {
-      rules.push(`${rule.type},${val},${target}${suffix}`);
-    }
-  }
-
-  // 6.6 MATCH final fallback
+  // Final MATCH fallback
   const finalTargetName = resolveTargetName(finalTarget, groupById);
   rules.push(`MATCH,${finalTargetName}`);
   return rules;

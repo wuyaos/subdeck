@@ -10,6 +10,7 @@ export const TargetFormatSchema = z.enum([
   'surge',
   'loon',
   'shadowrocket',
+  'shadowrocket-conf',
   'quanx',
   'base64',
 ]);
@@ -34,6 +35,8 @@ export const QueryOverridesSchema = z.object({
   full: z.boolean().optional(),
   ruleMirror: RuleMirrorSchema.optional(),
   platform: PlatformFilterSchema.optional(),
+  dnsMode: z.enum(['fake-ip', 'redir-host']).optional(),
+  multiPortEnabled: z.boolean().optional(),
 });
 export type QueryOverrides = z.infer<typeof QueryOverridesSchema>;
 
@@ -52,7 +55,7 @@ export const SimulateRouteResponseSchema = z.object({
   matched: z.boolean(),
   portId: z.string(),
   platform: PlatformFilterSchema,
-  matchSource: z.enum(['custom-rule', 'ruleset', 'port-direct-proxy', 'port-bypass', 'final']),
+  matchSource: z.enum(['custom-rule', 'ruleset', 'ruleset-exclude', 'port-direct-proxy', 'port-bypass', 'final']),
   ruleId: z.string().optional(),
   ruleSetId: z.string().optional(),
   ruleSetName: z.string().optional(),

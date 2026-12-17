@@ -24,6 +24,8 @@ const TARGET_ALIASES: ReadonlyMap<string, TargetFormat> = new Map([
   ['loon', 'loon'],
   ['shadowrocket', 'shadowrocket'],
   ['sr', 'shadowrocket'],
+  ['shadowrocket-conf', 'shadowrocket-conf'],
+  ['sr-conf', 'shadowrocket-conf'],
   ['quanx', 'quanx'],
   ['qx', 'quanx'],
   ['quantumultx', 'quanx'],

@@ -4,9 +4,10 @@ import type {
   SimulateRouteResponse,
   TargetRef,
 } from '@subdeck/shared';
-import { resolvePortCustomRuleTarget } from '../custom-rules';
+import { expandCustomRuleValuesForPlatform, resolvePortCustomRuleTarget, ruleAppliesToPlatform, ruleAppliesToPort } from '../custom-rules';
+import { parseExcludedItem, resolveEffectiveRulePipeline, resolveExcludeBypassTarget } from '../pipeline-order';
 import { isPrivateIp, parseQuery, type RouteSimulationInput } from './matchers';
-import { matchCustomRuleList, matchRuleSetText, resolveTargetMeta } from './subrule-eval';
+import { matchCustomRuleList, matchRuleSetText, matchSingleRuleLine, resolveTargetMeta } from './subrule-eval';
 
 /**
  * Pure-function route simulator supporting main port (`main`) and secondary `PortBinding` ports,
@@ -147,20 +148,50 @@ export function simulateRoute(req: RouteSimulationInput): SimulateRouteResponse 
     }
   }
 
-  // Main port simulation
-  const topHit = matchCustomRuleList(ir.customRules, 'top', 'main', platform, q);
-  if (topHit) {
-    return buildResult(
-      'custom-rule',
-      topHit.rule.target,
-      `${topHit.rule.type},${topHit.matchedValue}`,
-      { ruleId: topHit.rule.id },
-    );
-  }
+  // Main port simulation (shared evaluation order with Mihomo / Sing-box)
+  const pipeline = resolveEffectiveRulePipeline(ir);
+  for (const entry of pipeline) {
+    if (entry.kind === 'overseas-doh') continue;
 
-  for (const rs of ir.ruleSets) {
+    if (entry.kind === 'custom') {
+      const rule = entry.rule;
+      if (!rule.enabled) continue;
+      if (!ruleAppliesToPort(rule, 'main') || !ruleAppliesToPlatform(rule, platform)) continue;
+      for (const val of expandCustomRuleValuesForPlatform(rule, platform)) {
+        if (matchSingleRuleLine(rule.type, val, q)) {
+          return buildResult('custom-rule', rule.target, `${rule.type},${val}`, {
+            ruleId: rule.id,
+          });
+        }
+      }
+      continue;
+    }
+
+    const rs = entry.ruleSet;
     if (!rs.enabled) continue;
     if (rs.catalogId === 'builtin-final' || rs.id === 'builtin-final') continue;
+
+    // Check ruleset excludedItems bypass BEFORE matching the ruleset itself
+    if (rs.excludedItems && rs.excludedItems.length > 0) {
+      for (const rawItem of rs.excludedItems) {
+        const parsed = parseExcludedItem(rawItem);
+        if (!parsed) continue;
+        if (matchSingleRuleLine(parsed.type, parsed.value, q)) {
+          const bypassTarget = resolveExcludeBypassTarget(rs, ir.finalTarget);
+          notes.push(`Matched excluded bypass item from rule-set "${rs.name}" (${rs.id}).`);
+          return buildResult(
+            'ruleset-exclude',
+            bypassTarget,
+            `EXCLUDE(${rs.id}): ${parsed.type},${parsed.value}`,
+            {
+              ruleSetId: rs.id,
+              ruleSetName: rs.name,
+            },
+          );
+        }
+      }
+    }
+
     if (
       rs.sources.builtinGeo?.kind === 'geoip' &&
       rs.sources.builtinGeo.code.toUpperCase() === 'LAN'
@@ -183,16 +214,6 @@ export function simulateRoute(req: RouteSimulationInput): SimulateRouteResponse 
         ruleSetName: rs.name,
       });
     }
-  }
-
-  const bfHit = matchCustomRuleList(ir.customRules, 'before-final', 'main', platform, q);
-  if (bfHit) {
-    return buildResult(
-      'custom-rule',
-      bfHit.rule.target,
-      `${bfHit.rule.type},${bfHit.matchedValue}`,
-      { ruleId: bfHit.rule.id },
-    );
   }
 
   return buildResult('final', ir.finalTarget, 'MATCH (Final)');

@@ -20,6 +20,7 @@ export const DiagnosticCodeSchema = z.enum([
   'PORT_BINDING_CONFLICT',
   'PORT_BINDINGS_UNSUPPORTED',
   'QUALITY_FILTER_DEGRADED',
+  'POOL_QUALITY_MISSING_HEALTH',
 ]);
 export type DiagnosticCode = z.infer<typeof DiagnosticCodeSchema>;
 

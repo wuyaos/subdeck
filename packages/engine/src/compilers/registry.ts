@@ -3,6 +3,7 @@ import { base64Compiler } from './base64';
 import { mihomoCompiler } from './mihomo';
 import { mihomoJsCompiler } from './mihomo-js';
 import { loonCompiler, quanxCompiler, shadowrocketCompiler, surgeCompiler } from './p1-targets';
+import { shadowrocketConfCompiler } from './shadowrocket-conf';
 import { singboxCompiler } from './singbox';
 import type { CompilerPlugin } from './types';
 
@@ -13,6 +14,7 @@ const COMPILER_LIST: readonly CompilerPlugin[] = [
   surgeCompiler,
   loonCompiler,
   shadowrocketCompiler,
+  shadowrocketConfCompiler,
   quanxCompiler,
   base64Compiler,
 ];

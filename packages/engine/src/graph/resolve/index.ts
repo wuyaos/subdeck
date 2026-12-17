@@ -1,11 +1,17 @@
 import type {
   Diagnostic,
+  InPlaceCleaningConfig,
   NodeHealthDto,
   ProxyNode,
   QueryOverrides,
   RuleMirror,
   TemplateIRv1,
 } from '@subdeck/shared';
+import {
+  applyVirtualNodePoolFilter,
+  runInPlaceCleaning,
+  type VirtualPoolFilterSpec,
+} from '../../pipeline/in-place-cleaning';
 import { runNodePipeline } from '../../pipeline/run-pipeline';
 import { applyChainProxyCloning } from '../chain-clone';
 import { analyzeGroupDag, validateGroupReferences } from '../dag';
@@ -39,15 +45,46 @@ export function resolveTemplateGraph(params: {
   ruleMirror?: RuleMirror;
   ruleMirrorProxyPrefix?: string | null;
   nodeHealthMap?: ReadonlyMap<string, NodeHealthDto>;
+  cleaningConfig?: InPlaceCleaningConfig;
+  poolFilter?: VirtualPoolFilterSpec;
 }): ResolvedCompilePlan {
   const ir = applyQueryOverrides(params.ir, params.queryOverrides);
   const diagnostics: Diagnostic[] = [];
 
-  // Stage 2: Node Pipeline
-  const pipelineResult = runNodePipeline(params.nodes, ir.nodePipeline, params.nodeHealthMap);
-  diagnostics.push(...pipelineResult.diagnostics);
+  // Stage 2: Mutually exclusive cleaning path (global `cleaning_config` vs legacy template `nodePipeline`)
+  const cleaningSource: 'global' | 'template' = params.cleaningConfig ? 'global' : 'template';
+  let survivingNodes: ResolvedProxyNode[];
+  let inputNodeCount = params.nodes.length;
+  let filteredOutCount = 0;
+  let dedupedCount = 0;
 
-  const survivingNodes: ResolvedProxyNode[] = pipelineResult.nodes;
+  if (params.cleaningConfig) {
+    const cleaned = runInPlaceCleaning(params.nodes, params.cleaningConfig, params.nodeHealthMap);
+    diagnostics.push(...cleaned.diagnostics);
+    inputNodeCount = cleaned.inputNodeCount;
+    filteredOutCount = cleaned.filteredOutCount;
+    dedupedCount = cleaned.dedupedCount;
+    if (params.poolFilter) {
+      const pooled = applyVirtualNodePoolFilter(
+        cleaned.available,
+        params.poolFilter,
+        params.nodeHealthMap,
+      );
+      diagnostics.push(...pooled.diagnostics);
+      filteredOutCount += cleaned.available.length - pooled.nodes.length;
+      survivingNodes = pooled.nodes;
+    } else {
+      survivingNodes = cleaned.available;
+    }
+  } else {
+    const pipelineResult = runNodePipeline(params.nodes, ir.nodePipeline, params.nodeHealthMap);
+    diagnostics.push(...pipelineResult.diagnostics);
+    inputNodeCount = pipelineResult.inputNodeCount;
+    filteredOutCount = pipelineResult.filteredOutCount;
+    dedupedCount = pipelineResult.dedupedCount;
+    survivingNodes = pipelineResult.nodes;
+  }
+  const pipelineResult = { inputNodeCount, filteredOutCount, dedupedCount };
   const nodeIds = new Set(survivingNodes.map((n) => n.id));
 
   // Expand first-class relay groups into [entryGroup, landingExitGroup]
@@ -190,6 +227,7 @@ export function resolveTemplateGraph(params: {
     topology,
     prunedGroups,
     pruneWhenEmptyIds: expanded.pruneWhenEmptyIds,
+    cleaningSource,
     stats: {
       inputNodeCount: pipelineResult.inputNodeCount,
       survivingNodeCount: survivingNodes.length,

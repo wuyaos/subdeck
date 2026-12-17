@@ -8,7 +8,7 @@ import {
   NodePipelineSchema,
   TargetRefSchema,
 } from './pipeline.schema';
-import { CustomRuleSchema, RuleSetBindingSchema } from './routing.schema';
+import { CustomRuleSchema, RuleOrderEntrySchema, RuleSetBindingSchema } from './routing.schema';
 
 export * from './dns-ports.schema';
 export * from './pipeline.schema';
@@ -123,6 +123,7 @@ export const TemplateIRv1Schema = z.object({
   portBindings: z.array(PortBindingSchema).default([]),
   ruleSets: z.array(RuleSetBindingSchema),
   customRules: z.array(CustomRuleSchema),
+  ruleOrder: z.array(RuleOrderEntrySchema).optional(),
   finalTarget: TargetRefSchema,
   dns: DnsConfigSchema,
   clientBase: ClientBaseSchema,

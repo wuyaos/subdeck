@@ -14,6 +14,7 @@ const SINGBOX_PROTOCOLS: ReadonlySet<ProxyProtocol> = new Set([
 import type { Diagnostic, ProxyProtocol } from '@subdeck/shared';
 import type { ResolvedCompilePlan } from '../../graph/types';
 import { ruleAppliesToPlatform, ruleAppliesToPort } from '../../rules/custom-rules';
+import { resolveEffectiveRulePipeline } from '../../rules/pipeline-order';
 import { rewriteRuleSourceUrl } from '../mirror';
 import type { CompileOutput, CompilerPlugin } from '../types';
 import { compileSingboxDns } from './dns';
@@ -22,7 +23,7 @@ import { compileSingboxOutbounds } from './outbounds';
 import {
   buildActionForTarget,
   compileCustomRuleToSingbox,
-  compileSingboxRuleSetRules,
+  compileSingleSingboxRuleSet,
   isRejectGroup,
 } from './route-rules';
 
@@ -140,39 +141,36 @@ export const singboxCompiler: CompilerPlugin = {
       routeRules,
     );
 
-    // Custom rules (top, scoped to main port & platform)
-    for (const rule of customRules) {
-      if (!rule.enabled || rule.position !== 'top') continue;
-      if (!ruleAppliesToPort(rule, 'main') || !ruleAppliesToPlatform(rule, plan.platform)) continue;
-      const compiled = compileCustomRuleToSingbox(
-        rule,
-        groupById,
-        ensureRemoteRuleSet,
+    // Unified main rule pipeline (preserves legacy order when `ir.ruleOrder` is absent)
+    const pipeline = resolveEffectiveRulePipeline({
+      ruleSets: plan.ruleSets,
+      customRules,
+      ruleOrder: ir.ruleOrder,
+    });
+    for (const entry of pipeline) {
+      if (entry.kind === 'overseas-doh') continue;
+      if (entry.kind === 'custom') {
+        const rule = entry.rule;
+        if (!rule.enabled) continue;
+        if (!ruleAppliesToPort(rule, 'main') || !ruleAppliesToPlatform(rule, plan.platform)) continue;
+        const compiled = compileCustomRuleToSingbox(
+          rule,
+          groupById,
+          ensureRemoteRuleSet,
+          diagnostics,
+          plan.platform,
+        );
+        if (compiled) routeRules.push(compiled);
+        continue;
+      }
+      compileSingleSingboxRuleSet(
+        entry.ruleSet,
+        plan,
         diagnostics,
-        plan.platform,
-      );
-      if (compiled) routeRules.push(compiled);
-    }
-    compileSingboxRuleSetRules(
-      plan,
-      diagnostics,
-      routeRules,
-      routeRuleSetsMap,
-      ensureRemoteRuleSet,
-    );
-
-    // Custom rules (before-final, scoped to main port & platform)
-    for (const rule of customRules) {
-      if (!rule.enabled || rule.position !== 'before-final') continue;
-      if (!ruleAppliesToPort(rule, 'main') || !ruleAppliesToPlatform(rule, plan.platform)) continue;
-      const compiled = compileCustomRuleToSingbox(
-        rule,
-        groupById,
+        routeRules,
+        routeRuleSetsMap,
         ensureRemoteRuleSet,
-        diagnostics,
-        plan.platform,
       );
-      if (compiled) routeRules.push(compiled);
     }
 
     const finalTag =

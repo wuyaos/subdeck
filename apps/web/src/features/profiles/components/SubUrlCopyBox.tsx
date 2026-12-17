@@ -12,6 +12,7 @@ export const TARGET_FORMATS: TargetFormat[] = [
   'singbox',
   'surge',
   'loon',
+  'shadowrocket-conf',
   'shadowrocket',
   'quanx',
   'base64',
@@ -24,6 +25,7 @@ const TARGET_TO_CLIENT: Record<TargetFormat, SupportedClient> = {
   surge: 'surge',
   loon: 'loon',
   shadowrocket: 'shadowrocket',
+  'shadowrocket-conf': 'shadowrocket',
   quanx: 'quanx',
   base64: 'shadowrocket',
 };
