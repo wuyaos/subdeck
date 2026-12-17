@@ -5,6 +5,7 @@ import { createAuthRoutes } from './routes/auth.routes';
 import { createBackupRoutes } from './routes/backup.routes';
 import { createCatalogRoutes } from './routes/catalog.routes';
 import { createManualNodesRoutes } from './routes/manual-nodes.routes';
+import { createMcpRoutes } from './routes/mcp.routes';
 import { createPoolsRoutes } from './routes/pools.routes';
 import { createProbesRoutes } from './routes/probes.routes';
 import { createProfilesRoutes } from './routes/profiles.routes';
@@ -66,6 +67,9 @@ export function createApp(deps: AppDeps): Hono<AppHonoEnv> {
   app.use('/api/probes/run', requireAuth);
   app.use('/api/probes/abort', requireAuth);
   app.route('/api/probes', createProbesRoutes(deps));
+
+  // Global MCP endpoint (POST /api/mcp uses independent Bearer auth; admin sub-routes use requireAuth)
+  app.route('/api/mcp', createMcpRoutes(deps));
 
   return app;
 }
