@@ -1,4 +1,12 @@
-import { compileTemplate, simulateRoute } from '@subdeck/engine';
+import { resolveEffectiveTemplateIrJson } from '@subdeck/db';
+import {
+  compileRulesFlat,
+  compileTemplate,
+  resolveTemplateGraph,
+  type RulesFlatResult,
+  simulateRoute,
+} from '@subdeck/engine';
+import type { InPlaceCleaningConfig } from '@subdeck/shared';
 import type {
   PreviewTemplateRequest,
   PreviewTemplateResponse,
@@ -6,6 +14,7 @@ import type {
 } from '@subdeck/shared/models';
 import { ApiError } from '../../middleware/error';
 import type { AppDeps } from '../../types';
+import { parseJsonArray } from '../../utils/http';
 import { gatherNodesForCompile } from '../compile';
 import { loadNodeHealthMap } from '../probes/store';
 import { loadSystemSettings } from '../settings';
@@ -37,13 +46,7 @@ export async function simulateTemplateRoute(
   });
 }
 
-/** POST /api/templates/:id/preview — compiles a profile view over gathered nodes. */
-export async function previewTemplate(
-  deps: AppDeps,
-  id: string,
-  body: PreviewTemplateRequest,
-  publicBaseUrl: string,
-): Promise<PreviewTemplateResponse> {
+async function loadPreviewInputs(deps: AppDeps, id: string, body: PreviewTemplateRequest) {
   const store = resolveStore(deps);
   let ir = body.ir;
   if (!ir) {
@@ -51,18 +54,59 @@ export async function previewTemplate(
     if (!row) {
       throw new ApiError(404, 'Template not found', 'NOT_FOUND');
     }
-    ir = parseTemplateIr(row.irJson);
+    ir = parseTemplateIr(resolveEffectiveTemplateIrJson(row));
+  }
+
+  const pool = body.poolId ? await store.pools.getNodePoolById(body.poolId) : undefined;
+  let cleaningConfig: InPlaceCleaningConfig | undefined;
+  let sourceIds = body.sourceIds;
+  let includeAllManualNodes = body.includeAllManualNodes;
+  let manualNodeIds = body.manualNodeIds;
+
+  if (pool) {
+    const poolSourceIds = parseJsonArray<string>(pool.sourceIdsJson);
+    sourceIds =
+      poolSourceIds.length > 0
+        ? poolSourceIds
+        : (await store.sources.listEnabledSourceIds()).map((row) => row.id);
+    includeAllManualNodes = pool.includeAllManualNodes === 1;
+    manualNodeIds = parseJsonArray<string>(pool.manualNodeIdsJson);
+    cleaningConfig = await store.settings.getCleaningConfig();
   }
 
   const [gathered, systemSettings, nodeHealthMap] = await Promise.all([
     gatherNodesForCompile(deps, {
-      sourceIds: body.sourceIds,
-      includeAllManualNodes: body.includeAllManualNodes,
-      manualNodeIds: body.manualNodeIds,
+      sourceIds,
+      includeAllManualNodes,
+      manualNodeIds,
     }),
     loadSystemSettings(deps.dbRuntime, deps.appSecret),
     loadNodeHealthMap(deps.dbRuntime),
   ]);
+
+  const poolFilter = pool
+    ? {
+        sourceIds: parseJsonArray<string>(pool.sourceIdsJson),
+        includeAllManualNodes: pool.includeAllManualNodes === 1,
+        manualNodeIds: parseJsonArray<string>(pool.manualNodeIdsJson),
+        onlyQuality: pool.onlyQuality === 1,
+        regions: parseJsonArray<string>(pool.regionsJson),
+        excludeRegions: parseJsonArray<string>(pool.excludeRegionsJson),
+      }
+    : undefined;
+
+  return { ir, gathered, systemSettings, nodeHealthMap, cleaningConfig, poolFilter };
+}
+
+/** POST /api/templates/:id/preview — compiles a profile view over gathered nodes. */
+export async function previewTemplate(
+  deps: AppDeps,
+  id: string,
+  body: PreviewTemplateRequest,
+  publicBaseUrl: string,
+): Promise<PreviewTemplateResponse> {
+  const { ir, gathered, systemSettings, nodeHealthMap, cleaningConfig, poolFilter } =
+    await loadPreviewInputs(deps, id, body);
 
   const compiled = compileTemplate({
     ir,
@@ -74,6 +118,8 @@ export async function previewTemplate(
     ruleMirror: body.queryOverrides.ruleMirror ?? systemSettings.dto.ruleMirror,
     ruleMirrorProxyPrefix: systemSettings.dto.ruleMirrorProxyPrefix,
     nodeHealthMap,
+    ...(cleaningConfig ? { cleaningConfig } : {}),
+    ...(poolFilter ? { poolFilter } : {}),
   });
 
   return {
@@ -84,5 +130,34 @@ export async function previewTemplate(
     topology: compiled.topology,
     stats: compiled.stats,
     clientView: compiled.clientView,
+    cleaningSource: compiled.cleaningSource,
+  };
+}
+
+/** POST /api/templates/:id/rules-flat — compiles flat ordered rule table for preview & MCP. */
+export async function previewTemplateRulesFlat(
+  deps: AppDeps,
+  id: string,
+  body: PreviewTemplateRequest,
+): Promise<RulesFlatResult & { cleaningSource: 'global' | 'template' }> {
+  const { ir, gathered, systemSettings, nodeHealthMap, cleaningConfig, poolFilter } =
+    await loadPreviewInputs(deps, id, body);
+
+  const plan = resolveTemplateGraph({
+    ir,
+    nodes: gathered.nodes,
+    mode: 'preview',
+    queryOverrides: body.queryOverrides,
+    ruleMirror: body.queryOverrides.ruleMirror ?? systemSettings.dto.ruleMirror,
+    ruleMirrorProxyPrefix: systemSettings.dto.ruleMirrorProxyPrefix,
+    nodeHealthMap,
+    ...(cleaningConfig ? { cleaningConfig } : {}),
+    ...(poolFilter ? { poolFilter } : {}),
+  });
+
+  const flat = compileRulesFlat(plan);
+  return {
+    ...flat,
+    cleaningSource: plan.cleaningSource,
   };
 }

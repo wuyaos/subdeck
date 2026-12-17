@@ -1,8 +1,13 @@
-import { ProbeConfigSchema } from '@subdeck/shared';
+import {
+  InPlaceCleaningConfigSchema,
+  ProbeConfigSchema,
+  UpdateInPlaceCleaningConfigSchema,
+} from '@subdeck/shared';
 import { Cron } from 'croner';
 import { Hono } from 'hono';
 import { ApiError, parseJsonBody } from '../middleware/error';
 import { sendAlertToProvider } from '../services/alerts/providers';
+import { writeAuditLog } from '../services/audit';
 import { resolveStore } from '../services/store';
 import type { AlertEvent, AppDeps, AppHonoEnv, ProbeConfig, TestWebhookResponse } from '../types';
 
@@ -86,6 +91,50 @@ export function createSettingsRoutes(deps: AppDeps): Hono<AppHonoEnv> {
       firedAt: Date.now(),
     };
     return c.json(await sendAlertToProvider(deps.fetchFn ?? fetch, url, event));
+  });
+
+
+  router.get('/cleaning', async (c) => {
+    const meta = await resolveStore(deps).settings.getCleaningConfigWithMeta();
+    return c.json(meta);
+  });
+
+  router.put('/cleaning', async (c) => {
+    const parsed = InPlaceCleaningConfigSchema.parse(await parseJsonBody(c));
+    const store = resolveStore(deps);
+    const now = Date.now();
+    await store.settings.saveCleaningConfig(parsed, now);
+    await writeAuditLog(deps.dbRuntime, {
+      category: 'system',
+      action: 'cleaning.update',
+      level: 'info',
+      detail: {
+        stripInfoNodes: parsed.stripInfoNodes,
+        stripDeadNodes: parsed.stripDeadNodes,
+        dedupIp: parsed.dedupIp,
+        maxRate: parsed.maxRate,
+        renameStyle: parsed.renameStyle,
+      },
+      createdAt: now,
+    });
+    return c.json({ config: parsed, updatedAt: now });
+  });
+
+  router.patch('/cleaning', async (c) => {
+    const patch = UpdateInPlaceCleaningConfigSchema.parse(await parseJsonBody(c));
+    const store = resolveStore(deps);
+    const current = await store.settings.getCleaningConfig();
+    const merged = InPlaceCleaningConfigSchema.parse({ ...current, ...patch });
+    const now = Date.now();
+    await store.settings.saveCleaningConfig(merged, now);
+    await writeAuditLog(deps.dbRuntime, {
+      category: 'system',
+      action: 'cleaning.update',
+      level: 'info',
+      detail: patch,
+      createdAt: now,
+    });
+    return c.json({ config: merged, updatedAt: now });
   });
 
   return router;

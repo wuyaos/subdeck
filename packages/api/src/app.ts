@@ -5,6 +5,7 @@ import { createAuthRoutes } from './routes/auth.routes';
 import { createBackupRoutes } from './routes/backup.routes';
 import { createCatalogRoutes } from './routes/catalog.routes';
 import { createManualNodesRoutes } from './routes/manual-nodes.routes';
+import { createPoolsRoutes } from './routes/pools.routes';
 import { createProbesRoutes } from './routes/probes.routes';
 import { createProfilesRoutes } from './routes/profiles.routes';
 import { createRulesetRoutes } from './routes/ruleset.routes';
@@ -41,6 +42,10 @@ export function createApp(deps: AppDeps): Hono<AppHonoEnv> {
   app.use('/api/manual-nodes', requireAuth);
   app.use('/api/manual-nodes/*', requireAuth);
   app.route('/api/manual-nodes', createManualNodesRoutes(deps));
+
+  app.use('/api/pools', requireAuth);
+  app.use('/api/pools/*', requireAuth);
+  app.route('/api/pools', createPoolsRoutes(deps));
 
   app.use('/api/templates', requireAuth);
   app.use('/api/templates/*', requireAuth);

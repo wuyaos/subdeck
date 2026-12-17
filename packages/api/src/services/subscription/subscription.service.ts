@@ -4,7 +4,8 @@ import {
   normalizeTargetAlias,
   resolveEffectivePlatform,
 } from '@subdeck/engine';
-import type { PlatformRole } from '@subdeck/shared';
+import { resolveEffectiveTemplateIrJson } from '@subdeck/db';
+import type { InPlaceCleaningConfig, PlatformRole } from '@subdeck/shared';
 import { sha256Hex } from '@subdeck/shared/crypto';
 import { TemplateIRv1Schema } from '@subdeck/shared/ir';
 import type { QueryOverrides, TargetFormat } from '@subdeck/shared/models';
@@ -25,6 +26,7 @@ import {
 import { loadNodeHealthMap } from '../probes/store';
 import { loadSystemSettings } from '../settings';
 import { syncSourcesWithConcurrency } from '../sources/sync.service';
+import { writeAuditLog } from '../audit';
 import { resolveStore } from '../store';
 import {
   matchesIfNoneMatch,
@@ -57,7 +59,7 @@ export async function handleSubRequest(c: Context<AppHonoEnv>, deps: AppDeps): P
     throw new ApiError(500, 'Profile template not found', 'TEMPLATE_MISSING');
   }
 
-  const ir = TemplateIRv1Schema.parse(JSON.parse(template.irJson));
+  const ir = TemplateIRv1Schema.parse(JSON.parse(resolveEffectiveTemplateIrJson(template)));
   const ua = c.req.header('user-agent') ?? '';
 
   const rawTargetParam = c.req.query('target');
@@ -99,8 +101,31 @@ export async function handleSubRequest(c: Context<AppHonoEnv>, deps: AppDeps): P
   };
 
   const isDownload = parseBoolQuery(c.req.query('download')) === true;
-  const sourceIds = parseJsonArray<string>(profile.sourceIdsJson);
-  const manualNodeIds = parseJsonArray<string>(profile.manualNodeIdsJson);
+  const pool = profile.poolId ? await store.pools.getNodePoolById(profile.poolId) : undefined;
+  let cleaningConfig: InPlaceCleaningConfig | undefined;
+  let cleaningConfigUpdatedAt: number | null = null;
+  const cleaningSource: 'global' | 'template' = pool ? 'global' : 'template';
+
+  let sourceIds: string[];
+  let includeAllManualNodes: boolean;
+  let manualNodeIds: string[];
+
+  if (pool) {
+    const poolSourceIds = parseJsonArray<string>(pool.sourceIdsJson);
+    sourceIds =
+      poolSourceIds.length > 0
+        ? poolSourceIds
+        : (await store.sources.listEnabledSourceIds()).map((row) => row.id);
+    includeAllManualNodes = pool.includeAllManualNodes === 1;
+    manualNodeIds = parseJsonArray<string>(pool.manualNodeIdsJson);
+    const cleaningMeta = await store.settings.getCleaningConfigWithMeta();
+    cleaningConfig = cleaningMeta.config;
+    cleaningConfigUpdatedAt = cleaningMeta.updatedAt;
+  } else {
+    sourceIds = parseJsonArray<string>(profile.sourceIdsJson);
+    includeAllManualNodes = profile.includeAllManualNodes === 1;
+    manualNodeIds = parseJsonArray<string>(profile.manualNodeIdsJson);
+  }
 
   const now = Date.now();
   if (profile.autoSyncOnFetch === 1 && sourceIds.length > 0) {
@@ -122,7 +147,7 @@ export async function handleSubRequest(c: Context<AppHonoEnv>, deps: AppDeps): P
   const [gathered, systemSettings, nodeHealthMap] = await Promise.all([
     gatherNodesForCompile(deps, {
       sourceIds,
-      includeAllManualNodes: profile.includeAllManualNodes === 1,
+      includeAllManualNodes,
       manualNodeIds,
     }),
     loadSystemSettings(deps.dbRuntime, deps.appSecret),
@@ -150,19 +175,47 @@ export async function handleSubRequest(c: Context<AppHonoEnv>, deps: AppDeps): P
     publicBaseUrl,
     ruleMirror: effectiveRuleMirror,
     ruleMirrorProxyPrefix: effectiveRuleMirror === 'ghproxy' ? ruleMirrorProxyPrefix : null,
+    cleaningSource,
+    cleaningConfigUpdatedAt,
+    poolUpdatedAt: pool?.updatedAt ?? null,
   });
   const etagHex = (await sha256Hex(etagSource)).slice(0, 32);
   const etagHeader = `"${etagHex}"`;
 
-  const recordTelemetry = () =>
-    store.profiles.updateProfile(profile.id, {
+  const PULL_LOG_THROTTLE_MS = 10 * 60 * 1000;
+  const normalizedUa = ua ? ua.slice(0, 200) : null;
+  const shouldLogPull =
+    !profile.lastAccessAt ||
+    profile.lastAccessUa !== normalizedUa ||
+    now - profile.lastAccessAt >= PULL_LOG_THROTTLE_MS;
+
+  const recordTelemetry = async (status: 200 | 304) => {
+    await store.profiles.updateProfile(profile.id, {
       accessCount: profile.accessCount + 1,
       lastAccessAt: now,
-      lastAccessUa: ua ? ua.slice(0, 200) : null,
+      lastAccessUa: normalizedUa,
     });
+    if (shouldLogPull) {
+      await writeAuditLog(deps.dbRuntime, {
+        category: 'pull',
+        action: 'sub.pull',
+        targetId: profile.id,
+        level: 'info',
+        detail: {
+          profileName: profile.name,
+          target,
+          platform: effectivePlatform,
+          ua: normalizedUa,
+          status,
+          cleaningSource,
+        },
+        createdAt: now,
+      });
+    }
+  };
 
   if (matchesIfNoneMatch(c.req.header('if-none-match'), etagHex)) {
-    scheduleBackground(c, deps, recordTelemetry());
+    scheduleBackground(c, deps, recordTelemetry(304));
     return new Response(null, {
       status: 304,
       headers: {
@@ -182,6 +235,19 @@ export async function handleSubRequest(c: Context<AppHonoEnv>, deps: AppDeps): P
     ruleMirror: effectiveRuleMirror,
     ruleMirrorProxyPrefix,
     nodeHealthMap,
+    ...(cleaningConfig ? { cleaningConfig } : {}),
+    ...(pool
+      ? {
+          poolFilter: {
+            sourceIds: parseJsonArray<string>(pool.sourceIdsJson),
+            includeAllManualNodes: pool.includeAllManualNodes === 1,
+            manualNodeIds: parseJsonArray<string>(pool.manualNodeIdsJson),
+            onlyQuality: pool.onlyQuality === 1,
+            regions: parseJsonArray<string>(pool.regionsJson),
+            excludeRegions: parseJsonArray<string>(pool.excludeRegionsJson),
+          },
+        }
+      : {}),
   });
 
   const allDiagnostics = [...gathered.diagnostics, ...compiled.diagnostics];
@@ -206,7 +272,7 @@ export async function handleSubRequest(c: Context<AppHonoEnv>, deps: AppDeps): P
   headers.set('X-SubDeck-Nodes', String(compiled.stats.survivingNodeCount));
   headers.set('X-SubDeck-Warnings', String(warningCount));
 
-  scheduleBackground(c, deps, recordTelemetry());
+  scheduleBackground(c, deps, recordTelemetry(200));
 
   return new Response(c.req.method === 'HEAD' ? null : compiled.content, {
     status: 200,

@@ -85,18 +85,22 @@ describe('@subdeck/api routes regression (split invariants)', () => {
     expect(catalogAuthed.status).toBe(200);
   });
 
-  it('preserves 403 builtin guard before body validation on PUT /api/templates/:id', async () => {
+  it('keeps 403 builtin guard on DELETE /api/templates/:id while validating PUT overrides', async () => {
     const { app, cookie } = await setupApp();
 
-    // Invalid body (ir garbage + wrong revision type) must NOT become 400: builtin guard runs first
-    const builtinGuardFirst = await app.request('/api/templates/builtin-openclash-general', {
+    const deleteBuiltin = await app.request('/api/templates/builtin-openclash-general', {
+      method: 'DELETE',
+      headers: { Cookie: cookie },
+    });
+    expect(deleteBuiltin.status).toBe(403);
+
+    // V3 allows in-place override on built-in presets, so invalid payloads now return 400 validation errors
+    const invalidPut = await app.request('/api/templates/builtin-openclash-general', {
       method: 'PUT',
       headers: { Cookie: cookie, 'Content-Type': 'application/json' },
       body: JSON.stringify({ revision: 'not-a-number', ir: 'garbage' }),
     });
-    expect(builtinGuardFirst.status).toBe(403);
-    const guardBody = (await builtinGuardFirst.json()) as { error?: string };
-    expect(guardBody.error).toBeDefined();
+    expect(invalidPut.status).toBe(400);
   });
 
   it('returns 404 for unknown subscription tokens via GET and HEAD', async () => {

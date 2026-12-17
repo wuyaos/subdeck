@@ -1,4 +1,6 @@
 import { validateTemplateIR } from '@subdeck/engine';
+import { computeTemplateIrHash, resolveEffectiveTemplateIrJson } from '@subdeck/db';
+import { StrategyExportV3Schema } from '@subdeck/shared';
 import { generateUuid } from '@subdeck/shared/crypto';
 import { type TemplateIRv1, TemplateIRv1Schema } from '@subdeck/shared/ir';
 import {
@@ -13,7 +15,11 @@ import { ApiError } from '../../middleware/error';
 import type { AppDeps } from '../../types';
 import { writeAuditLog } from '../audit';
 import { resolveStore } from '../store';
-import { parseTemplateIr, toTemplateDetail, toTemplateSummary } from './template-dto';
+import {
+  parseTemplateIr,
+  toTemplateDetailAsync,
+  toTemplateSummaryAsync,
+} from './template-dto';
 
 export async function listTemplates(deps: AppDeps): Promise<{ items: TemplateSummaryDto[] }> {
   const store = resolveStore(deps);
@@ -27,9 +33,10 @@ export async function listTemplates(deps: AppDeps): Promise<{ items: TemplateSum
     refCounts.set(p.templateId, (refCounts.get(p.templateId) ?? 0) + 1);
   }
 
-  return {
-    items: templateRows.map((row) => toTemplateSummary(row, refCounts.get(row.id) ?? 0)),
-  };
+  const items = await Promise.all(
+    templateRows.map((row) => toTemplateSummaryAsync(row, refCounts.get(row.id) ?? 0)),
+  );
+  return { items };
 }
 
 export async function importTemplate(
@@ -52,7 +59,17 @@ export async function importTemplate(
     throw new ApiError(400, msg, 'TEMPLATE_PARSE_ERROR');
   }
 
-  const ir = TemplateIRv1Schema.parse(rawObj);
+  const v3 = StrategyExportV3Schema.safeParse(rawObj);
+  const ir = v3.success
+    ? {
+        ...v3.data.strategy.ir,
+        meta: {
+          ...v3.data.strategy.ir.meta,
+          name: v3.data.strategy.name,
+          description: v3.data.strategy.description,
+        },
+      }
+    : TemplateIRv1Schema.parse(rawObj);
   const nextName = body.nameOverride ?? ir.meta.name;
   const sanitizedIr: TemplateIRv1 = {
     ...ir,
@@ -96,7 +113,7 @@ export async function importTemplate(
 
   const created = await store.templates.getTemplateById(id);
   if (!created) throw new ApiError(500, 'Failed to read imported template');
-  return toTemplateDetail(created, 0);
+  return toTemplateDetailAsync(created, 0);
 }
 
 export async function createTemplate(
@@ -146,7 +163,7 @@ export async function createTemplate(
 
   const created = await store.templates.getTemplateById(id);
   if (!created) throw new ApiError(500, 'Failed to read created template');
-  return toTemplateDetail(created, 0);
+  return toTemplateDetailAsync(created, 0);
 }
 
 export async function cloneTemplate(
@@ -160,7 +177,7 @@ export async function cloneTemplate(
     throw new ApiError(404, 'Template not found', 'NOT_FOUND');
   }
 
-  const sourceIr = parseTemplateIr(source.irJson);
+  const sourceIr = parseTemplateIr(resolveEffectiveTemplateIrJson(source));
   const clonedName = nameOverride ?? `${source.name} (副本)`;
   const clonedIr: TemplateIRv1 = {
     ...sourceIr,
@@ -197,7 +214,7 @@ export async function cloneTemplate(
 
   const created = await store.templates.getTemplateById(newId);
   if (!created) throw new ApiError(500, 'Failed to read cloned template');
-  return toTemplateDetail(created, 0);
+  return toTemplateDetailAsync(created, 0);
 }
 
 export async function getTemplate(deps: AppDeps, id: string): Promise<TemplateDetailDto> {
@@ -208,7 +225,7 @@ export async function getTemplate(deps: AppDeps, id: string): Promise<TemplateDe
   }
 
   const refProfiles = await store.profiles.listProfileIdsByTemplate(id);
-  return toTemplateDetail(row, refProfiles.length);
+  return toTemplateDetailAsync(row, refProfiles.length);
 }
 
 export async function updateTemplate(
@@ -221,16 +238,7 @@ export async function updateTemplate(
   if (!existing) {
     throw new ApiError(404, 'Template not found', 'NOT_FOUND');
   }
-  if (existing.isBuiltin === 1) {
-    throw new ApiError(
-      403,
-      'Built-in preset templates cannot be modified; clone it first.',
-      'BUILTIN_READONLY',
-    );
-  }
 
-  // Parsed after the builtin guard on purpose: an invalid body on a builtin template
-  // must surface as 403 BUILTIN_READONLY, not as a 400 schema error.
   const body = UpdateTemplateRequestSchema.parse(rawBody);
   if (body.revision !== existing.revision) {
     throw new ApiError(
@@ -243,8 +251,9 @@ export async function updateTemplate(
     );
   }
 
-  const nextName = body.name ?? existing.name;
-  const nextDesc = body.description ?? existing.description;
+  const nextName = existing.isBuiltin === 1 ? existing.name : (body.name ?? existing.name);
+  const nextDesc =
+    existing.isBuiltin === 1 ? existing.description : (body.description ?? existing.description);
   const nextIr: TemplateIRv1 = {
     ...body.ir,
     meta: {
@@ -262,17 +271,69 @@ export async function updateTemplate(
   }
 
   const now = Date.now();
-  await store.templates.updateTemplate(id, {
-    name: nextName,
-    description: nextDesc,
-    irJson: JSON.stringify(nextIr),
-    revision: existing.revision + 1,
-    updatedAt: now,
-  });
+  if (existing.isBuiltin === 1) {
+    const overrideBaseHash = await computeTemplateIrHash(existing.irJson);
+    await store.templates.saveBuiltinTemplateOverride(id, {
+      overrideIrJson: JSON.stringify(nextIr),
+      overrideBaseHash,
+      revision: existing.revision,
+      now,
+    });
+    await writeAuditLog(deps.dbRuntime, {
+      category: 'template',
+      action: 'override_builtin',
+      targetId: id,
+      level: 'info',
+      detail: { revision: existing.revision + 1 },
+      createdAt: now,
+    });
+  } else {
+    await store.templates.updateTemplate(id, {
+      name: nextName,
+      description: nextDesc,
+      irJson: JSON.stringify(nextIr),
+      revision: existing.revision + 1,
+      updatedAt: now,
+    });
+    await writeAuditLog(deps.dbRuntime, {
+      category: 'template',
+      action: 'update',
+      targetId: id,
+      level: 'info',
+      detail: { revision: existing.revision + 1 },
+      createdAt: now,
+    });
+  }
 
+  const updated = await store.templates.getTemplateById(id);
+  if (!updated) throw new ApiError(404, 'Template not found', 'NOT_FOUND');
+
+  const refProfiles = await store.profiles.listProfileIdsByTemplate(id);
+  return toTemplateDetailAsync(updated, refProfiles.length);
+}
+
+/** POST /api/templates/:id/reset — restore a built-in template override back to official defaults. */
+export async function resetBuiltinTemplate(
+  deps: AppDeps,
+  id: string,
+): Promise<TemplateDetailDto> {
+  const store = resolveStore(deps);
+  const existing = await store.templates.getTemplateById(id);
+  if (!existing) {
+    throw new ApiError(404, 'Template not found', 'NOT_FOUND');
+  }
+  if (existing.isBuiltin !== 1) {
+    throw new ApiError(400, 'Only built-in templates can be reset to defaults.', 'NOT_BUILTIN');
+  }
+
+  const now = Date.now();
+  await store.templates.resetBuiltinTemplateOverride(id, {
+    revision: existing.revision,
+    now,
+  });
   await writeAuditLog(deps.dbRuntime, {
     category: 'template',
-    action: 'update',
+    action: 'reset_builtin',
     targetId: id,
     level: 'info',
     detail: { revision: existing.revision + 1 },
@@ -283,7 +344,7 @@ export async function updateTemplate(
   if (!updated) throw new ApiError(404, 'Template not found', 'NOT_FOUND');
 
   const refProfiles = await store.profiles.listProfileIdsByTemplate(id);
-  return toTemplateDetail(updated, refProfiles.length);
+  return toTemplateDetailAsync(updated, refProfiles.length);
 }
 
 export async function deleteTemplate(deps: AppDeps, id: string): Promise<{ ok: true }> {

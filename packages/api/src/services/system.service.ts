@@ -1,3 +1,4 @@
+import { AuditLogCategorySchema, CONFIG_AUDIT_LOG_CATEGORIES } from '@subdeck/shared';
 import type { AuditLogDto } from '@subdeck/shared/models';
 import type { AppDeps } from '../types';
 import { parseJsonObject } from '../utils/http';
@@ -8,16 +9,25 @@ export interface AuditLogPage {
   total: number;
 }
 
-/** Newest-first audit log page for GET /api/system/audit-logs. */
+export function resolveAuditCategories(category?: string): readonly string[] | undefined {
+  if (!category || category === 'all') return undefined;
+  if (category === 'config') return CONFIG_AUDIT_LOG_CATEGORIES;
+  const single = AuditLogCategorySchema.safeParse(category);
+  return single.success ? [single.data] : undefined;
+}
+
+/** Newest-first audit log page for GET /api/system/audit-logs (with optional category/config group). */
 export async function listAuditLogItems(
   deps: AppDeps,
   limit: number,
   offset: number,
+  category?: string,
 ): Promise<AuditLogPage> {
   const store = resolveStore(deps);
+  const categories = resolveAuditCategories(category);
   const [rows, count] = await Promise.all([
-    store.audit.listAuditLogs({ limit, offset }),
-    store.audit.countAuditLogs(),
+    store.audit.listAuditLogs({ limit, offset, categories }),
+    store.audit.countAuditLogs(categories),
   ]);
 
   const items: AuditLogDto[] = rows.map((row) => ({
@@ -34,6 +44,10 @@ export async function listAuditLogItems(
     items,
     total: Number(count ?? items.length),
   };
+}
+
+export async function clearAuditLogs(deps: AppDeps): Promise<void> {
+  await resolveStore(deps).audit.deleteAllAuditLogs();
 }
 
 export interface MirrorProbeResult {

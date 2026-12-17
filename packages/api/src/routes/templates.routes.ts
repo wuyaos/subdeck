@@ -17,11 +17,13 @@ import {
   getTemplate,
   importTemplate,
   listTemplates,
+  resetBuiltinTemplate,
   updateTemplate,
 } from '../services/templates/template-crud.service';
 import { exportTemplate } from '../services/templates/template-export.service';
 import {
   previewTemplate,
+  previewTemplateRulesFlat,
   simulateTemplateRoute,
 } from '../services/templates/template-preview.service';
 import type { AppDeps, AppHonoEnv } from '../types';
@@ -90,10 +92,15 @@ export function createTemplatesRoutes(deps: AppDeps): Hono<AppHonoEnv> {
     c.json(await updateTemplate(deps, c.req.param('id'), await parseJsonBody(c))),
   );
 
+  router.post('/:id/reset', async (c) =>
+    c.json(await resetBuiltinTemplate(deps, c.req.param('id'))),
+  );
+
   router.delete('/:id', async (c) => c.json(await deleteTemplate(deps, c.req.param('id'))));
 
   router.get('/:id/export', async (c) => {
-    const format = c.req.query('format') === 'yaml' ? 'yaml' : 'json';
+    const rawFmt = c.req.query('format');
+    const format = rawFmt === 'yaml' ? 'yaml' : rawFmt === 'v3' ? 'v3' : 'json';
     const payload = await exportTemplate(deps, c.req.param('id'), format);
     return new Response(payload.body, {
       status: 200,
@@ -107,6 +114,11 @@ export function createTemplatesRoutes(deps: AppDeps): Hono<AppHonoEnv> {
   router.post('/:id/preview', async (c) => {
     const body = PreviewTemplateRequestSchema.parse(await parseJsonBody(c));
     return c.json(await previewTemplate(deps, c.req.param('id'), body, getPublicBaseUrl(c, deps)));
+  });
+
+  router.post('/:id/rules-flat', async (c) => {
+    const body = PreviewTemplateRequestSchema.parse(await parseJsonBody(c));
+    return c.json(await previewTemplateRulesFlat(deps, c.req.param('id'), body));
   });
 
   return router;

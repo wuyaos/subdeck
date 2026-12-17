@@ -232,13 +232,12 @@ describe('@subdeck/api full integration flow', () => {
     const imported = (await importRes.json()) as { items: Array<{ id: string; name: string }> };
     expect(imported.items).toHaveLength(1);
 
-    // 5. Template clone, built-in guard, revision conflict, edit, export, import
-    const builtinEditRes = await app1.request('/api/templates/builtin-openclash-general', {
-      method: 'PUT',
+    // 5. Template clone, built-in delete guard, revision conflict, edit, export, import
+    const builtinDeleteRes = await app1.request('/api/templates/builtin-openclash-general', {
+      method: 'DELETE',
       headers: authedHeaders,
-      body: JSON.stringify({ revision: 1, ir: {} }),
     });
-    expect(builtinEditRes.status).toBe(403);
+    expect(builtinDeleteRes.status).toBe(403);
 
     const cloneRes = await app1.request('/api/templates/builtin-openclash-general/clone', {
       method: 'POST',

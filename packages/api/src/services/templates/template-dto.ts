@@ -1,4 +1,8 @@
-import type { TemplateRow } from '@subdeck/db';
+import {
+  hasBuiltinUpstreamChanged,
+  resolveEffectiveTemplateIrJson,
+  type TemplateRow,
+} from '@subdeck/db';
 import { type TemplateIRv1, TemplateIRv1Schema } from '@subdeck/shared/ir';
 import type { TemplateDetailDto, TemplateSummaryDto } from '@subdeck/shared/models';
 
@@ -10,13 +14,16 @@ export function toTemplateSummary(
   row: TemplateRow,
   refCount: number,
   ir?: TemplateIRv1,
+  upstreamChanged = false,
 ): TemplateSummaryDto {
-  const parsedIr = ir ?? parseTemplateIr(row.irJson);
+  const parsedIr = ir ?? parseTemplateIr(resolveEffectiveTemplateIrJson(row));
   return {
     id: row.id,
     name: row.name,
     description: row.description,
     isBuiltin: row.isBuiltin === 1,
+    isModified: row.overrideIrJson !== null,
+    upstreamChanged,
     presetKey: row.presetKey,
     schemaVersion: 1,
     revision: row.revision,
@@ -28,10 +35,31 @@ export function toTemplateSummary(
   };
 }
 
-export function toTemplateDetail(row: TemplateRow, refCount: number): TemplateDetailDto {
-  const ir = parseTemplateIr(row.irJson);
+export async function toTemplateSummaryAsync(
+  row: TemplateRow,
+  refCount: number,
+  ir?: TemplateIRv1,
+): Promise<TemplateSummaryDto> {
+  const upstreamChanged = await hasBuiltinUpstreamChanged(row);
+  return toTemplateSummary(row, refCount, ir, upstreamChanged);
+}
+
+export function toTemplateDetail(
+  row: TemplateRow,
+  refCount: number,
+  upstreamChanged = false,
+): TemplateDetailDto {
+  const ir = parseTemplateIr(resolveEffectiveTemplateIrJson(row));
   return {
-    ...toTemplateSummary(row, refCount, ir),
+    ...toTemplateSummary(row, refCount, ir, upstreamChanged),
     ir,
   };
+}
+
+export async function toTemplateDetailAsync(
+  row: TemplateRow,
+  refCount: number,
+): Promise<TemplateDetailDto> {
+  const upstreamChanged = await hasBuiltinUpstreamChanged(row);
+  return toTemplateDetail(row, refCount, upstreamChanged);
 }

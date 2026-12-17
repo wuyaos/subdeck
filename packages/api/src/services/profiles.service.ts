@@ -32,19 +32,25 @@ function buildProfileUrls(token: string, baseUrl: string): Record<string, string
   return urls;
 }
 
-function toProfileSummary(row: ProfileRow, templateName?: string): ProfileSummaryDto {
+function toProfileSummary(
+  row: ProfileRow,
+  templateName?: string,
+  poolName?: string,
+): ProfileSummaryDto {
   return {
     id: row.id,
     name: row.name,
     description: row.description,
     templateId: row.templateId,
     ...(templateName !== undefined ? { templateName } : {}),
+    poolId: row.poolId ?? null,
+    ...(poolName !== undefined ? { poolName } : {}),
     sourceIds: parseJsonArray<string>(row.sourceIdsJson),
     includeAllManualNodes: row.includeAllManualNodes === 1,
     manualNodeIds: parseJsonArray<string>(row.manualNodeIdsJson),
     tokenPrefix: row.tokenPrefix,
     defaultTarget: row.defaultTarget as ProfileTarget,
-    defaultPlatform: row.defaultPlatform as PlatformRole,
+    defaultPlatform: (row.defaultPlatform as PlatformRole) ?? 'auto',
     queryOverrides: parseJsonObject<QueryOverrides>(row.queryOverridesJson, {}),
     enabled: row.enabled === 1,
     autoSyncOnFetch: row.autoSyncOnFetch === 1,
@@ -61,10 +67,11 @@ async function toProfileDetail(
   row: ProfileRow,
   baseUrl: string,
   templateName?: string,
+  poolName?: string,
 ): Promise<ProfileDetailDto> {
   const token = await decryptAesGcm(row.tokenEnc, deps.appSecret);
   return {
-    ...toProfileSummary(row, templateName),
+    ...toProfileSummary(row, templateName, poolName),
     token,
     urls: buildProfileUrls(token, baseUrl),
   };
@@ -72,14 +79,22 @@ async function toProfileDetail(
 
 export async function listProfiles(deps: AppDeps): Promise<{ items: ProfileSummaryDto[] }> {
   const store = resolveStore(deps);
-  const [profileRows, templateRows] = await Promise.all([
+  const [profileRows, templateRows, poolRows] = await Promise.all([
     store.profiles.listProfilesByCreatedAtDesc(),
     store.templates.listTemplateIdNames(),
+    store.pools.listNodePools(),
   ]);
 
   const tplNames = new Map(templateRows.map((t) => [t.id, t.name]));
+  const poolNames = new Map(poolRows.map((p) => [p.id, p.name]));
   return {
-    items: profileRows.map((row) => toProfileSummary(row, tplNames.get(row.templateId))),
+    items: profileRows.map((row) =>
+      toProfileSummary(
+        row,
+        tplNames.get(row.templateId),
+        row.poolId ? poolNames.get(row.poolId) : undefined,
+      ),
+    ),
   };
 }
 
@@ -92,6 +107,14 @@ export async function createProfile(
   const tpl = await store.templates.getTemplateIdNameById(body.templateId);
   if (!tpl) {
     throw new ApiError(400, 'Referenced template does not exist.', 'TEMPLATE_NOT_FOUND');
+  }
+  let poolName: string | undefined;
+  if (body.poolId) {
+    const pool = await store.pools.getNodePoolById(body.poolId);
+    if (!pool) {
+      throw new ApiError(400, 'Referenced node pool does not exist.', 'POOL_NOT_FOUND');
+    }
+    poolName = pool.name;
   }
 
   const now = Date.now();
@@ -135,7 +158,7 @@ export async function createProfile(
     createdAt: now,
   });
 
-  return toProfileDetail(deps, rowValues, baseUrl, tpl.name);
+  return toProfileDetail(deps, rowValues, baseUrl, tpl.name, poolName);
 }
 
 export async function getProfileDetail(
@@ -149,8 +172,11 @@ export async function getProfileDetail(
     throw new ApiError(404, 'Profile not found', 'NOT_FOUND');
   }
 
-  const tpl = await store.templates.getTemplateIdNameById(row.templateId);
-  return toProfileDetail(deps, row, baseUrl, tpl?.name);
+  const [tpl, pool] = await Promise.all([
+    store.templates.getTemplateIdNameById(row.templateId),
+    row.poolId ? store.pools.getNodePoolById(row.poolId) : Promise.resolve(undefined),
+  ]);
+  return toProfileDetail(deps, row, baseUrl, tpl?.name, pool?.name);
 }
 
 export async function updateProfile(
@@ -171,8 +197,16 @@ export async function updateProfile(
     throw new ApiError(400, 'Referenced template does not exist.', 'TEMPLATE_NOT_FOUND');
   }
 
+  if (body.poolId !== undefined && body.poolId !== null) {
+    const pool = await store.pools.getNodePoolById(body.poolId);
+    if (!pool) {
+      throw new ApiError(400, 'Referenced node pool does not exist.', 'POOL_NOT_FOUND');
+    }
+  }
+
   const now = Date.now();
   await store.profiles.updateProfile(id, {
+    ...(body.poolId !== undefined ? { poolId: body.poolId } : {}),
     name: body.name ?? existing.name,
     description: body.description ?? existing.description,
     templateId: nextTemplateId,
@@ -253,8 +287,11 @@ export async function rotateProfileToken(
   const updated = await store.profiles.getProfileById(id);
   if (!updated) throw new ApiError(404, 'Profile not found', 'NOT_FOUND');
 
-  const tpl = await store.templates.getTemplateIdNameById(updated.templateId);
-  return toProfileDetail(deps, updated, baseUrl, tpl?.name);
+  const [tpl, pool] = await Promise.all([
+    store.templates.getTemplateIdNameById(updated.templateId),
+    updated.poolId ? store.pools.getNodePoolById(updated.poolId) : Promise.resolve(undefined),
+  ]);
+  return toProfileDetail(deps, updated, baseUrl, tpl?.name, pool?.name);
 }
 
 export async function deleteProfile(deps: AppDeps, id: string): Promise<{ ok: true }> {
