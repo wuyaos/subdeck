@@ -167,7 +167,11 @@ export function V3Shell({
             title={collapsed ? '展开侧栏' : '折叠侧栏'}
             className="hidden h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-slate-900 min-[720px]:inline-flex dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100"
           >
-            {collapsed ? <PanelLeftOpen className="h-3.5 w-3.5" /> : <PanelLeftClose className="h-3.5 w-3.5" />}
+            {collapsed ? (
+              <PanelLeftOpen className="h-3.5 w-3.5" />
+            ) : (
+              <PanelLeftClose className="h-3.5 w-3.5" />
+            )}
           </button>
 
           {/* Mobile expand/close toggle */}
@@ -185,8 +189,7 @@ export function V3Shell({
         <nav className="flex-1 space-y-0.5 overflow-y-auto p-1.5">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
-            const active =
-              location === item.path || location.startsWith(`${item.path}/`);
+            const active = location === item.path || location.startsWith(`${item.path}/`);
             const showLabel = mobileOpen || !collapsed;
             return (
               <button
@@ -254,7 +257,11 @@ export function V3Shell({
               aria-label="切换明暗外观"
               className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100"
             >
-              {theme === 'dark' ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
+              {theme === 'dark' ? (
+                <Sun className="h-3.5 w-3.5" />
+              ) : (
+                <Moon className="h-3.5 w-3.5" />
+              )}
             </button>
             <button
               type="button"

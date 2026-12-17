@@ -1,9 +1,8 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { Redirect, Route, Switch, useLocation } from 'wouter';
+import { Redirect, Route, Switch } from 'wouter';
 import { api, setUnauthorizedHandler } from '@/api/client';
 import { queryKeys } from '@/api/query-keys';
-import type { PreviewDrawerState } from '@/components/preview-drawer';
 import { ToastProvider, useToast } from '@/components/ui/Toast';
 import { V3Shell } from '@/components/v3/V3Shell';
 import { I18nProvider } from '@/lib/i18n';
@@ -19,14 +18,14 @@ const NodesPoolPage = lazy(() =>
 const StrategyRulesPage = lazy(() =>
   import('@/pages/strategies/StrategyRulesPage').then((m) => ({ default: m.StrategyRulesPage })),
 );
-const ProfilesPage = lazy(() =>
-  import('@/features/profiles/ProfilesPage').then((m) => ({ default: m.ProfilesPage })),
+const OutputsPage = lazy(() =>
+  import('@/pages/outputs/OutputsPage').then((m) => ({ default: m.OutputsPage })),
 );
-const SettingsPage = lazy(() =>
-  import('@/features/settings/SettingsPage').then((m) => ({ default: m.SettingsPage })),
+const McpAccessPage = lazy(() =>
+  import('@/pages/mcp/McpAccessPage').then((m) => ({ default: m.McpAccessPage })),
 );
-const PreviewDrawer = lazy(() =>
-  import('@/components/preview-drawer').then((m) => ({ default: m.PreviewDrawer })),
+const SettingsLogsPage = lazy(() =>
+  import('@/pages/settings/SettingsLogsPage').then((m) => ({ default: m.SettingsLogsPage })),
 );
 
 function PageLoadingFallback() {
@@ -37,19 +36,9 @@ function PageLoadingFallback() {
   );
 }
 
-function McpStagePlaceholder() {
-  return (
-    <div className="panel-card p-6 text-center text-xs text-slate-500 dark:text-slate-400">
-      MCP 接入控制台将在 Stage 6 落地；后端 `POST /api/mcp` 18 工具与管理接口已在线。
-    </div>
-  );
-}
-
 function SubDeckConsole() {
   const qc = useQueryClient();
   const toast = useToast();
-  const [, setLocation] = useLocation();
-  const [previewDrawer, setPreviewDrawer] = useState<PreviewDrawerState>({ open: false });
   const [probeRunning, setProbeRunning] = useState(false);
 
   const authQuery = useQuery({
@@ -125,50 +114,37 @@ function SubDeckConsole() {
   }
 
   return (
-    <>
-      <V3Shell
-        brandingTitle={settingsQuery.data?.brandingTitle ?? 'SubDeck'}
-        probeRunning={probeRunning}
-        onLogout={handleLogout}
-      >
-        <Suspense fallback={<PageLoadingFallback />}>
-          <Switch>
-            <Route path="/overview">
-              <OverviewPage />
-            </Route>
-            <Route path="/nodes">
-              <NodesPoolPage onProbingChange={setProbeRunning} />
-            </Route>
-            <Route path="/strategies/:schemeId?">
-              {(params) => <StrategyRulesPage schemeIdParam={params.schemeId ?? null} />}
-            </Route>
-            <Route path="/outputs/:profileId?">
-              <ProfilesPage
-                onJumpToPreview={(profileId) =>
-                  setPreviewDrawer({ open: true, mode: 'profile', profileId })
-                }
-                onEditTemplate={(templateId) => setLocation(`/strategies/${templateId}`)}
-              />
-            </Route>
-            <Route path="/mcp">
-              <McpStagePlaceholder />
-            </Route>
-            <Route path="/settings">
-              <SettingsPage />
-            </Route>
-            <Route>
-              <Redirect to="/overview" />
-            </Route>
-          </Switch>
-        </Suspense>
-      </V3Shell>
-
-      {previewDrawer.open && (
-        <Suspense fallback={null}>
-          <PreviewDrawer state={previewDrawer} onClose={() => setPreviewDrawer({ open: false })} />
-        </Suspense>
-      )}
-    </>
+    <V3Shell
+      brandingTitle={settingsQuery.data?.brandingTitle ?? 'SubDeck'}
+      probeRunning={probeRunning}
+      onLogout={handleLogout}
+    >
+      <Suspense fallback={<PageLoadingFallback />}>
+        <Switch>
+          <Route path="/overview">
+            <OverviewPage />
+          </Route>
+          <Route path="/nodes">
+            <NodesPoolPage onProbingChange={setProbeRunning} />
+          </Route>
+          <Route path="/strategies/:schemeId?">
+            {(params) => <StrategyRulesPage schemeIdParam={params.schemeId ?? null} />}
+          </Route>
+          <Route path="/outputs/:profileId?">
+            <OutputsPage />
+          </Route>
+          <Route path="/mcp">
+            <McpAccessPage />
+          </Route>
+          <Route path="/settings">
+            <SettingsLogsPage />
+          </Route>
+          <Route>
+            <Redirect to="/overview" />
+          </Route>
+        </Switch>
+      </Suspense>
+    </V3Shell>
   );
 }
 

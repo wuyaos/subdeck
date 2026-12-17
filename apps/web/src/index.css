@@ -86,6 +86,10 @@
   transition: border-color 120ms ease, box-shadow 120ms ease;
 }
 
+textarea.v3-input {
+  height: auto;
+}
+
 .v3-input:focus,
 .v3-select:focus {
   border-color: #4f46e5;

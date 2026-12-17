@@ -10,29 +10,28 @@ import { cn } from '@/lib/format';
 // Panel Card + 40px Standard Panel Header
 // ---------------------------------------------------------------------------
 
-export function PanelCard({
-  className,
-  children,
-}: {
-  className?: string;
-  children: ReactNode;
-}) {
+export function PanelCard({ className, children }: { className?: string; children: ReactNode }) {
   return <section className={cn('panel-card', className)}>{children}</section>;
 }
 
 export function PanelHead({
   title,
   count,
+  badge,
   leftExtra,
   right,
+  actions,
   className,
 }: {
   title: string;
   count?: number | string;
+  badge?: ReactNode;
   leftExtra?: ReactNode;
   right?: ReactNode;
+  actions?: ReactNode;
   className?: string;
 }) {
+  const rightSlot = right ?? actions;
   return (
     <div className={cn('panel-head', className)}>
       <div className="flex min-w-0 items-center gap-2">
@@ -44,9 +43,10 @@ export function PanelHead({
             {count}
           </span>
         )}
+        {badge}
         {leftExtra}
       </div>
-      {right && <div className="flex shrink-0 items-center gap-1.5">{right}</div>}
+      {rightSlot && <div className="flex shrink-0 items-center gap-1.5">{rightSlot}</div>}
     </div>
   );
 }
@@ -102,14 +102,7 @@ export function V3Button({
 // Semantic Badge (strict Section 1.2 color semantics)
 // ---------------------------------------------------------------------------
 
-export type SemanticTone =
-  | 'emerald'
-  | 'amber'
-  | 'rose'
-  | 'indigo'
-  | 'violet'
-  | 'sky'
-  | 'neutral';
+export type SemanticTone = 'emerald' | 'amber' | 'rose' | 'indigo' | 'violet' | 'sky' | 'neutral';
 
 const TONE_CLASSES: Record<SemanticTone, string> = {
   emerald:
@@ -126,12 +119,24 @@ const TONE_CLASSES: Record<SemanticTone, string> = {
     'bg-slate-500/10 text-slate-600 border-slate-500/20 dark:text-slate-300 dark:bg-slate-500/15',
 };
 
+const DOT_CLASSES: Record<SemanticTone, string> = {
+  emerald: 'bg-emerald-500',
+  amber: 'bg-amber-500',
+  rose: 'bg-rose-500',
+  indigo: 'bg-indigo-500',
+  violet: 'bg-violet-500',
+  sky: 'bg-sky-500',
+  neutral: 'bg-slate-400',
+};
+
 export function SemanticBadge({
   tone = 'neutral',
+  dot = false,
   className,
   children,
 }: {
   tone?: SemanticTone;
+  dot?: boolean;
   className?: string;
   children: ReactNode;
 }) {
@@ -143,6 +148,7 @@ export function SemanticBadge({
         className,
       )}
     >
+      {dot && <span className={cn('h-1.5 w-1.5 rounded-full', DOT_CLASSES[tone])} />}
       {children}
     </span>
   );
@@ -208,6 +214,7 @@ export function V3Dialog({
   title,
   description,
   children,
+  footer,
   maxWidthClass = 'max-w-lg',
 }: {
   open: boolean;
@@ -215,6 +222,7 @@ export function V3Dialog({
   title: string;
   description?: string;
   children: ReactNode;
+  footer?: ReactNode;
   maxWidthClass?: string;
 }) {
   return (
@@ -247,6 +255,11 @@ export function V3Dialog({
             </Dialog.Description>
           )}
           <div className="p-4">{children}</div>
+          {footer && (
+            <div className="flex items-center justify-end gap-2 border-t border-slate-100 px-4 py-2.5 dark:border-slate-800">
+              {footer}
+            </div>
+          )}
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
@@ -259,6 +272,7 @@ export function V3Dialog({
 
 export interface V3DropdownItem {
   label: string;
+  icon?: ReactNode;
   onSelect: () => void;
   danger?: boolean;
   disabled?: boolean;
@@ -266,12 +280,14 @@ export interface V3DropdownItem {
 
 export function V3Dropdown({
   label,
+  trigger,
   items,
   variant = 'secondary',
   size = 'sm',
   align = 'end',
 }: {
-  label: string;
+  label?: string;
+  trigger?: ReactNode;
   items: readonly V3DropdownItem[];
   variant?: 'primary' | 'secondary' | 'ghost';
   size?: 'xs' | 'sm';
@@ -280,16 +296,18 @@ export function V3Dropdown({
   return (
     <DropdownMenu.Root>
       <DropdownMenu.Trigger asChild>
-        <V3Button variant={variant} size={size}>
-          <span>{label}</span>
-          <ChevronDown className="h-3 w-3 opacity-70" />
-        </V3Button>
+        {trigger ?? (
+          <V3Button variant={variant} size={size}>
+            <span>{label ?? '操作'}</span>
+            <ChevronDown className="h-3 w-3 opacity-70" />
+          </V3Button>
+        )}
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <DropdownMenu.Content
           align={align}
           sideOffset={4}
-          className="z-50 min-w-[148px] rounded-lg border border-slate-200 bg-white p-1 shadow-lg dark:border-slate-700 dark:bg-slate-900"
+          className="z-50 min-w-[156px] rounded-lg border border-slate-200 bg-white p-1 shadow-lg dark:border-slate-700 dark:bg-slate-900"
         >
           {items.map((item) => (
             <DropdownMenu.Item
@@ -297,13 +315,14 @@ export function V3Dropdown({
               disabled={item.disabled}
               onSelect={item.onSelect}
               className={cn(
-                'flex cursor-pointer items-center rounded-md px-2.5 py-1.5 text-xs outline-none select-none data-[disabled]:cursor-not-allowed data-[disabled]:opacity-40',
+                'flex cursor-pointer items-center gap-2 rounded-md px-2.5 py-1.5 text-xs outline-none select-none data-[disabled]:cursor-not-allowed data-[disabled]:opacity-40',
                 item.danger
                   ? 'text-rose-600 data-[highlighted]:bg-rose-500/10 dark:text-rose-400'
                   : 'text-slate-700 data-[highlighted]:bg-slate-100 dark:text-slate-200 dark:data-[highlighted]:bg-slate-800',
               )}
             >
-              {item.label}
+              {item.icon}
+              <span>{item.label}</span>
             </DropdownMenu.Item>
           ))}
         </DropdownMenu.Content>
@@ -317,21 +336,35 @@ export function V3Dropdown({
 // ---------------------------------------------------------------------------
 
 export const V3Tabs = TabsPrimitive.Root;
-export const V3TabsList = TabsPrimitive.List;
-export const V3TabsTrigger = TabsPrimitive.Trigger;
+
+export function V3TabsList({ className, ...props }: TabsPrimitive.TabsListProps) {
+  return (
+    <TabsPrimitive.List
+      className={cn('inline-flex flex-wrap items-center gap-1', className)}
+      {...props}
+    />
+  );
+}
+
+export function V3TabsTrigger({ className, ...props }: TabsPrimitive.TabsTriggerProps) {
+  return (
+    <TabsPrimitive.Trigger
+      className={cn(
+        'inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 data-[state=active]:bg-indigo-600 data-[state=active]:text-white dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-slate-100 dark:data-[state=active]:bg-indigo-500',
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+
 export const V3TabsContent = TabsPrimitive.Content;
 
 // ---------------------------------------------------------------------------
 // 4-Bar Latency Signal Indicator
 // ---------------------------------------------------------------------------
 
-export function SignalBars({
-  alive,
-  latencyMs,
-}: {
-  alive?: boolean;
-  latencyMs?: number | null;
-}) {
+export function SignalBars({ alive, latencyMs }: { alive?: boolean; latencyMs?: number | null }) {
   if (alive === false) {
     return (
       <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-medium text-rose-600 dark:text-rose-400">
@@ -340,9 +373,7 @@ export function SignalBars({
     );
   }
   if (latencyMs === undefined || latencyMs === null) {
-    return (
-      <span className="font-mono text-[11px] text-slate-400 dark:text-slate-500">未测活</span>
-    );
+    return <span className="font-mono text-[11px] text-slate-400 dark:text-slate-500">未测活</span>;
   }
 
   const level = latencyMs < 80 ? 4 : latencyMs < 150 ? 3 : latencyMs < 300 ? 2 : 1;
@@ -354,7 +385,12 @@ export function SignalBars({
         : 'text-amber-600 dark:text-amber-400';
 
   return (
-    <span className={cn('inline-flex items-center gap-1.5 font-mono text-[11px] font-medium', toneClass)}>
+    <span
+      className={cn(
+        'inline-flex items-center gap-1.5 font-mono text-[11px] font-medium',
+        toneClass,
+      )}
+    >
       <svg width="14" height="12" viewBox="0 0 14 12" aria-hidden="true" className="shrink-0">
         {[0, 1, 2, 3].map((i) => (
           <rect

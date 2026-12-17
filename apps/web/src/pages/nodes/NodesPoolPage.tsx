@@ -116,7 +116,8 @@ export function NodesPoolPage({
     mutationFn: ({ id, enabled }: { id: string; enabled: boolean }) =>
       api.updateSource(id, { enabled }),
     onSuccess: () => invalidateNodePoolQueries(qc),
-    onError: (err) => toast.error('更新订阅源失败', err instanceof Error ? err.message : String(err)),
+    onError: (err) =>
+      toast.error('更新订阅源失败', err instanceof Error ? err.message : String(err)),
   });
 
   const syncSourceMut = useMutation({
@@ -145,7 +146,8 @@ export function NodesPoolPage({
       void qc.invalidateQueries({ queryKey: queryKeys.pools.all() });
       toast.success('清洗策略已更新');
     },
-    onError: (err) => toast.error('更新清洗策略失败', err instanceof Error ? err.message : String(err)),
+    onError: (err) =>
+      toast.error('更新清洗策略失败', err instanceof Error ? err.message : String(err)),
   });
 
   const importMut = useMutation({
@@ -204,7 +206,8 @@ export function NodesPoolPage({
       setPoolDialogOpen(false);
       toast.success(editingPool ? '节点池已更新' : '节点池已创建');
     },
-    onError: (err) => toast.error('保存节点池失败', err instanceof Error ? err.message : String(err)),
+    onError: (err) =>
+      toast.error('保存节点池失败', err instanceof Error ? err.message : String(err)),
   });
 
   const deletePoolMut = useMutation({
@@ -368,7 +371,12 @@ export function NodesPoolPage({
                           { label: '立即同步', onSelect: () => syncSourceMut.mutate(src.id) },
                           {
                             label: '仅测活此源',
-                            onSelect: () => void runProbe({ sourceIds: [src.id] }, [...DEFAULT_PROBE_PLUGIN_IDS], src.nodeCount),
+                            onSelect: () =>
+                              void runProbe(
+                                { sourceIds: [src.id] },
+                                [...DEFAULT_PROBE_PLUGIN_IDS],
+                                src.nodeCount,
+                              ),
                             disabled: probing,
                           },
                           {
@@ -501,11 +509,7 @@ export function NodesPoolPage({
             count={inspected ? `${inspected.counts.available}/${inspected.counts.input}` : '...'}
             right={
               <div className="flex flex-wrap items-center gap-1.5">
-                <V3Button
-                  variant="secondary"
-                  size="xs"
-                  onClick={() => setCleaningOpen((v) => !v)}
-                >
+                <V3Button variant="secondary" size="xs" onClick={() => setCleaningOpen((v) => !v)}>
                   <span>清洗策略 ({activeCleanSwitches})</span>
                   {cleaningOpen ? (
                     <ChevronUp className="h-3 w-3" />
@@ -517,9 +521,7 @@ export function NodesPoolPage({
                 {probing ? (
                   <V3Button variant="danger" size="xs" onClick={() => void stop()}>
                     <Square className="h-3 w-3" />
-                    <span>
-                      停止 {progress ? `${progress.completed}/${progress.total}` : ''}
-                    </span>
+                    <span>停止 {progress ? `${progress.completed}/${progress.total}` : ''}</span>
                   </V3Button>
                 ) : (
                   <V3Button
@@ -719,7 +721,9 @@ export function NodesPoolPage({
                         </td>
                         <td data-label={statusTab === 'blocked' ? '拦截原因' : 'IP 属性与解锁'}>
                           {statusTab === 'blocked' ? (
-                            <SemanticBadge tone="rose">{node.blockReason ?? '已过滤'}</SemanticBadge>
+                            <SemanticBadge tone="rose">
+                              {node.blockReason ?? '已过滤'}
+                            </SemanticBadge>
                           ) : (
                             <div className="flex flex-wrap items-center gap-1">
                               {node.isManual && <SemanticBadge tone="indigo">自建</SemanticBadge>}
@@ -738,7 +742,10 @@ export function NodesPoolPage({
                           )}
                         </td>
                         <td data-label="延迟状态" className="text-right">
-                          <SignalBars alive={node.health?.alive} latencyMs={node.health?.latencyMs} />
+                          <SignalBars
+                            alive={node.health?.alive}
+                            latencyMs={node.health?.latencyMs}
+                          />
                         </td>
                       </tr>
                     );

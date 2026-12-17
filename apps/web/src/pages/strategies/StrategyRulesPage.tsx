@@ -51,7 +51,10 @@ const SIM_PRESETS = [
     items: [
       { label: 'ChatGPT (api.openai.com)', value: 'api.openai.com' },
       { label: 'Claude (claude.ai)', value: 'claude.ai' },
-      { label: 'Gemini (generativelanguage.googleapis.com)', value: 'generativelanguage.googleapis.com' },
+      {
+        label: 'Gemini (generativelanguage.googleapis.com)',
+        value: 'generativelanguage.googleapis.com',
+      },
       { label: 'GitHub (github.com)', value: 'github.com' },
     ],
   },
@@ -293,7 +296,9 @@ export function StrategyRulesPage({ schemeIdParam }: { schemeIdParam: string | n
   const createBlankMut = useMutation({
     mutationFn: async () => {
       const name = newSchemeName.trim() || '新建分流方案';
-      const blankIr = createDefaultTemplateIR({ meta: { name, description: '', tags: [], presetOrigin: 'custom' } });
+      const blankIr = createDefaultTemplateIR({
+        meta: { name, description: '', tags: [], presetOrigin: 'custom' },
+      });
       return api.createTemplate({ name, description: '', ir: blankIr });
     },
     onSuccess: (created) => {
@@ -380,7 +385,20 @@ export function StrategyRulesPage({ schemeIdParam }: { schemeIdParam: string | n
         relayMembers: [{ kind: 'group', groupId: dialerId }],
         landingMembers: relayLandingNodeId
           ? [{ kind: 'node', nodeId: relayLandingNodeId }]
-          : [{ kind: 'dynamic', matcher: { includeAll: true, regions: [], excludeRegions: [], keywords: [], excludeKeywords: [], sourceIds: [], protocols: [] } }],
+          : [
+              {
+                kind: 'dynamic',
+                matcher: {
+                  includeAll: true,
+                  regions: [],
+                  excludeRegions: [],
+                  keywords: [],
+                  excludeKeywords: [],
+                  sourceIds: [],
+                  protocols: [],
+                },
+              },
+            ],
         isolateLandingNodes: true,
       };
       updateIr((prev) => ({ ...prev, relayGroups: [...(prev.relayGroups ?? []), relay] }));
@@ -592,7 +610,7 @@ export function StrategyRulesPage({ schemeIdParam }: { schemeIdParam: string | n
       <div className="v3-detail-container space-y-3">
         <PanelCard>
           <PanelHead
-            title={viewMode === 'catalog' ? '规则集仓库' : activeDetail?.name ?? '选择分流方案'}
+            title={viewMode === 'catalog' ? '规则集仓库' : (activeDetail?.name ?? '选择分流方案')}
             leftExtra={
               viewMode !== 'catalog' && activeDetail ? (
                 <div className="flex items-center gap-1.5">
@@ -723,8 +741,7 @@ export function StrategyRulesPage({ schemeIdParam }: { schemeIdParam: string | n
                         <td data-label="特性">
                           {entry.noResolve ? (
                             <SemanticBadge tone="emerald">
-                              <ShieldCheck className="h-3 w-3" />
-                              免 DNS 解析
+                              <ShieldCheck className="h-3 w-3" />免 DNS 解析
                             </SemanticBadge>
                           ) : (
                             <span className="text-[11px] text-slate-400">标准解析</span>
@@ -760,9 +777,7 @@ export function StrategyRulesPage({ schemeIdParam }: { schemeIdParam: string | n
                     id="client-preview-target"
                     className="v3-select"
                     value={clientPreviewTarget}
-                    onChange={(e) =>
-                      setClientPreviewTarget(e.target.value as 'mihomo' | 'singbox')
-                    }
+                    onChange={(e) => setClientPreviewTarget(e.target.value as 'mihomo' | 'singbox')}
                   >
                     <option value="mihomo">Mihomo / Clash Meta</option>
                     <option value="singbox">Sing-box 1.12+</option>
@@ -883,17 +898,19 @@ export function StrategyRulesPage({ schemeIdParam }: { schemeIdParam: string | n
                       7890 → {targetDisplayLabel(ir.finalTarget, ir.groups)}
                     </SemanticBadge>
                     <SemanticBadge tone={port17890?.enabled ? 'violet' : 'neutral'}>
-                      17890 {port17890?.enabled ? targetDisplayLabel(port17890.target, ir.groups) : '关闭'}
+                      17890{' '}
+                      {port17890?.enabled
+                        ? targetDisplayLabel(port17890.target, ir.groups)
+                        : '关闭'}
                     </SemanticBadge>
                     <SemanticBadge tone={port27890?.enabled ? 'emerald' : 'neutral'}>
-                      27890 {port27890?.enabled ? targetDisplayLabel(port27890.target, ir.groups) : '关闭'}
+                      27890{' '}
+                      {port27890?.enabled
+                        ? targetDisplayLabel(port27890.target, ir.groups)
+                        : '关闭'}
                     </SemanticBadge>
                   </div>
-                  <V3Button
-                    variant="ghost"
-                    size="xs"
-                    onClick={() => setPortsExpanded((v) => !v)}
-                  >
+                  <V3Button variant="ghost" size="xs" onClick={() => setPortsExpanded((v) => !v)}>
                     <span>端口配置</span>
                     {portsExpanded ? (
                       <ChevronUp className="h-3 w-3" />
@@ -1145,15 +1162,19 @@ export function StrategyRulesPage({ schemeIdParam }: { schemeIdParam: string | n
                     {visibleRules.map((item) => {
                       const key = `${item.kind}:${item.id}`;
                       const expanded = expandedRuleKey === key;
-                      const enabled = item.kind === 'custom' ? item.rule.enabled : item.ruleSet.enabled;
-                      const target = item.kind === 'custom' ? item.rule.target : item.ruleSet.target;
+                      const enabled =
+                        item.kind === 'custom' ? item.rule.enabled : item.ruleSet.enabled;
+                      const target =
+                        item.kind === 'custom' ? item.rule.target : item.ruleSet.target;
 
                       return (
                         <div key={key} className="px-2.5 py-2">
                           <div className="flex items-center justify-between gap-2">
                             <button
                               type="button"
-                              onClick={() => setExpandedRuleKey((cur) => (cur === key ? null : key))}
+                              onClick={() =>
+                                setExpandedRuleKey((cur) => (cur === key ? null : key))
+                              }
                               className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 text-left"
                             >
                               <SemanticBadge tone={item.kind === 'custom' ? 'violet' : 'sky'}>
@@ -1291,7 +1312,9 @@ export function StrategyRulesPage({ schemeIdParam }: { schemeIdParam: string | n
                                       }
                                     />
                                     <div className="flex items-center gap-1.5">
-                                      <span className="text-[11px] text-slate-500">排除旁路目标</span>
+                                      <span className="text-[11px] text-slate-500">
+                                        排除旁路目标
+                                      </span>
                                       <select
                                         className="v3-select h-6 text-[11px]"
                                         value={
@@ -1521,7 +1544,9 @@ export function StrategyRulesPage({ schemeIdParam }: { schemeIdParam: string | n
                           {simMut.data.matchedLine}
                         </p>
                         {simMut.data.notes.length > 0 && (
-                          <p className="text-[11px] text-slate-500">{simMut.data.notes.join('；')}</p>
+                          <p className="text-[11px] text-slate-500">
+                            {simMut.data.notes.join('；')}
+                          </p>
                         )}
                       </div>
                     )}
@@ -1561,7 +1586,11 @@ export function StrategyRulesPage({ schemeIdParam }: { schemeIdParam: string | n
       </V3Dialog>
 
       {/* Dialog: Import Strategy JSON/YAML */}
-      <V3Dialog open={importOpen} onOpenChange={setImportOpen} title="导入分流方案 (v3 JSON / YAML)">
+      <V3Dialog
+        open={importOpen}
+        onOpenChange={setImportOpen}
+        title="导入分流方案 (v3 JSON / YAML)"
+      >
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -1575,7 +1604,7 @@ export function StrategyRulesPage({ schemeIdParam }: { schemeIdParam: string | n
             className="w-full rounded-lg border border-slate-300 bg-transparent p-2.5 font-mono text-xs outline-none focus:border-indigo-500 dark:border-slate-700"
             value={importText}
             onChange={(e) => setImportText(e.target.value)}
-            placeholder='粘贴 subdeck.strategy.v3 JSON 或 TemplateIRv1 YAML...'
+            placeholder="粘贴 subdeck.strategy.v3 JSON 或 TemplateIRv1 YAML..."
           />
           <div className="flex justify-end gap-2">
             <V3Button variant="secondary" onClick={() => setImportOpen(false)}>
@@ -1605,7 +1634,9 @@ export function StrategyRulesPage({ schemeIdParam }: { schemeIdParam: string | n
               className="v3-input w-full"
               value={groupName}
               onChange={(e) => setGroupName(e.target.value)}
-              placeholder={addGroupKind === 'relay' ? '例如：美国家宽链式出口' : '例如：🇯🇵 日本高速'}
+              placeholder={
+                addGroupKind === 'relay' ? '例如：美国家宽链式出口' : '例如：🇯🇵 日本高速'
+              }
             />
           </div>
 

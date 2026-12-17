@@ -1,13 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import {
-  Check,
-  Copy,
-  GitBranch,
-  Layers,
-  Server,
-  Share2,
-  SlidersHorizontal,
-} from 'lucide-react';
+import { Check, Copy, GitBranch, Layers, Server, Share2, SlidersHorizontal } from 'lucide-react';
 import { useState } from 'react';
 import { useLocation } from 'wouter';
 import { api } from '@/api/client';
@@ -197,9 +189,7 @@ export function OverviewPage() {
           </div>
           <div className="flex items-center justify-between border-t border-slate-100 pt-2 text-[11px] text-slate-500 dark:border-slate-800 dark:text-slate-400">
             <span>累计订阅拉取</span>
-            <span className="font-mono">
-              {profiles.reduce((a, p) => a + p.accessCount, 0)} 次
-            </span>
+            <span className="font-mono">{profiles.reduce((a, p) => a + p.accessCount, 0)} 次</span>
           </div>
         </button>
       </div>
@@ -256,7 +246,9 @@ export function OverviewPage() {
                       />
                     </div>
                     <div className="flex justify-between font-mono text-[10px] text-slate-400">
-                      <span>{total > 0 ? `${formatBytes(used)} / ${formatBytes(total)}` : '无流量头'}</span>
+                      <span>
+                        {total > 0 ? `${formatBytes(used)} / ${formatBytes(total)}` : '无流量头'}
+                      </span>
                       <span>{total > 0 ? `${pct}%` : '—'}</span>
                     </div>
                   </div>
@@ -289,7 +281,7 @@ export function OverviewPage() {
                 const fmtLabel =
                   prof.defaultTarget === 'auto'
                     ? 'UA 自适应'
-                    : TARGET_FORMAT_META[prof.defaultTarget]?.shortLabel ?? prof.defaultTarget;
+                    : (TARGET_FORMAT_META[prof.defaultTarget]?.shortLabel ?? prof.defaultTarget);
                 const copied = copiedId === prof.id;
                 return (
                   <div
@@ -302,7 +294,9 @@ export function OverviewPage() {
                           {prof.name}
                         </span>
                         <SemanticBadge tone="sky">{fmtLabel}</SemanticBadge>
-                        {prof.poolName && <SemanticBadge tone="emerald">{prof.poolName}</SemanticBadge>}
+                        {prof.poolName && (
+                          <SemanticBadge tone="emerald">{prof.poolName}</SemanticBadge>
+                        )}
                       </div>
                       <p className="mt-0.5 truncate font-mono text-[11px] text-slate-500 dark:text-slate-400">
                         {prof.templateName ?? prof.templateId} · /sub/{prof.tokenPrefix}…

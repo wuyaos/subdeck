@@ -1,6 +1,6 @@
 import { Lock, Moon, ShieldCheck, Sun } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
-import { api, ApiError } from '@/api/client';
+import { ApiError, api } from '@/api/client';
 import { V3Button } from '@/components/v3/Primitives';
 import { useTheme } from '@/lib/theme';
 
@@ -91,9 +91,10 @@ export function AuthScreen({ initialized, onSuccess }: AuthScreenProps) {
           <form onSubmit={handleSubmit} className="space-y-3 p-4">
             {!initialized && (
               <div className="rounded-lg border border-sky-500/25 bg-sky-500/8 px-3 py-2 text-[11px] leading-relaxed text-sky-900 dark:text-sky-200">
-                管理员密码（至少 10 位）经 PBKDF2-SHA256 哈希存库，仅用于控制台登录。订阅链接、节点凭据与
-                MCP Token 统一由运行时 <code className="font-mono font-semibold">APP_SECRET</code>{' '}
-                经 AES-256-GCM 加密（Cloudflare Workers 需先通过{' '}
+                管理员密码（至少 10 位）经 PBKDF2-SHA256
+                哈希存库，仅用于控制台登录。订阅链接、节点凭据与 MCP Token 统一由运行时{' '}
+                <code className="font-mono font-semibold">APP_SECRET</code> 经 AES-256-GCM
+                加密（Cloudflare Workers 需先通过{' '}
                 <code className="font-mono">wrangler secret put APP_SECRET</code> 注入）。
               </div>
             )}
@@ -165,7 +166,13 @@ export function AuthScreen({ initialized, onSuccess }: AuthScreenProps) {
               </div>
             )}
 
-            <V3Button type="submit" variant="primary" size="md" className="w-full" disabled={submitting}>
+            <V3Button
+              type="submit"
+              variant="primary"
+              size="md"
+              className="w-full"
+              disabled={submitting}
+            >
               {submitting ? '正在验证...' : initialized ? '登录控制台' : '完成初始化并进入'}
             </V3Button>
           </form>

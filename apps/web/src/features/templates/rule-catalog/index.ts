@@ -1,1 +1,0 @@
-export { RuleCatalogModal } from './RuleCatalogModal';
