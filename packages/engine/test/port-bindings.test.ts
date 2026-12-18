@@ -274,7 +274,9 @@ describe('Multi-Port Routing (portBindings) compilation', () => {
     expect(listeners[0]?.rule).toBe('sub-port-ai');
     expect(String(listeners[1]?.proxy)).toContain('27890纯代理');
     const subRules = (doc['sub-rules'] as Record<string, string[]>)['sub-port-ai'] ?? [];
-    expect(subRules.some((r) => r.includes('vpsdance-google-ai') && r.includes('17890-AI'))).toBe(true);
+    expect(subRules.some((r) => r.includes('vpsdance-google-ai') && r.includes('17890-AI'))).toBe(
+      true,
+    );
     expect(subRules.some((r) => r.includes('bm7-google') && r.includes('17890-AI'))).toBe(false);
     expect(subRules[subRules.length - 1]).toContain('17890-代理');
   });
@@ -718,12 +720,8 @@ describe('Multi-Port Routing (portBindings) compilation', () => {
       ir: OPENCLASH_GENERAL_TEMPLATE_IR,
       nodes: aiNodes,
     });
-    expect(srDefault.content).toContain(
-      'AI-台湾自动 = fallback,',
-    );
-    expect(srDefault.content).toContain(
-      'url=https://cp.cloudflare.com/generate_204, interval=180',
-    );
+    expect(srDefault.content).toContain('AI-台湾自动 = fallback,');
+    expect(srDefault.content).toContain('url=https://cp.cloudflare.com/generate_204, interval=180');
     expect(srDefault.content).toContain('RULE-SET,https://ruleset.skk.moe/Clash/non_ip/ai.txt,AI');
     expect(srDefault.content).toContain('AND,((PROTOCOL,UDP),(DEST-PORT,443)),REJECT-NO-DROP');
     expect(srDefault.diagnostics.some((d) => d.code === 'CAPABILITY_DOWNGRADE')).toBe(false);
@@ -770,9 +768,7 @@ describe('Multi-Port Routing (portBindings) compilation', () => {
       queryOverrides: { platform: 'router', multiPortPack: 'ai-scraper-dual' },
     });
     const runJs = new Function(`${jsRouterOut.content}
-return main;`)() as (
-      cfg: Record<string, unknown>,
-    ) => {
+return main;`)() as (cfg: Record<string, unknown>) => {
       'find-process-mode'?: string;
       'proxy-groups': Array<{ name: string; proxies?: string[]; 'include-all'?: boolean }>;
       rules: string[];
@@ -876,9 +872,9 @@ return main;`)() as (
       ],
     });
     const runRe2Js = new Function(`${re2Js.content}
-return main;`)() as (
-      cfg: Record<string, unknown>,
-    ) => { 'proxy-groups': Array<{ name: string; proxies?: string[] }> };
+return main;`)() as (cfg: Record<string, unknown>) => {
+      'proxy-groups': Array<{ name: string; proxies?: string[] }>;
+    };
     const re2Out = runRe2Js({
       proxies: [
         { name: '🇺🇸 special-us 01', type: 'vless', server: 'sp.test', port: 443 },
@@ -967,9 +963,9 @@ return main;`)() as (
     ).toBe(false);
     const cv17890 = mihomoDual.clientView.ports.find((p) => p.port === 17890);
     expect(cv17890?.rules.some((r) => r.detail?.includes('vpsdance-windsurf'))).toBe(false);
-    expect(cv17890?.rules.some((r) => r.detail?.includes('oc-ai') && r.detail?.includes('排除 1'))).toBe(
-      true,
-    );
+    expect(
+      cv17890?.rules.some((r) => r.detail?.includes('oc-ai') && r.detail?.includes('排除 1')),
+    ).toBe(true);
 
     // 4. simulateRoute on port 17890 respects oc-ai excludedItems (bing.com.cn -> DIRECT) and skips disabled rulesets
     const dualIr = resolveTemplateGraph({
@@ -999,5 +995,205 @@ return main;`)() as (
       },
     });
     expect(simDisabled.ruleSetId).not.toBe('vpsdance-windsurf');
+  });
+});
+
+describe('Wave 2A: Youko CN bypass rulesets, per-ruleset no-resolve, Surge LAN rule, YAML 1.1', () => {
+  it('reuses youko-geosite-cn-domain / youko-geo-routing-asia-china-geoip for bypassLanAndCn secondary ports (Mihomo + Sing-box) without ,no-resolve', () => {
+    const mihomoOut = compileTemplate({
+      target: 'mihomo',
+      mode: 'preview',
+      ir: YOUKO_STANDARD_TEMPLATE_IR,
+      nodes: SAMPLE_NODES,
+      queryOverrides: { multiPortPack: 'ai-scraper-dual' },
+    });
+    const mihomoDoc = yaml.parse(mihomoOut.content) as {
+      'sub-rules'?: Record<string, string[]>;
+      'rule-providers': Record<string, unknown>;
+    };
+    const sub = mihomoDoc['sub-rules']?.['sub-port-ai'] ?? [];
+    expect(mihomoDoc['rule-providers']['youko-geosite-cn-domain']).toBeDefined();
+    // noResolve: false -> no ,no-resolve suffix (mirrors main-port behavior)
+    expect(sub).toContain('RULE-SET,youko-geosite-cn-domain,DIRECT');
+    expect(sub).toContain('RULE-SET,youko-geo-routing-asia-china-geoip,DIRECT');
+    // stale IDs must never reappear
+    expect(sub.some((l) => l.includes('youko-cn-domain') || l.includes('youko-cn-ip'))).toBe(false);
+    // CN rule-sets resolved -> GEOSITE,CN fallback not needed
+    expect(sub).not.toContain('GEOSITE,CN,DIRECT');
+
+    const sbDoc = JSON.parse(
+      compileTemplate({
+        target: 'singbox',
+        mode: 'preview',
+        ir: YOUKO_STANDARD_TEMPLATE_IR,
+        nodes: SAMPLE_NODES,
+        queryOverrides: { multiPortPack: 'ai-scraper-dual' },
+      }).content,
+    ) as {
+      route: { rules: Array<{ inbound?: string[]; rule_set?: string[]; outbound?: string }> };
+    };
+    const cnBypass = sbDoc.route.rules.find(
+      (r) => r.inbound?.includes('in-port-ai') && r.rule_set?.includes('youko-geosite-cn-domain'),
+    );
+    expect(cnBypass?.outbound).toBe('direct');
+    expect(cnBypass?.rule_set).toContain('youko-geo-routing-asia-china-geoip');
+  });
+
+  it('keeps secondary-port CN domain RULE-SET no-resolve consistent with each rule-set flag (main-port parity)', () => {
+    // openclash-general: acl-china-domain has noResolve: true -> suffix kept, same as main port
+    const ocDoc = yaml.parse(
+      compileTemplate({
+        target: 'mihomo',
+        mode: 'preview',
+        ir: OPENCLASH_GENERAL_TEMPLATE_IR,
+        nodes: SAMPLE_NODES,
+        queryOverrides: { multiPortPack: 'ai-scraper-dual' },
+      }).content,
+    ) as { rules: string[]; 'sub-rules'?: Record<string, string[]> };
+    const ocSub = ocDoc['sub-rules']?.['sub-port-ai'] ?? [];
+    expect(ocSub).toContain('RULE-SET,acl-china-domain,DIRECT,no-resolve');
+    const ocMain = ocDoc.rules.find((l) => l.startsWith('RULE-SET,acl-china-domain,'));
+    expect(ocMain?.endsWith(',no-resolve')).toBe(true);
+
+    // sukka-minimal: skk-domestic (sukka default noResolve: true)
+    const skkDoc = yaml.parse(
+      compileTemplate({
+        target: 'mihomo',
+        mode: 'preview',
+        ir: SUKKA_MINIMAL_TEMPLATE_IR,
+        nodes: SAMPLE_NODES,
+        queryOverrides: { multiPortPack: 'ai-scraper-dual' },
+      }).content,
+    ) as { 'sub-rules'?: Record<string, string[]> };
+    expect(skkDoc['sub-rules']?.['sub-port-ai']).toContain(
+      'RULE-SET,skk-domestic,DIRECT,no-resolve',
+    );
+  });
+
+  it('surge: GEOIP,LAN,DIRECT,no-resolve precedes the QUIC reject rule exactly once, and survives blockQuic: false', () => {
+    const surgeDefault = compileTemplate({
+      target: 'surge',
+      mode: 'preview',
+      ir: YOUKO_STANDARD_TEMPLATE_IR,
+      nodes: SAMPLE_NODES,
+    });
+    const lines = surgeDefault.content.split('\n');
+    const lanIdx = lines.indexOf('GEOIP,LAN,DIRECT,no-resolve');
+    const quicIdx = lines.indexOf('AND,((PROTOCOL,UDP),(DEST-PORT,443)),REJECT-NO-DROP');
+    expect(lanIdx).toBeGreaterThan(-1);
+    expect(quicIdx).toBeGreaterThan(lanIdx);
+    expect(lines.filter((l) => l === 'GEOIP,LAN,DIRECT,no-resolve')).toHaveLength(1);
+    // First-line LAN rule must not trigger local DNS resolution for overseas domains
+    expect(lines.some((l) => l === 'GEOIP,LAN,DIRECT')).toBe(false);
+
+    const surgeNoQuic = compileTemplate({
+      target: 'surge',
+      mode: 'preview',
+      ir: YOUKO_STANDARD_TEMPLATE_IR,
+      nodes: SAMPLE_NODES,
+      queryOverrides: { blockQuic: false },
+    });
+    expect(surgeNoQuic.content).toContain('GEOIP,LAN,DIRECT,no-resolve');
+    expect(surgeNoQuic.content).not.toContain('REJECT-NO-DROP');
+  });
+
+  it('skips disabled CN rule-sets on secondary ports: Sing-box falls back per candidates, Mihomo & simulator truncate at first enabled', () => {
+    const ir = structuredClone(YOUKO_STANDARD_TEMPLATE_IR);
+    const cnDomain = ir.ruleSets.find(
+      (r) => r.id === 'youko-geosite-cn-domain' || r.catalogId === 'youko-geosite-cn-domain',
+    );
+    expect(cnDomain).toBeDefined();
+    if (cnDomain) cnDomain.enabled = false;
+
+    // 1. Sing-box: in-port-ai CN bypass must not reference the disabled rule-set;
+    //    youko-china-domain has no singbox source -> domain side falls back to builtin geosite-cn
+    const sbDoc = JSON.parse(
+      compileTemplate({
+        target: 'singbox',
+        mode: 'preview',
+        ir,
+        nodes: SAMPLE_NODES,
+        queryOverrides: { multiPortPack: 'ai-scraper-dual' },
+      }).content,
+    ) as {
+      route: { rules: Array<{ inbound?: string[]; rule_set?: string[]; outbound?: string }> };
+    };
+    expect(
+      sbDoc.route.rules.some(
+        (r) =>
+          r.inbound?.includes('in-port-ai') &&
+          Array.isArray(r.rule_set) &&
+          r.rule_set.includes('youko-geosite-cn-domain'),
+      ),
+    ).toBe(false);
+    const cnBypass = sbDoc.route.rules.find(
+      (r) =>
+        r.inbound?.includes('in-port-ai') &&
+        Array.isArray(r.rule_set) &&
+        r.rule_set.includes('geosite-cn'),
+    );
+    expect(cnBypass?.outbound).toBe('direct');
+    expect(cnBypass?.rule_set).toContain('youko-geo-routing-asia-china-geoip');
+
+    // 2. Mihomo: skips the disabled rule-set and uses the next enabled candidate (three-end parity)
+    const mhDoc = yaml.parse(
+      compileTemplate({
+        target: 'mihomo',
+        mode: 'preview',
+        ir,
+        nodes: SAMPLE_NODES,
+        queryOverrides: { multiPortPack: 'ai-scraper-dual' },
+      }).content,
+    ) as { 'sub-rules'?: Record<string, string[]> };
+    const mhSub = mhDoc['sub-rules']?.['sub-port-ai'] ?? [];
+    expect(mhSub.some((l) => l.includes('youko-geosite-cn-domain'))).toBe(false);
+    expect(mhSub).toContain('RULE-SET,youko-china-domain,DIRECT');
+
+    // 3. Simulator: truncates at the FIRST enabled candidate per list, never falls through
+    //    to later candidates and never matches content of disabled rule-sets
+    const dualIr = resolveTemplateGraph({
+      ir,
+      nodes: SAMPLE_NODES,
+      mode: 'preview',
+      queryOverrides: { multiPortPack: 'ai-scraper-dual' },
+    }).ir;
+    const contents = {
+      // behavior: 'domain' rule-set text (bare domain lines, mirrors real upstream YAML payload)
+      'youko-geosite-cn-domain': '+.disabled-cn.example',
+      'youko-china-domain': '+.enabled-cn.example',
+    };
+    // Domain only present in the DISABLED rule-set content -> must NOT bypass
+    const simDisabled = simulateRoute({
+      ir: dualIr,
+      input: 'portal.disabled-cn.example',
+      portId: 'ai',
+      ruleSetContents: contents,
+    });
+    expect(simDisabled.ruleSetId).toBeUndefined();
+    expect(simDisabled.matchSource).not.toBe('port-bypass');
+
+    // Domain in the first ENABLED candidate -> port-bypass via youko-china-domain
+    const simEnabled = simulateRoute({
+      ir: dualIr,
+      input: 'cdn.enabled-cn.example',
+      portId: 'ai',
+      ruleSetContents: contents,
+    });
+    expect(simEnabled.matchSource).toBe('port-bypass');
+    expect(simEnabled.ruleSetId).toBe('youko-china-domain');
+  });
+
+  it('mihomo YAML 1.1 quotes boolean-like string values (OpenClash Ruby Psych 4 compat)', () => {
+    const out = compileTemplate({
+      target: 'mihomo',
+      mode: 'preview',
+      ir: OPENCLASH_ROUTER_TEMPLATE_IR,
+      nodes: SAMPLE_NODES,
+      queryOverrides: { platform: 'router' },
+    });
+    expect(out.content).toContain('find-process-mode: "off"');
+    // Round-trip: still parses back to the string 'off', not a boolean
+    const doc = yaml.parse(out.content) as { 'find-process-mode'?: string };
+    expect(doc['find-process-mode']).toBe('off');
   });
 });

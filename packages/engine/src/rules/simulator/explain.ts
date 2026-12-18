@@ -16,6 +16,10 @@ import {
   resolveEffectiveRulePipeline,
   resolveExcludeBypassTarget,
 } from '../pipeline-order';
+import {
+  PORT_BYPASS_CN_DOMAIN_RULESET_CANDIDATES,
+  PORT_BYPASS_CN_IP_RULESET_CANDIDATES,
+} from '../../compilers/port-bypass-rulesets';
 import { isPrivateIp, parseQuery, type RouteSimulationInput } from './matchers';
 import {
   matchCustomRuleList,
@@ -113,7 +117,7 @@ export function simulateRoute(req: RouteSimulationInput): SimulateRouteResponse 
         for (const mapping of binding.ruleMappings ?? []) {
           for (const rsId of mapping.ruleSetIds) {
             const rs = ir.ruleSets.find((r) => r.id === rsId || r.catalogId === rsId);
-            if (!rs || !rs.enabled) continue;
+            if (!rs?.enabled) continue;
             if (rs.excludedItems && rs.excludedItems.length > 0) {
               for (const rawItem of rs.excludedItems) {
                 const parsed = parseExcludedItem(rawItem);
@@ -150,37 +154,33 @@ export function simulateRoute(req: RouteSimulationInput): SimulateRouteResponse 
         }
       }
 
-      // 4. CN bypass
+      // 4. CN bypass (same candidate lists as Mihomo / Sing-box compilers)
       if (binding.bypassLanAndCn) {
-        const cnCandidates = [
-          'acl-china-domain',
-          'mcx-cn',
-          'mcx-geolocation-cn',
-          'dw-cn',
-          'skk-domestic',
-          'youko-cn-domain',
-          'acl-china-ip',
-          'mcx-cn-ip',
-          'dw-cnip',
-          'skk-china-ip',
-          'youko-cn-ip',
+        const cnCandidateLists = [
+          PORT_BYPASS_CN_DOMAIN_RULESET_CANDIDATES,
+          PORT_BYPASS_CN_IP_RULESET_CANDIDATES,
         ];
-        for (const cnId of cnCandidates) {
-          const rs = ir.ruleSets.find((r) => r.id === cnId || r.catalogId === cnId);
-          const rsContent = rs ? contents[rs.id] : undefined;
-          if (rs && rsContent) {
-            const hit = matchRuleSetText(rsContent, rs.sources.mihomo?.behavior ?? 'classical', q);
-            if (hit) {
-              return buildResult(
-                'port-bypass',
-                { kind: 'builtin', target: 'DIRECT' },
-                `RULE-SET,${rs.id}: ${hit}`,
-                {
-                  ruleSetId: rs.id,
-                  ruleSetName: rs.name,
-                },
-              );
-            }
+        for (const cnCandidates of cnCandidateLists) {
+          // Compilers only ever use the FIRST enabled candidate per list (Mihomo via provider
+          // membership, Sing-box via enabled + singbox source); the simulator mirrors that
+          // truncation and never falls through to later candidates or disabled rule-sets.
+          const cnRs = cnCandidates
+            .map((cnId) => ir.ruleSets.find((r) => r.id === cnId || r.catalogId === cnId))
+            .find((rs) => rs?.enabled && contents[rs.id]);
+          if (!cnRs) continue;
+          const cnContent = contents[cnRs.id];
+          if (!cnContent) continue;
+          const hit = matchRuleSetText(cnContent, cnRs.sources.mihomo?.behavior ?? 'classical', q);
+          if (hit) {
+            return buildResult(
+              'port-bypass',
+              { kind: 'builtin', target: 'DIRECT' },
+              `RULE-SET,${cnRs.id}: ${hit}`,
+              {
+                ruleSetId: cnRs.id,
+                ruleSetName: cnRs.name,
+              },
+            );
           }
         }
       }

@@ -50,7 +50,7 @@ export const YOUKO_RULESET_PART_6: readonly CatalogRuleSetEntry[] = [
     collection: 'youko',
     category: 'china',
     defaultTargetGroupId: 'DIRECT',
-    noResolve: true,
+    noResolve: false,
     useLiveConverter: false,
     sources: {
       mihomo: {
@@ -128,7 +128,7 @@ export const YOUKO_RULESET_PART_6: readonly CatalogRuleSetEntry[] = [
     collection: 'youko',
     category: 'china',
     defaultTargetGroupId: 'DIRECT',
-    noResolve: true,
+    noResolve: false,
     useLiveConverter: true,
     sources: {
       mihomo: {

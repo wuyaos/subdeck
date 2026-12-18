@@ -4,7 +4,13 @@ import { syncSourcesWithConcurrency } from './sync.service';
 
 export type ScheduledSourceSyncDeps = Pick<
   AppDeps,
-  'dbRuntime' | 'appSecret' | 'createProxyFetch' | 'fetchFn' | 'waitUntil' | 'store'
+  | 'dbRuntime'
+  | 'appSecret'
+  | 'createProxyFetch'
+  | 'fetchFn'
+  | 'allowPrivateUpstream'
+  | 'waitUntil'
+  | 'store'
 >;
 
 export interface ScheduledSourceSyncResult {

@@ -42,7 +42,9 @@ export async function evaluateAndDispatchAlerts(
       logger.debug('alert suppressed by cooldown', { key: event.key, trigger });
       continue;
     }
-    const result = await sendAlertToProvider(fetchFn, config.alertWebhookUrl, event);
+    const result = await sendAlertToProvider(fetchFn, config.alertWebhookUrl, event, {
+      allowPrivate: deps.allowPrivateUpstream,
+    });
     if (result.ok) {
       nextState[event.key] = now;
       stateChanged = true;

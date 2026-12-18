@@ -42,6 +42,7 @@ import {
   insertTemplate,
   insertTemplateIfAbsent,
   insertUser,
+  type IpCacheUpsertInput,
   listAllManualNodes,
   listAllProfiles,
   listAllSourceSnapshots,
@@ -64,6 +65,7 @@ import {
   listTemplateIdNames,
   listTemplatesBuiltinFirst,
   loadNodeHealthMap,
+  pruneExpiredIpCache,
   pruneStaleNodeHealth,
   type ManualNodeInsert,
   type ProfileInsert,
@@ -684,6 +686,34 @@ describe('@subdeck/db repositories', () => {
         isNative: 1,
         provider: 'c',
       });
+    });
+
+    it('pruneExpiredIpCache deletes only rows with expires_at <= now and returns the deleted count', async () => {
+      const rt = open();
+      const entry = (ip: string, expiresAt: number): IpCacheUpsertInput => ({
+        ip,
+        country: 'US',
+        ispType: 'hosting',
+        isNative: false,
+        fraudScore: 10,
+        provider: 'a',
+        expiresAt,
+      });
+      await upsertIpCache(rt, entry('expired-eq', 200));
+      await upsertIpCache(rt, entry('expired-lt', 100));
+      await upsertIpCache(rt, entry('alive-1', 201));
+      await upsertIpCache(rt, entry('alive-2', 999));
+
+      // 边界：expires_at == now 视为过期
+      expect(await pruneExpiredIpCache(rt, 200)).toBe(2);
+      expect(await getIpCacheEntry(rt, 'expired-eq')).toBeUndefined();
+      expect(await getIpCacheEntry(rt, 'expired-lt')).toBeUndefined();
+      expect(await getIpCacheEntry(rt, 'alive-1')).toMatchObject({ ip: 'alive-1', expiresAt: 201 });
+      expect(await getIpCacheEntry(rt, 'alive-2')).toMatchObject({ ip: 'alive-2', expiresAt: 999 });
+
+      // 无过期记录时返回 0
+      expect(await pruneExpiredIpCache(rt, 200)).toBe(0);
+      expect(await getIpCacheEntry(rt, 'alive-1')).toBeDefined();
     });
   });
 

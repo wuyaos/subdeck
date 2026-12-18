@@ -21,6 +21,8 @@ services:
       # SOURCE_SYNC_CRON: "*/15 * * * *"
       # 可选：外部探针上报接口 (/api/probes/ingest) Bearer Token
       # PROBE_INGEST_TOKEN: ""
+      # 可选：置为 "true" 时允许订阅/告警等出站请求访问内网地址（自托管时拉取局域网订阅或触发内网 Webhook 才需要，默认拒绝以防 SSRF）
+      # ALLOW_PRIVATE_UPSTREAM: "false"
     volumes:
       # 默认使用命名卷；在 iStoreOS / NAS / dPanel 下也可改为宿主机目录挂载，例如 `./data:/data`
       - subdeck_data:/data

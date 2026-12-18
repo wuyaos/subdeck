@@ -6,6 +6,7 @@ import {
 } from '@subdeck/engine';
 import type { ProbeSourceRequest, ProbeSourceResponse } from '@subdeck/shared/models';
 import type { AppDeps } from '../../types';
+import { assertSafeOutboundUrl, assertSafeProxyUrl, safeFetch } from '../../utils/outbound-url';
 import { loadSystemSettings } from '../settings';
 
 interface UpstreamFetchParams {
@@ -21,6 +22,8 @@ export async function fetchUpstreamSubscription(
   deps: AppDeps,
   params: UpstreamFetchParams,
 ): Promise<{ response: Response; extraWarnings: string[]; effectiveUserAgent: string }> {
+  // SSRF 防护：在任何 IO（含系统设置读取）之前先校验目标 URL。
+  assertSafeOutboundUrl(params.url, { allowPrivate: deps.allowPrivateUpstream });
   const sysSettings = await loadSystemSettings(deps.dbRuntime, deps.appSecret);
   const userAgent = params.customUserAgent || sysSettings.dto.defaultFetchUserAgent;
   const extraWarnings: string[] = [];
@@ -36,6 +39,8 @@ export async function fetchUpstreamSubscription(
 
   let fetchImpl: typeof fetch = deps.fetchFn ?? fetch;
   if (proxyUrl) {
+    // SSRF 防护：代理地址也不能指向云元数据 / 链路本地端点。
+    assertSafeProxyUrl(proxyUrl);
     if (deps.createProxyFetch) {
       fetchImpl = deps.createProxyFetch(proxyUrl);
     } else if (/^socks/i.test(proxyUrl)) {
@@ -57,11 +62,16 @@ export async function fetchUpstreamSubscription(
     headers['If-None-Match'] = params.etag;
   }
 
-  const response = await fetchImpl(params.url, {
-    method: 'GET',
-    headers,
-    signal: AbortSignal.timeout(params.timeoutMs ?? 15_000),
-  });
+  const response = await safeFetch(
+    fetchImpl,
+    params.url,
+    {
+      method: 'GET',
+      headers,
+      signal: AbortSignal.timeout(params.timeoutMs ?? 15_000),
+    },
+    { allowPrivate: deps.allowPrivateUpstream },
+  );
 
   return { response, extraWarnings, effectiveUserAgent: userAgent };
 }

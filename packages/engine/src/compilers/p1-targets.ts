@@ -140,6 +140,7 @@ export const surgeCompiler: CompilerPlugin = {
       }),
       '',
       '[Rule]',
+      'GEOIP,LAN,DIRECT,no-resolve',
       ...(plan.ir.clientBase.blockQuic !== false
         ? ['AND,((PROTOCOL,UDP),(DEST-PORT,443)),REJECT-NO-DROP']
         : []),

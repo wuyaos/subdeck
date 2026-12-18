@@ -152,6 +152,7 @@ async function main(): Promise<void> {
 
   const probeAdapter = createManagedCoreProbeAdapter();
   const proxyFetchFactory = createProxyFetchFactory();
+  const allowPrivateUpstream = process.env.ALLOW_PRIVATE_UPSTREAM === 'true';
   const probeScheduler = createProbeScheduler({
     isCoreAvailable: () => probeAdapter.getStatus().available,
     runNow: () =>
@@ -160,6 +161,7 @@ async function main(): Promise<void> {
         appSecret,
         createProxyFetch: proxyFetchFactory,
         probeAdapter,
+        allowPrivateUpstream,
       }),
     logger: console,
   });
@@ -169,6 +171,7 @@ async function main(): Promise<void> {
         dbRuntime,
         appSecret,
         createProxyFetch: proxyFetchFactory,
+        allowPrivateUpstream,
       }),
     logger: console,
   });
@@ -180,6 +183,7 @@ async function main(): Promise<void> {
     probeIngestToken: process.env.PROBE_INGEST_TOKEN?.trim() || undefined,
     runtime: typeof (globalThis as { Bun?: unknown }).Bun !== 'undefined' ? 'bun' : 'node',
     version: process.env.npm_package_version ?? '0.1.0',
+    allowPrivateUpstream,
     createProxyFetch: proxyFetchFactory,
     probeAdapter,
     probeScheduler,

@@ -1,5 +1,5 @@
 import type { CfStatus, IspType, NodeHealthDto, ProbeCheckResult } from '@subdeck/shared/models';
-import { eq, inArray, lt, sql } from 'drizzle-orm';
+import { eq, inArray, lt, lte, sql } from 'drizzle-orm';
 import { ipCache, nodeHealth } from '../schema';
 import type { DbRuntime, DbStatement } from '../types';
 
@@ -149,9 +149,7 @@ export async function pruneStaleNodeHealth(
     .select({ dedupKey: nodeHealth.dedupKey })
     .from(nodeHealth)
     .where(lt(nodeHealth.checkedAt, staleBeforeMs));
-  const orphanKeys = candidates
-    .map((r) => r.dedupKey)
-    .filter((key) => !activeSet.has(key));
+  const orphanKeys = candidates.map((r) => r.dedupKey).filter((key) => !activeSet.has(key));
   if (orphanKeys.length === 0) return 0;
 
   const CHUNK_SIZE = 80;
@@ -215,4 +213,15 @@ export function upsertIpCache(runtime: DbRuntime, input: IpCacheUpsertInput): Db
         expiresAt: input.expiresAt,
       },
     });
+}
+
+/**
+ * Remove expired `ip_cache` rows (`expires_at <= now`). Returns the number of deleted rows.
+ */
+export async function pruneExpiredIpCache(runtime: DbRuntime, now = Date.now()): Promise<number> {
+  const rows = await runtime.db
+    .delete(ipCache)
+    .where(lte(ipCache.expiresAt, now))
+    .returning({ ip: ipCache.ip });
+  return rows.length;
 }

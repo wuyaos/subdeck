@@ -93,6 +93,11 @@ export interface AppDeps {
   runtime: RuntimeKind;
   version?: string;
   fetchFn?: typeof fetch;
+  /**
+   * 出站 SSRF 开关：`true` 时允许订阅拉取 / 告警 Webhook 请求内网地址（自托管场景）。
+   * 云元数据与链路本地地址（169.254.0.0/16、fe80::/10）无论开关状态始终拦截。
+   */
+  allowPrivateUpstream?: boolean;
   createProxyFetch?: (proxyUrl: string) => typeof fetch;
   probeAdapter?: ProbeAdapter;
   rulesetCache?: RulesetCache;

@@ -7,6 +7,8 @@ export interface Env {
   APP_SECRET: string;
   PROBE_INGEST_TOKEN?: string;
   PUBLIC_BASE_URL?: string;
+  /** 置为 'true' 时允许订阅/告警出站请求内网地址；云元数据段始终拦截。 */
+  ALLOW_PRIVATE_UPSTREAM?: string;
   ASSETS?: {
     fetch(request: Request): Promise<Response>;
   };
@@ -57,6 +59,7 @@ export default {
       probeIngestToken: env.PROBE_INGEST_TOKEN?.trim() || undefined,
       runtime: 'cloudflare-workers',
       version: '0.1.0',
+      allowPrivateUpstream: env.ALLOW_PRIVATE_UPSTREAM === 'true',
       publicBaseUrl: env.PUBLIC_BASE_URL?.trim() || undefined,
       waitUntil(promise) {
         ctx.waitUntil(promise);

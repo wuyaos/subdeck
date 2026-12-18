@@ -90,7 +90,11 @@ export function createSettingsRoutes(deps: AppDeps): Hono<AppHonoEnv> {
       message: `这是一条测试告警（${new Date().toLocaleString('zh-CN')}）。收到即说明告警通道可用。`,
       firedAt: Date.now(),
     };
-    return c.json(await sendAlertToProvider(deps.fetchFn ?? fetch, url, event));
+    return c.json(
+      await sendAlertToProvider(deps.fetchFn ?? fetch, url, event, {
+        allowPrivate: deps.allowPrivateUpstream,
+      }),
+    );
   });
 
   router.get('/cleaning', async (c) => {

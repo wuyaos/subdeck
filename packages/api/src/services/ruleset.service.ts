@@ -2,6 +2,7 @@ import { convertClashRulesetToSingbox } from '@subdeck/engine';
 import type { CatalogRuleSetEntry } from '@subdeck/shared/presets';
 import { ApiError } from '../middleware/error';
 import type { AppDeps, RulesetCache, RulesetCacheEntry } from '../types';
+import { assertSafeProxyUrl, safeFetch } from '../utils/outbound-url';
 import { loadSystemSettings } from './settings';
 
 export const DEFAULT_CACHE_TTL_SEC = 3600;
@@ -57,17 +58,24 @@ export async function fetchRulesetAsPlainList(
     sysSettings.upstreamProxyUrl &&
     deps.createProxyFetch
   ) {
+    // SSRF 防护：代理地址也不能指向云元数据 / 链路本地端点。
+    assertSafeProxyUrl(sysSettings.upstreamProxyUrl);
     fetchImpl = deps.createProxyFetch(sysSettings.upstreamProxyUrl);
   }
 
-  const upstreamRes = await fetchImpl(mihomoUrl, {
-    method: 'GET',
-    headers: {
-      'User-Agent': sysSettings.dto.defaultFetchUserAgent,
-      Accept: 'text/plain, text/yaml, */*',
+  const upstreamRes = await safeFetch(
+    fetchImpl,
+    mihomoUrl,
+    {
+      method: 'GET',
+      headers: {
+        'User-Agent': sysSettings.dto.defaultFetchUserAgent,
+        Accept: 'text/plain, text/yaml, */*',
+      },
+      signal: AbortSignal.timeout(15_000),
     },
-    signal: AbortSignal.timeout(15_000),
-  });
+    { allowPrivate: deps.allowPrivateUpstream },
+  );
 
   if (!upstreamRes.ok) {
     throw new ApiError(
@@ -108,17 +116,24 @@ export async function fetchAndConvertRuleset(
     sysSettings.upstreamProxyUrl &&
     deps.createProxyFetch
   ) {
+    // SSRF 防护：代理地址也不能指向云元数据 / 链路本地端点。
+    assertSafeProxyUrl(sysSettings.upstreamProxyUrl);
     fetchImpl = deps.createProxyFetch(sysSettings.upstreamProxyUrl);
   }
 
-  const upstreamRes = await fetchImpl(mihomoUrl, {
-    method: 'GET',
-    headers: {
-      'User-Agent': sysSettings.dto.defaultFetchUserAgent,
-      Accept: 'text/plain, text/yaml, */*',
+  const upstreamRes = await safeFetch(
+    fetchImpl,
+    mihomoUrl,
+    {
+      method: 'GET',
+      headers: {
+        'User-Agent': sysSettings.dto.defaultFetchUserAgent,
+        Accept: 'text/plain, text/yaml, */*',
+      },
+      signal: AbortSignal.timeout(15_000),
     },
-    signal: AbortSignal.timeout(15_000),
-  });
+    { allowPrivate: deps.allowPrivateUpstream },
+  );
 
   if (!upstreamRes.ok) {
     throw new ApiError(

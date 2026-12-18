@@ -12,6 +12,10 @@ import {
   parseExcludedItem,
   resolveExcludeBypassTarget,
 } from '../../rules/pipeline-order';
+import {
+  PORT_BYPASS_CN_DOMAIN_RULESET_CANDIDATES,
+  PORT_BYPASS_CN_IP_RULESET_CANDIDATES,
+} from '../port-bypass-rulesets';
 import { resolveTargetName } from './proxies-groups';
 
 export function applyClientBase(doc: Record<string, unknown>, plan: ResolvedCompilePlan): void {
@@ -194,7 +198,7 @@ export function applyPortBindings(
       if (binding.bypassLanAndCn) {
         for (const id of LEADING_LAN_RULESET_CANDIDATES) {
           const rs = findRuleSetById(id);
-          if (rs && rs.enabled && providerIds.has(rs.id)) {
+          if (rs?.enabled && providerIds.has(rs.id)) {
             subRules.push(`RULE-SET,${rs.id},DIRECT,no-resolve`);
           }
         }
@@ -223,7 +227,7 @@ export function applyPortBindings(
           const mapTarget = resolveTargetName(mapping.target, groupById);
           for (const rsId of mapping.ruleSetIds) {
             const rs = findRuleSetById(rsId);
-            if (!rs || !rs.enabled) continue;
+            if (!rs?.enabled) continue;
             if (rs.excludedItems && rs.excludedItems.length > 0) {
               const bypassTarget = resolveTargetName(
                 resolveExcludeBypassTarget(rs, plan.finalTarget),
@@ -252,30 +256,18 @@ export function applyPortBindings(
       }
 
       if (binding.bypassLanAndCn) {
-        const cnDomainCandidates = [
-          'acl-china-domain',
-          'mcx-cn',
-          'mcx-geolocation-cn',
-          'dw-cn',
-          'skk-domestic',
-          'youko-cn-domain',
-        ];
-        const cnIpCandidates = [
-          'acl-china-ip',
-          'mcx-cn-ip',
-          'dw-cnip',
-          'skk-china-ip',
-          'youko-cn-ip',
-        ];
-        const cnDomainRs = cnDomainCandidates
-          .map((id) => findRuleSetById(id))
-          .find((rs) => rs && providerIds.has(rs.id));
-        const cnIpRs = cnIpCandidates
-          .map((id) => findRuleSetById(id))
-          .find((rs) => rs && providerIds.has(rs.id));
+        const cnDomainRs = PORT_BYPASS_CN_DOMAIN_RULESET_CANDIDATES.map((id) =>
+          findRuleSetById(id),
+        ).find((rs) => rs && providerIds.has(rs.id));
+        const cnIpRs = PORT_BYPASS_CN_IP_RULESET_CANDIDATES.map((id) => findRuleSetById(id)).find(
+          (rs) => rs && providerIds.has(rs.id),
+        );
 
         if (cnDomainRs) {
-          subRules.push(`RULE-SET,${cnDomainRs.id},DIRECT,no-resolve`);
+          // Match main-port behavior: follow each rule-set's own noResolve flag
+          subRules.push(
+            `RULE-SET,${cnDomainRs.id},DIRECT${cnDomainRs.noResolve ? ',no-resolve' : ''}`,
+          );
         } else {
           subRules.push('GEOSITE,CN,DIRECT');
         }

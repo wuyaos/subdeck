@@ -12,6 +12,10 @@ const APP_PROXY_EXCLUDED_IDS = new Set([
   'mnixry-android-game',
 ]);
 
+/**
+ * @deprecated 已退役预设：仅保留用于 `seed.ts` 历史数据迁移与回归测试，
+ * 新代码请使用基础预设（openclash-general / openclash-router）+ `multiPortPack` 组合。
+ */
 export const OPENCLASH_APP_PROXY_TEMPLATE_IR: TemplateIRv1 = buildOpenClashPreset({
   presetOrigin: 'openclash-app-proxy',
   name: 'OpenClash 应用分流版',

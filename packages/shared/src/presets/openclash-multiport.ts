@@ -24,6 +24,10 @@ function buildMultiportVariant(params: {
   return applyMultiPortPack(base, 'ai-scraper-dual');
 }
 
+/**
+ * @deprecated 已退役预设：仅保留用于 `seed.ts` 历史数据迁移与回归测试，
+ * 新代码请使用基础预设（openclash-general / openclash-router）+ `multiPortPack` 组合。
+ */
 export const OPENCLASH_MULTIPORT_TEMPLATE_IR: TemplateIRv1 = buildMultiportVariant({
   presetOrigin: 'openclash-multiport',
   name: 'OpenClash 通用三端口版',
@@ -34,6 +38,10 @@ export const OPENCLASH_MULTIPORT_TEMPLATE_IR: TemplateIRv1 = buildMultiportVaria
   excludedRuleSetIds: new Set(),
 });
 
+/**
+ * @deprecated 已退役预设：仅保留用于 `seed.ts` 历史数据迁移与回归测试，
+ * 新代码请使用基础预设（openclash-general / openclash-router）+ `multiPortPack` 组合。
+ */
 export const OPENCLASH_ROUTER_MULTIPORT_TEMPLATE_IR: TemplateIRv1 = buildMultiportVariant({
   presetOrigin: 'openclash-router-multiport',
   name: 'OpenClash 路由器三端口版',

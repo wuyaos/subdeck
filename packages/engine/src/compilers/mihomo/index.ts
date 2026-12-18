@@ -47,7 +47,13 @@ export const mihomoCompiler: CompilerPlugin = {
     doc = applyOverride(doc, plan, diagnostics);
 
     return {
-      content: yaml.stringify(doc, { lineWidth: 0, aliasDuplicateObjects: false }),
+      // YAML 1.1: quote `on`/`off`/`yes`/`no` string values so OpenClash's Ruby Psych 4
+      // (YAML 1.1 schema) does not parse them as booleans
+      content: yaml.stringify(doc, {
+        lineWidth: 0,
+        aliasDuplicateObjects: false,
+        version: '1.1',
+      }),
       diagnostics,
     };
   },

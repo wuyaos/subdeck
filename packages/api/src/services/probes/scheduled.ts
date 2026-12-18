@@ -1,4 +1,4 @@
-import { pruneStaleNodeHealth } from '@subdeck/db';
+import { pruneExpiredIpCache, pruneStaleNodeHealth } from '@subdeck/db';
 import { getProbePluginCatalogEntry } from '@subdeck/shared';
 import type { AppDeps } from '../../types';
 import { scheduleAlertEvaluation } from '../alerts/dispatch';
@@ -26,6 +26,7 @@ export type ScheduledProbeDeps = Pick<
   | 'createProxyFetch'
   | 'probeAdapter'
   | 'fetchFn'
+  | 'allowPrivateUpstream'
   | 'waitUntil'
   | 'store'
 >;
@@ -127,11 +128,25 @@ export async function runScheduledHealthProbe(
       );
     }
 
+    // 探测结果入库后顺带清理过期 ip_cache；清理异常不影响主流程。
+    let prunedIpCache = 0;
+    try {
+      prunedIpCache = await pruneExpiredIpCache(deps.dbRuntime, Date.now());
+    } catch {
+      // ignore: ip_cache 清理失败不应导致本次探测审计失败
+    }
+
     await writeAuditLog(deps.dbRuntime, {
       category: 'probe',
       action: abortCtrl.signal.aborted ? 'probe.scheduled.aborted' : 'probe.scheduled.done',
       level: skippedDirtyWrite ? 'warn' : 'info',
-      detail: { total: results.length, alive: aliveCount, skippedDirtyWrite, prunedOrphans },
+      detail: {
+        total: results.length,
+        alive: aliveCount,
+        skippedDirtyWrite,
+        prunedOrphans,
+        prunedIpCache,
+      },
     });
 
     scheduleAlertEvaluation(deps as AppDeps, 'scheduled_probe');

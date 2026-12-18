@@ -14,6 +14,10 @@ import {
   compileExcludedItemToSingbox,
   MCX_SING_BASE,
 } from './route-rules';
+import {
+  PORT_BYPASS_CN_DOMAIN_RULESET_CANDIDATES,
+  PORT_BYPASS_CN_IP_RULESET_CANDIDATES,
+} from '../port-bypass-rulesets';
 
 export function compileSingboxInbounds(
   ir: TemplateIRv1,
@@ -138,7 +142,7 @@ export function compilePortBindingSubRules(
 
         for (const rsId of mapping.ruleSetIds) {
           const rs = ruleSets.find((item) => item.id === rsId || item.catalogId === rsId);
-          if (!rs || !rs.enabled) continue;
+          if (!rs?.enabled) continue;
 
           if (rs.excludedItems && rs.excludedItems.length > 0) {
             const bypassAction = buildActionForTarget(
@@ -218,19 +222,13 @@ export function compilePortBindingSubRules(
 
     if (binding.bypassLanAndCn) {
       const cnRuleSets: string[] = [];
-      const cnDomainRs = [
-        'mcx-cn',
-        'mcx-geolocation-cn',
-        'dw-cn',
-        'skk-domestic',
-        'acl-china-domain',
-        'youko-cn-domain',
-      ]
-        .map((id) => ruleSets.find((item) => item.id === id || item.catalogId === id))
-        .find((rs) => rs?.sources.singbox);
-      const cnIpRs = ['mcx-cn-ip', 'dw-cnip', 'skk-china-ip', 'acl-china-ip', 'youko-cn-ip']
-        .map((id) => ruleSets.find((item) => item.id === id || item.catalogId === id))
-        .find((rs) => rs?.sources.singbox);
+      // Align with Mihomo: only the FIRST enabled candidate with a singbox source is used
+      const cnDomainRs = PORT_BYPASS_CN_DOMAIN_RULESET_CANDIDATES.map((id) =>
+        ruleSets.find((item) => item.id === id || item.catalogId === id),
+      ).find((rs) => rs?.enabled && rs.sources.singbox);
+      const cnIpRs = PORT_BYPASS_CN_IP_RULESET_CANDIDATES.map((id) =>
+        ruleSets.find((item) => item.id === id || item.catalogId === id),
+      ).find((rs) => rs?.enabled && rs.sources.singbox);
 
       if (cnDomainRs?.sources.singbox) {
         ensureRemoteRuleSet(

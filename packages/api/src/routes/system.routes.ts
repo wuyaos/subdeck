@@ -44,7 +44,10 @@ export function createSystemRoutes(deps: AppDeps): Hono<AppHonoEnv> {
 
   router.get('/test-mirrors', requireAuth, async (c) => {
     const loaded = await loadSystemSettings(deps.dbRuntime, deps.appSecret);
-    const results = await probeMirrorTargets(loaded.dto.ruleMirrorProxyPrefix);
+    const results = await probeMirrorTargets(loaded.dto.ruleMirrorProxyPrefix, {
+      fetchFn: deps.fetchFn,
+      allowPrivate: deps.allowPrivateUpstream,
+    });
     return c.json({ results });
   });
 

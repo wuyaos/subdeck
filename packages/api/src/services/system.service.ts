@@ -2,6 +2,7 @@ import { AuditLogCategorySchema, CONFIG_AUDIT_LOG_CATEGORIES } from '@subdeck/sh
 import type { AuditLogDto } from '@subdeck/shared/models';
 import type { AppDeps } from '../types';
 import { parseJsonObject } from '../utils/http';
+import { safeFetch } from '../utils/outbound-url';
 import { resolveStore } from './store';
 
 export interface AuditLogPage {
@@ -62,10 +63,14 @@ export interface MirrorProbeResult {
 
 /**
  * GET /api/system/test-mirrors — latency-probes the rule mirror candidates with plain
- * ranged GETs (global fetch on purpose: mirrors must be reachable without the app proxy).
+ * ranged GETs (injectable `fetchFn`; mirrors must be reachable without the app proxy).
+ * SSRF 防护：`ruleMirrorProxyPrefix` 来自用户/系统配置，可能被构造成指向内网或
+ * 云元数据的前缀；每个探测 URL 发请求前都经 `safeFetch` 校验，被拦截的项
+ * 返回 `ok: false` + 清晰错误，绝不向非法地址发包。
  */
 export async function probeMirrorTargets(
   ruleMirrorProxyPrefix: string | null | undefined,
+  opts?: { fetchFn?: typeof fetch; allowPrivate?: boolean },
 ): Promise<MirrorProbeResult[]> {
   const proxyPrefix = (ruleMirrorProxyPrefix || 'https://ghfast.top/').trim();
   const normalizedPrefix = proxyPrefix.endsWith('/') ? proxyPrefix : `${proxyPrefix}/`;
@@ -93,17 +98,24 @@ export async function probeMirrorTargets(
     },
   ];
 
+  const fetchFn = opts?.fetchFn ?? fetch;
+
   return Promise.all(
     targets.map(async (item): Promise<MirrorProbeResult> => {
       const start = Date.now();
       try {
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), 4000);
-        const res = await fetch(item.testUrl, {
-          method: 'GET',
-          headers: { Range: 'bytes=0-0', 'User-Agent': 'SubDeck-Probe/1.0' },
-          signal: controller.signal,
-        });
+        const res = await safeFetch(
+          fetchFn,
+          item.testUrl,
+          {
+            method: 'GET',
+            headers: { Range: 'bytes=0-0', 'User-Agent': 'SubDeck-Probe/1.0' },
+            signal: controller.signal,
+          },
+          { allowPrivate: opts?.allowPrivate },
+        );
         clearTimeout(timer);
         const latencyMs = Date.now() - start;
         return {

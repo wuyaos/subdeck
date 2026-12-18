@@ -1,6 +1,7 @@
 import { isSafePublicHttpUrl, rewriteRuleSourceUrl } from '@subdeck/engine';
 import type { TemplateIRv1 } from '@subdeck/shared/ir';
 import type { RuleMirror } from '@subdeck/shared/models';
+import { safeFetch } from '../../utils/outbound-url';
 
 const RULESET_TEXT_CACHE = new Map<string, { text: string; expiresAt: number }>();
 const RULESET_CACHE_TTL_MS = 30 * 60_000;
@@ -56,7 +57,12 @@ export async function fetchRuleSetTexts(
           const controller = new AbortController();
           const timer = setTimeout(() => controller.abort(), 4000);
           try {
-            const resp = await fetchFn(url, { signal: controller.signal });
+            const resp = await safeFetch(
+              fetchFn,
+              url,
+              { signal: controller.signal },
+              { allowPrivate: false },
+            );
             if (resp.ok) {
               const text = await resp.text();
               if (text.length <= 2_500_000) {

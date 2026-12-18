@@ -1,4 +1,5 @@
 import type { AlertEvent, TestWebhookResponse } from '../../types';
+import { assertSafeOutboundUrl, safeFetch } from '../../utils/outbound-url';
 
 /** 告警通道识别结果；`none` 表示未配置或无法识别协议。 */
 export type AlertProvider = 'telegram' | 'bark' | 'generic' | 'none';
@@ -44,11 +45,15 @@ function is2xx(status: number): boolean {
 /**
  * 将一条告警发送到指定 URL（通道自适应）。永不 reject —— 网络/协议失败
  * 一律以 `{ ok: false, error }` 返回，由调用方决定是否更新冷却状态。
+ * SSRF 防护：发请求前用 `assertSafeOutboundUrl(url, opts)` 校验（`safeFetch`
+ * 内部同样逐跳校验重定向目标），违规同样
+ * 以 `{ ok: false, provider, error }` 返回，且绝不发起 fetch。
  */
 export async function sendAlertToProvider(
   fetchFn: typeof fetch,
   url: string,
   event: AlertEvent,
+  opts?: { allowPrivate?: boolean },
 ): Promise<TestWebhookResponse> {
   const provider = resolveAlertProvider(url);
   if (provider === 'none') {
@@ -56,6 +61,7 @@ export async function sendAlertToProvider(
   }
 
   try {
+    assertSafeOutboundUrl(url, opts);
     let response: Response;
     if (provider === 'telegram') {
       const target = new URL(url);
@@ -63,25 +69,37 @@ export async function sendAlertToProvider(
       if (!chatId) {
         return { ok: false, provider, error: 'Telegram sendMessage URL 缺少 chat_id 查询参数' };
       }
-      response = await fetchFn(target.toString(), {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ chat_id: chatId, text: buildAlertText(event) }),
-        signal: AbortSignal.timeout(HTTP_TIMEOUT_MS),
-      });
+      response = await safeFetch(
+        fetchFn,
+        target.toString(),
+        {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ chat_id: chatId, text: buildAlertText(event) }),
+          signal: AbortSignal.timeout(HTTP_TIMEOUT_MS),
+        },
+        { allowPrivate: opts?.allowPrivate },
+      );
     } else if (provider === 'bark') {
       const base = url.replace(/\/+$/, '');
-      response = await fetchFn(
+      response = await safeFetch(
+        fetchFn,
         `${base}/${encodeURIComponent(event.title)}/${encodeURIComponent(event.message)}`,
         { method: 'POST', signal: AbortSignal.timeout(HTTP_TIMEOUT_MS) },
+        { allowPrivate: opts?.allowPrivate },
       );
     } else {
-      response = await fetchFn(url, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(event),
-        signal: AbortSignal.timeout(HTTP_TIMEOUT_MS),
-      });
+      response = await safeFetch(
+        fetchFn,
+        url,
+        {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(event),
+          signal: AbortSignal.timeout(HTTP_TIMEOUT_MS),
+        },
+        { allowPrivate: opts?.allowPrivate },
+      );
     }
 
     if (is2xx(response.status)) {
