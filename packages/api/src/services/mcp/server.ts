@@ -20,6 +20,30 @@ import { executeMcpTool } from './handlers';
 import { captureMcpConfigSnapshot } from './snapshots';
 
 const MCP_PROTOCOL_VERSION = '2024-11-05';
+const SUPPORTED_MCP_PROTOCOL_VERSIONS = new Set(['2025-06-18', '2025-03-26', '2024-11-05']);
+
+/**
+ * Tolerantly extracts the raw MCP token from the Authorization header while still requiring
+ * an exact constant-time SHA-256 match against `mcp_config.tokenHash`.
+ * Handles standard `Bearer <tok>`, bare `sdm_<tok>`, accidental surrounding quotes,
+ * duplicated `Bearer Bearer <tok>`, or pasted `Authorization: Bearer <tok>`.
+ */
+function extractMcpToken(authHeader: string): { token: string; hasBearerPrefix: boolean } {
+  let value = authHeader.trim();
+  const stripQuotes = (s: string) =>
+    (s.startsWith('"') && s.endsWith('"')) || (s.startsWith("'") && s.endsWith("'"))
+      ? s.slice(1, -1).trim()
+      : s;
+  value = stripQuotes(value);
+  value = value.replace(/^Authorization\s*:\s*/i, '').trim();
+  let hasBearerPrefix = false;
+  while (/^Bearer\s+/i.test(value)) {
+    hasBearerPrefix = true;
+    value = value.replace(/^Bearer\s+/i, '').trim();
+  }
+  value = stripQuotes(value);
+  return { token: value, hasBearerPrefix };
+}
 
 interface JsonRpcRequest {
   jsonrpc?: string;
@@ -156,14 +180,24 @@ export async function handleMcpJsonRpc(
   }
 
   const authHeader = c.req.header('authorization') ?? '';
-  const bearerMatch = /^Bearer\s+(.+)$/i.exec(authHeader.trim());
-  const rawToken = bearerMatch?.[1]?.trim() ?? '';
+  const { token: rawToken, hasBearerPrefix } = extractMcpToken(authHeader);
   if (!rawToken || !config.tokenHash) {
+    console.warn('[subdeck:mcp] 401 unauthorized', {
+      reason: config.tokenHash ? 'missing_token' : 'token_not_configured',
+      hasAuthHeader: authHeader.trim().length > 0,
+      hasBearerPrefix,
+    });
     return c.json(jsonRpcError(null, -32001, 'Missing or invalid MCP Bearer token.'), 401);
   }
 
   const incomingHash = await sha256Hex(rawToken);
   if (!constantTimeEqualString(incomingHash, config.tokenHash)) {
+    console.warn('[subdeck:mcp] 401 unauthorized', {
+      reason: 'token_mismatch',
+      hasAuthHeader: true,
+      hasBearerPrefix,
+      tokenLen: rawToken.length,
+    });
     return c.json(jsonRpcError(null, -32001, 'Invalid MCP Bearer token.'), 401);
   }
 
@@ -181,9 +215,14 @@ export async function handleMcpJsonRpc(
   const { id, method, params } = body;
 
   if (method === 'initialize') {
+    const requestedVersion =
+      typeof params?.protocolVersion === 'string' ? params.protocolVersion.trim() : '';
+    const negotiatedVersion = SUPPORTED_MCP_PROTOCOL_VERSIONS.has(requestedVersion)
+      ? requestedVersion
+      : MCP_PROTOCOL_VERSION;
     return c.json(
       jsonRpcResult(id, {
-        protocolVersion: MCP_PROTOCOL_VERSION,
+        protocolVersion: negotiatedVersion,
         capabilities: { tools: { listChanged: false } },
         serverInfo: {
           name: 'subdeck-mcp',
@@ -193,7 +232,7 @@ export async function handleMcpJsonRpc(
     );
   }
 
-  if (method === 'notifications/initialized') {
+  if (method === 'notifications/initialized' || method.startsWith('notifications/')) {
     return new Response(null, { status: 204 });
   }
 

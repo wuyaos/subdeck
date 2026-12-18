@@ -35,7 +35,8 @@ export default {
     const isBackendRoute =
       url.pathname.startsWith('/api/') ||
       url.pathname.startsWith('/sub/') ||
-      url.pathname.startsWith('/ruleset/');
+      url.pathname.startsWith('/ruleset/') ||
+      url.pathname.startsWith('/.well-known/');
 
     if (!isBackendRoute && env.ASSETS) {
       const assetRes = await env.ASSETS.fetch(request);

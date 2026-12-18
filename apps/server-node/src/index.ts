@@ -183,7 +183,12 @@ async function main(): Promise<void> {
     app.use('/*', serveStatic({ root: webDistDir }));
     app.get('*', (c) => {
       const path = c.req.path;
-      if (path.startsWith('/api/') || path.startsWith('/sub/') || path.startsWith('/ruleset/')) {
+      if (
+        path.startsWith('/api/') ||
+        path.startsWith('/sub/') ||
+        path.startsWith('/ruleset/') ||
+        path.startsWith('/.well-known/')
+      ) {
         return c.json({ error: 'Not Found', code: 'NOT_FOUND' }, 404);
       }
       return c.html(indexHtml);

@@ -85,7 +85,7 @@ describe('V3 Stage 3: Dual-Runtime Global MCP Server (18 tools)', () => {
   });
 
   it('enforces independent Bearer auth, 3-domain write gates (-32003), forced masked export, and skill.md', async () => {
-    const { app, dbRuntime, adminHeaders, cookie, callMcp } = await setupMcpEnv();
+    const { app, dbRuntime, adminHeaders, cookie, mcpToken, callMcp } = await setupMcpEnv();
     try {
       // 1. Disabled by default -> 403
       const disabledRes = await callMcp('initialize');
@@ -106,6 +106,34 @@ describe('V3 Stage 3: Dual-Runtime Global MCP Server (18 tools)', () => {
       // Wrong Bearer token -> 401
       const badToken = await callMcp('initialize', undefined, 'sdm_wrong_token');
       expect(badToken.status).toBe(401);
+
+      // Streamable HTTP spec: GET /api/mcp -> 405, DELETE /api/mcp -> 204
+      const getRes = await app.request('/api/mcp', { method: 'GET' });
+      expect(getRes.status).toBe(405);
+      const delRes = await app.request('/api/mcp', { method: 'DELETE' });
+      expect(delRes.status).toBe(204);
+
+      // Tolerant Authorization header parsing (bare token, duplicated Bearer, copied header label) still enforces exact hash match
+      for (const rawAuth of [
+        mcpToken,
+        `Bearer Bearer ${mcpToken}`,
+        `Authorization: Bearer ${mcpToken}`,
+        `"Bearer ${mcpToken}"`,
+      ]) {
+        const res = await app.request('/api/mcp', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: rawAuth },
+          body: JSON.stringify({
+            jsonrpc: '2.0',
+            id: 1,
+            method: 'initialize',
+            params: { protocolVersion: '2025-03-26' },
+          }),
+        });
+        expect(res.status).toBe(200);
+        const body = (await res.json()) as { result: { protocolVersion: string } };
+        expect(body.result.protocolVersion).toBe('2025-03-26');
+      }
 
       // Valid Bearer token -> initialize & tools/list (18)
       const initRes = await callMcp('initialize');

@@ -20,6 +20,10 @@ export function createMcpRoutes(deps: AppDeps): Hono<AppHonoEnv> {
 
   // Public JSON-RPC 2.0 Streamable HTTP MCP endpoint — protected ONLY by independent Bearer token!
   router.post('/', (c) => handleMcpJsonRpc(c, deps));
+  // Per MCP Streamable HTTP spec: stateless server returns 405 on GET SSE stream and 204 on DELETE/OPTIONS
+  router.get('/', () => new Response(null, { status: 405, headers: { Allow: 'POST, DELETE, OPTIONS' } }));
+  router.delete('/', () => new Response(null, { status: 204 }));
+  router.options('/', () => new Response(null, { status: 204, headers: { Allow: 'POST, DELETE, OPTIONS' } }));
 
   // Admin management endpoints — protected by admin session Cookie (`requireAuth`)
   router.get('/settings', requireAuth, async (c) => {
