@@ -5,6 +5,7 @@ import {
   type NodePoolDto,
   PROBE_DIMENSIONS,
   PROBE_PLUGIN_CATALOG,
+  type ProbeSourceResponse,
   type SourceSummaryDto,
 } from '@subdeck/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -37,6 +38,73 @@ import {
 } from '@/components/v3/Primitives';
 import { useProbeStream } from '@/features/probes/hooks/useProbeStream';
 import { cn, formatBytes } from '@/lib/format';
+
+const SOURCE_UA_PRESETS: ReadonlyArray<{ label: string; value: string }> = [
+  { label: '全局默认', value: '' },
+  { label: 'Clash Verge (推荐)', value: 'clash-verge/v2.2.3' },
+  { label: 'Mihomo Party', value: 'mihomo.party/v2.0.5 (clash.meta)' },
+  { label: 'Shadowrocket', value: 'Shadowrocket/2100' },
+  { label: 'v2rayN (Base64)', value: 'v2rayN/6.60' },
+];
+
+function SourceProbeResultBox({
+  result,
+  error,
+}: {
+  result?: ProbeSourceResponse | null;
+  error?: string | null;
+}) {
+  if (error) {
+    return (
+      <div className="space-y-1 rounded-lg border border-rose-500/30 bg-rose-500/10 p-2.5 text-[11px] text-rose-700 dark:text-rose-300">
+        <div className="flex items-center gap-1.5 font-medium">
+          <SemanticBadge tone="rose">探测失败</SemanticBadge>
+          <span className="truncate font-mono">{error}</span>
+        </div>
+        <div className="text-[10px] opacity-85">
+          可尝试切换 Clash Verge UA 或开启「使用全局上游代理拉取」后再测。
+        </div>
+      </div>
+    );
+  }
+  if (!result) return null;
+  const protoText = result.protocolCounts
+    ? Object.entries(result.protocolCounts)
+        .sort((a, b) => b[1] - a[1])
+        .map(([k, v]) => `${k.toUpperCase()} ×${v}`)
+        .join(' · ')
+    : '';
+  const fmtTone =
+    result.format === 'clash-yaml'
+      ? 'emerald'
+      : result.format === 'base64-uri'
+        ? 'amber'
+        : 'indigo';
+  return (
+    <div className="space-y-1.5 rounded-lg border border-slate-200 bg-slate-50/80 p-2.5 text-[11px] dark:border-slate-700 dark:bg-slate-900/60">
+      <div className="flex flex-wrap items-center gap-1.5">
+        <SemanticBadge tone={fmtTone}>{result.format}</SemanticBadge>
+        <SemanticBadge tone="neutral">HTTP {result.httpStatus}</SemanticBadge>
+        <SemanticBadge tone="indigo">{result.nodeCount} 节点</SemanticBadge>
+        {result.effectiveUserAgent && (
+          <span className="truncate font-mono text-[10px] text-slate-500">
+            UA: {result.effectiveUserAgent}
+          </span>
+        )}
+      </div>
+      {protoText && (
+        <div className="font-mono text-[10px] text-slate-600 dark:text-slate-300">{protoText}</div>
+      )}
+      {result.warnings.length > 0 && (
+        <ul className="space-y-0.5 text-[10px] text-amber-700 dark:text-amber-300">
+          {result.warnings.slice(0, 4).map((w) => (
+            <li key={w}>• {w}</li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
 
 function formatExpireDays(expireSec: number | null | undefined): string {
   if (!expireSec) return '长期';
@@ -83,7 +151,11 @@ export function NodesPoolPage({
   const [importMode, setImportMode] = useState<'subscription' | 'manual_uri'>('subscription');
   const [importName, setImportName] = useState('');
   const [importUrl, setImportUrl] = useState('');
+  const [importUa, setImportUa] = useState('');
+  const [importProxy, setImportProxy] = useState(false);
   const [importUris, setImportUris] = useState('');
+  const [importProbeResult, setImportProbeResult] = useState<ProbeSourceResponse | null>(null);
+  const [importProbeError, setImportProbeError] = useState<string | null>(null);
 
   // Edit source modal
   const [editingSource, setEditingSource] = useState<SourceSummaryDto | null>(null);
@@ -93,6 +165,9 @@ export function NodesPoolPage({
   const [editSrcPrefix, setEditSrcPrefix] = useState('');
   const [editSrcInterval, setEditSrcInterval] = useState(360);
   const [editSrcProxy, setEditSrcProxy] = useState(false);
+  const [editProbeResult, setEditProbeResult] = useState<ProbeSourceResponse | null>(null);
+  const [editProbeError, setEditProbeError] = useState<string | null>(null);
+  const [syncingSourceId, setSyncingSourceId] = useState<string | null>(null);
 
   // Edit manual node modal
   const [editingManual, setEditingManual] = useState<ManualNodeDto | null>(null);
@@ -206,12 +281,62 @@ export function NodesPoolPage({
   });
 
   const syncSourceMut = useMutation({
-    mutationFn: (id: string) => api.syncSource(id),
-    onSuccess: () => {
+    mutationFn: (id: string) => {
+      setSyncingSourceId(id);
+      return api.syncSource(id);
+    },
+    onSuccess: (res) => {
       invalidateNodePoolQueries(qc);
-      toast.success('订阅同步完成');
+      toast.success(
+        '订阅同步完成',
+        `${res.nodeCount} 个节点 · HTTP ${res.httpStatus ?? '-'}`,
+      );
     },
     onError: (err) => toast.error('同步失败', err instanceof Error ? err.message : String(err)),
+    onSettled: () => setSyncingSourceId(null),
+  });
+
+  const probeImportMut = useMutation({
+    mutationFn: () =>
+      api.probeSource({
+        url: importUrl.trim(),
+        customUserAgent: importUa.trim() || null,
+        useUpstreamProxy: importProxy,
+      }),
+    onSuccess: (res) => {
+      setImportProbeError(null);
+      setImportProbeResult(res);
+      if (!importName.trim() && res.name) setImportName(res.name);
+      toast.success('探测成功', `格式 ${res.format} · ${res.nodeCount} 节点`);
+    },
+    onError: (err) => {
+      const msg = err instanceof Error ? err.message : String(err);
+      setImportProbeResult(null);
+      setImportProbeError(msg);
+      toast.error('探测失败', msg);
+    },
+  });
+
+  const probeEditMut = useMutation({
+    mutationFn: () => {
+      if (!editingSource) throw new Error('未选中订阅源');
+      return api.probeExistingSource(editingSource.id, {
+        ...(editSrcUrl.trim() ? { url: editSrcUrl.trim() } : {}),
+        customUserAgent: editSrcUa.trim() || null,
+        useUpstreamProxy: editSrcProxy,
+      });
+    },
+    onSuccess: (res) => {
+      setEditProbeError(null);
+      setEditProbeResult(res);
+      toast.success('探测成功', `格式 ${res.format} · ${res.nodeCount} 节点`);
+    },
+    onError: (err) => {
+      const msg = err instanceof Error ? err.message : String(err);
+      setEditProbeResult(null);
+      setEditProbeError(msg);
+      toast.error('探测失败', msg);
+    },
   });
 
   const deleteSourceMut = useMutation({
@@ -285,9 +410,10 @@ export function NodesPoolPage({
           name: importName.trim() || undefined,
           kind: 'subscription',
           url: importUrl.trim(),
+          customUserAgent: importUa.trim() || null,
           enabled: true,
           syncIntervalMin: 360,
-          useUpstreamProxy: false,
+          useUpstreamProxy: importProxy,
           sortOrder: 0,
         });
       } else {
@@ -303,7 +429,11 @@ export function NodesPoolPage({
       setImportOpen(false);
       setImportName('');
       setImportUrl('');
+      setImportUa('');
+      setImportProxy(false);
       setImportUris('');
+      setImportProbeResult(null);
+      setImportProbeError(null);
       toast.success(importMode === 'subscription' ? '订阅源已导入并同步' : '自建节点已导入');
     },
     onError: (err) => toast.error('导入失败', err instanceof Error ? err.message : String(err)),
@@ -419,6 +549,8 @@ export function NodesPoolPage({
     setEditSrcPrefix(src.prefixTag ?? '');
     setEditSrcInterval(src.syncIntervalMin);
     setEditSrcProxy(src.useUpstreamProxy);
+    setEditProbeResult(null);
+    setEditProbeError(null);
   };
 
   const openEditManual = (mn: ManualNodeDto) => {
@@ -548,15 +680,26 @@ export function NodesPoolPage({
                       </button>
 
                       <div className="flex shrink-0 items-center gap-1">
-                        {isFallback && (
+                        {src.kind === 'subscription' && (
                           <V3Button
                             variant="secondary"
                             size="xs"
-                            className="border-amber-500/40 text-amber-700 dark:text-amber-300"
+                            className={
+                              isFallback
+                                ? 'border-amber-500/40 text-amber-700 dark:text-amber-300'
+                                : undefined
+                            }
                             disabled={syncSourceMut.isPending}
                             onClick={() => syncSourceMut.mutate(src.id)}
+                            title="立即同步此订阅源"
                           >
-                            同步
+                            <RefreshCw
+                              className={cn(
+                                'h-3 w-3',
+                                syncingSourceId === src.id && 'animate-spin',
+                              )}
+                            />
+                            {syncingSourceId === src.id ? '同步中' : '同步'}
                           </V3Button>
                         )}
                         <V3Switch
@@ -847,7 +990,7 @@ export function NodesPoolPage({
               />
               <V3Switch
                 checked={cleaning.dedupIp}
-                label="同落地 IP 去重"
+                label="跨源同 IP 去重"
                 disabled={patchCleaningMut.isPending}
                 onCheckedChange={(v) => patchCleaningMut.mutate({ dedupIp: v })}
               />
@@ -1119,10 +1262,72 @@ export function NodesPoolPage({
                   required
                   className="v3-input w-full"
                   value={importUrl}
-                  onChange={(e) => setImportUrl(e.target.value)}
+                  onChange={(e) => {
+                    setImportUrl(e.target.value);
+                    setImportProbeResult(null);
+                  }}
                   placeholder="https://example.com/api/v1/client/subscribe?token=..."
                 />
               </div>
+              <div className="space-y-1.5">
+                <label htmlFor="imp-src-ua" className="block text-[11px] text-slate-500">
+                  拉取 User-Agent（留空跟随全局；推荐优先测 Clash Verge 获取完整 YAML）
+                </label>
+                <input
+                  id="imp-src-ua"
+                  className="v3-input w-full font-mono"
+                  value={importUa}
+                  onChange={(e) => {
+                    setImportUa(e.target.value);
+                    setImportProbeResult(null);
+                  }}
+                  placeholder="留空跟随全局默认"
+                />
+                <div className="flex flex-wrap gap-1">
+                  {SOURCE_UA_PRESETS.map((preset) => (
+                    <button
+                      key={preset.label}
+                      type="button"
+                      onClick={() => {
+                        setImportUa(preset.value);
+                        setImportProbeResult(null);
+                      }}
+                      className={cn(
+                        'cursor-pointer rounded border px-1.5 py-0.5 text-[10px] transition-colors',
+                        importUa === preset.value
+                          ? 'border-indigo-500/50 bg-indigo-500/10 text-indigo-700 dark:text-indigo-300'
+                          : 'border-slate-200 text-slate-600 hover:border-slate-300 dark:border-slate-700 dark:text-slate-300',
+                      )}
+                    >
+                      {preset.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <V3Switch
+                  checked={importProxy}
+                  label="使用全局上游代理拉取"
+                  onCheckedChange={(v) => {
+                    setImportProxy(v);
+                    setImportProbeResult(null);
+                  }}
+                />
+                <V3Button
+                  variant="secondary"
+                  size="xs"
+                  disabled={!importUrl.trim() || probeImportMut.isPending}
+                  onClick={() => probeImportMut.mutate()}
+                >
+                  <RefreshCw
+                    className={cn('h-3 w-3', probeImportMut.isPending && 'animate-spin')}
+                  />
+                  {probeImportMut.isPending ? '测试中...' : '测试拉取'}
+                </V3Button>
+              </div>
+              {(importProbeResult || importProbeError) && (
+                <SourceProbeResultBox result={importProbeResult} error={importProbeError} />
+              )}
             </>
           ) : (
             <div className="space-y-1">
@@ -1219,29 +1424,69 @@ export function NodesPoolPage({
               />
             </div>
           </div>
-          <div className="space-y-1">
+          <div className="space-y-1.5">
             <label htmlFor="edit-src-ua" className="block text-[11px] text-slate-500">
-              自定义 User-Agent（留空跟随全局设置）
+              自定义 User-Agent（留空跟随全局；部分机场仅对 Clash UA 下发完整 YAML）
             </label>
             <input
               id="edit-src-ua"
               className="v3-input w-full font-mono"
               value={editSrcUa}
-              onChange={(e) => setEditSrcUa(e.target.value)}
+              onChange={(e) => {
+                setEditSrcUa(e.target.value);
+                setEditProbeResult(null);
+              }}
+              placeholder="留空跟随全局默认"
             />
+            <div className="flex flex-wrap gap-1">
+              {SOURCE_UA_PRESETS.map((preset) => (
+                <button
+                  key={preset.label}
+                  type="button"
+                  onClick={() => {
+                    setEditSrcUa(preset.value);
+                    setEditProbeResult(null);
+                  }}
+                  className={cn(
+                    'cursor-pointer rounded border px-1.5 py-0.5 text-[10px] transition-colors',
+                    editSrcUa === preset.value
+                      ? 'border-indigo-500/50 bg-indigo-500/10 text-indigo-700 dark:text-indigo-300'
+                      : 'border-slate-200 text-slate-600 hover:border-slate-300 dark:border-slate-700 dark:text-slate-300',
+                  )}
+                >
+                  {preset.label}
+                </button>
+              ))}
+            </div>
           </div>
           <V3Switch
             checked={editSrcProxy}
             label="拉取此源时使用全局上游代理"
-            onCheckedChange={setEditSrcProxy}
+            onCheckedChange={(v) => {
+              setEditSrcProxy(v);
+              setEditProbeResult(null);
+            }}
           />
-          <div className="flex justify-end gap-2 pt-2">
-            <V3Button variant="secondary" onClick={() => setEditingSource(null)}>
-              取消
+          {(editProbeResult || editProbeError) && (
+            <SourceProbeResultBox result={editProbeResult} error={editProbeError} />
+          )}
+          <div className="flex items-center justify-between gap-2 pt-2">
+            <V3Button
+              variant="secondary"
+              disabled={probeEditMut.isPending}
+              onClick={() => probeEditMut.mutate()}
+            >
+              <RefreshCw className={cn('h-3.5 w-3.5', probeEditMut.isPending && 'animate-spin')} />
+              {probeEditMut.isPending ? '测试中...' : '测试拉取'}
             </V3Button>
-            <V3Button type="submit" variant="primary" disabled={editSourceMut.isPending}>
-              {editSourceMut.isPending ? '保存中...' : '保存修改'}
-            </V3Button>
+            <div className="flex gap-2">
+              <V3Button variant="secondary" onClick={() => setEditingSource(null)}>
+                取消
+              </V3Button>
+              <V3Button type="submit" variant="primary" disabled={editSourceMut.isPending}>
+                {editSourceMut.isPending ? '保存中...' : '保存修改'}
+              </V3Button>
+            </div>
           </div>
         </form>
       </V3Dialog>

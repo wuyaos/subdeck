@@ -20,7 +20,7 @@ interface UpstreamFetchParams {
 export async function fetchUpstreamSubscription(
   deps: AppDeps,
   params: UpstreamFetchParams,
-): Promise<{ response: Response; extraWarnings: string[] }> {
+): Promise<{ response: Response; extraWarnings: string[]; effectiveUserAgent: string }> {
   const sysSettings = await loadSystemSettings(deps.dbRuntime, deps.appSecret);
   const userAgent = params.customUserAgent || sysSettings.dto.defaultFetchUserAgent;
   const extraWarnings: string[] = [];
@@ -63,7 +63,7 @@ export async function fetchUpstreamSubscription(
     signal: AbortSignal.timeout(params.timeoutMs ?? 15_000),
   });
 
-  return { response, extraWarnings };
+  return { response, extraWarnings, effectiveUserAgent: userAgent };
 }
 
 export async function probeSubscriptionSource(
@@ -71,7 +71,7 @@ export async function probeSubscriptionSource(
   req: ProbeSourceRequest,
   timeoutMs = 12_000,
 ): Promise<ProbeSourceResponse> {
-  const { response, extraWarnings } = await fetchUpstreamSubscription(deps, {
+  const { response, extraWarnings, effectiveUserAgent } = await fetchUpstreamSubscription(deps, {
     url: req.url,
     customUserAgent: req.customUserAgent,
     useUpstreamProxy: req.useUpstreamProxy,
@@ -91,6 +91,32 @@ export async function probeSubscriptionSource(
   const userinfo = parseUserinfoHeader(response.headers.get('subscription-userinfo'));
   const parsed = parseSubscription(rawText);
 
+  const protocolCounts: Record<string, number> = {};
+  let hy2VerifyFalseNoPin = 0;
+  for (const node of parsed.nodes) {
+    protocolCounts[node.protocol] = (protocolCounts[node.protocol] ?? 0) + 1;
+    if (
+      node.protocol === 'hysteria2' &&
+      node.tls?.skipCertVerify === false &&
+      !node.tls?.certFingerprint
+    ) {
+      hy2VerifyFalseNoPin += 1;
+    }
+  }
+
+  const formatHints: string[] = [];
+  if (parsed.format === 'base64-uri') {
+    if (hy2VerifyFalseNoPin > 0) {
+      formatHints.push(
+        `检测到 ${hy2VerifyFalseNoPin} 条 Hysteria2 节点为 Base64 URI 且 skip-cert-verify=false（无证书指纹），建议将 User-Agent 切换为 clash-verge/v2.2.3 再测试拉取 Clash YAML。`,
+      );
+    } else if (!effectiveUserAgent.toLowerCase().includes('clash')) {
+      formatHints.push(
+        `当前 UA（${effectiveUserAgent}）拉回 Base64 URI；如需完整 Clash/Mihomo 节点参数，可尝试切换为 clash-verge/v2.2.3 测试。`,
+      );
+    }
+  }
+
   let fallbackName = '新订阅';
   try {
     fallbackName = new URL(req.url).hostname || fallbackName;
@@ -106,6 +132,8 @@ export async function probeSubscriptionSource(
     nodeCount: parsed.nodes.length,
     format: parsed.format,
     httpStatus: response.status,
-    warnings: [...extraWarnings, ...parsed.warnings],
+    effectiveUserAgent,
+    protocolCounts,
+    warnings: [...extraWarnings, ...formatHints, ...parsed.warnings],
   };
 }

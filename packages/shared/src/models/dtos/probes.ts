@@ -11,6 +11,14 @@ export const ProbeSourceRequestSchema = z.object({
 });
 export type ProbeSourceRequest = z.infer<typeof ProbeSourceRequestSchema>;
 
+export const ProbeExistingSourceRequestSchema = z.object({
+  url: z.string().url().optional(),
+  customUserAgent: z.string().max(256).nullable().optional(),
+  useUpstreamProxy: z.boolean().optional(),
+  upstreamProxyOverride: z.string().max(512).nullable().optional(),
+});
+export type ProbeExistingSourceRequest = z.infer<typeof ProbeExistingSourceRequestSchema>;
+
 export const ProbeSourceResponseSchema = z.object({
   name: z.string(),
   nameSource: SourceNameOriginSchema,
@@ -19,6 +27,8 @@ export const ProbeSourceResponseSchema = z.object({
   nodeCount: z.number().int().nonnegative(),
   format: RawFormatSchema,
   httpStatus: z.number().int(),
+  effectiveUserAgent: z.string().optional(),
+  protocolCounts: z.record(z.number().int().nonnegative()).optional(),
   warnings: z.array(z.string()).default([]),
 });
 export type ProbeSourceResponse = z.infer<typeof ProbeSourceResponseSchema>;

@@ -1,7 +1,13 @@
 import type { AppBatchItem, SourceRow } from '@subdeck/db';
 import { parseSubscriptionName } from '@subdeck/engine';
 import { decryptAesGcm, encryptAesGcm, generateUuid, sha256Hex } from '@subdeck/shared/crypto';
-import type { CreateSourceRequest, ProxyNode, UpdateSourceRequest } from '@subdeck/shared/models';
+import type {
+  CreateSourceRequest,
+  ProbeExistingSourceRequest,
+  ProbeSourceResponse,
+  ProxyNode,
+  UpdateSourceRequest,
+} from '@subdeck/shared/models';
 import { ApiError } from '../../middleware/error';
 import type { AppDeps } from '../../types';
 import { parseJsonArray, redactProxyNode } from '../../utils/http';
@@ -112,6 +118,40 @@ export async function createSource(
   return toSourceDetail(deps, created);
 }
 
+export async function probeExistingSource(
+  deps: AppDeps,
+  id: string,
+  draft: ProbeExistingSourceRequest,
+): Promise<ProbeSourceResponse> {
+  const store = resolveStore(deps);
+  const existing = await store.sources.getSourceById(id);
+  if (!existing) {
+    throw new ApiError(404, 'Source not found', 'NOT_FOUND');
+  }
+  const url =
+    draft.url?.trim() || (existing.urlEnc ? await decryptAesGcm(existing.urlEnc, deps.appSecret) : '');
+  if (!url) {
+    throw new ApiError(400, 'Subscription source has no URL configured.', 'URL_REQUIRED');
+  }
+  const upstreamProxyOverride =
+    draft.upstreamProxyOverride !== undefined
+      ? draft.upstreamProxyOverride
+      : existing.upstreamProxyOverrideEnc
+        ? await decryptAesGcm(existing.upstreamProxyOverrideEnc, deps.appSecret)
+        : null;
+
+  return probeSubscriptionSource(deps, {
+    url,
+    customUserAgent:
+      draft.customUserAgent !== undefined ? draft.customUserAgent : existing.customUserAgent,
+    useUpstreamProxy:
+      draft.useUpstreamProxy !== undefined
+        ? draft.useUpstreamProxy
+        : existing.useUpstreamProxy === 1,
+    upstreamProxyOverride,
+  });
+}
+
 export async function getSource(
   deps: AppDeps,
   id: string,
@@ -151,11 +191,14 @@ export async function updateSource(
       : null;
   }
 
+  const shouldClearEtag = body.url !== undefined || body.customUserAgent !== undefined;
+
   await store.sources.updateSource(id, {
     name: body.name ?? existing.name,
     kind: body.kind ?? existing.kind,
     urlEnc,
     urlHash,
+    ...(shouldClearEtag ? { etag: null } : {}),
     customUserAgent:
       body.customUserAgent !== undefined ? body.customUserAgent : existing.customUserAgent,
     useUpstreamProxy:

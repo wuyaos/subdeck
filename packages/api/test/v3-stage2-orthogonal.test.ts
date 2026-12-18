@@ -768,4 +768,116 @@ describe('V3 Stage 2: orthogonal APIs, builtin overrides, ETag, pull log throttl
       dbRuntime.close?.();
     }
   });
+
+  it('probes existing sources with draft customUserAgent via POST /api/sources/:id/probe and clears ETag on UA change', async () => {
+    const dbRuntime = createLocalDbRuntime({ dbPath: ':memory:', autoMigrate: true });
+    await seedBuiltinTemplates(dbRuntime);
+    const seenRequests: Array<{ ua: string; ifNoneMatch: string | null }> = [];
+    const base64Hy2 = Buffer.from(
+      'hysteria2://pass123@hy2.example.com:35000/?sni=www.apple.com&insecure=0#US%20Hy2\n',
+      'utf8',
+    ).toString('base64');
+    const clashYaml = `
+proxies:
+  - name: "US Hy2"
+    type: hysteria2
+    server: hy2.example.com
+    port: 35000
+    password: pass123
+    sni: www.apple.com
+    skip-cert-verify: true
+`;
+    const app = createApp({
+      dbRuntime,
+      appSecret: 'test-probe-ua-secret-0123456789abcdef',
+      runtime: 'node',
+      fetchFn: async (_input, init) => {
+        const hdrs = new Headers(init?.headers);
+        const ua = hdrs.get('user-agent') ?? '';
+        const ifNoneMatch = hdrs.get('if-none-match');
+        seenRequests.push({ ua, ifNoneMatch });
+        if (ua.toLowerCase().includes('clash')) {
+          return new Response(clashYaml, {
+            status: 200,
+            headers: { 'Content-Type': 'text/yaml', ETag: '"etag-clash"' },
+          });
+        }
+        return new Response(base64Hy2, {
+          status: 200,
+          headers: { 'Content-Type': 'text/plain', ETag: '"etag-b64"' },
+        });
+      },
+    });
+    try {
+      const setupRes = await app.request('/api/auth/setup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: 'admin', password: 'StrongPassword#2026' }),
+      });
+      const cookie = (setupRes.headers.get('set-cookie') ?? '').split(';')[0] ?? '';
+      const headers = { Cookie: cookie, 'Content-Type': 'application/json' };
+
+      const createRes = await app.request('/api/sources', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          name: 'Hy2 Airport',
+          kind: 'subscription',
+          url: 'https://airport.example.com/sub',
+        }),
+      });
+      expect(createRes.status).toBe(201);
+      const { id: sourceId } = (await createRes.json()) as { id: string };
+
+      // 1. Probe existing source with default UA -> base64-uri + hy2 warning hint
+      const probeDefault = await app.request(`/api/sources/${sourceId}/probe`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({}),
+      });
+      expect(probeDefault.status).toBe(200);
+      const defBody = (await probeDefault.json()) as {
+        format: string;
+        effectiveUserAgent: string;
+        protocolCounts: Record<string, number>;
+        warnings: string[];
+      };
+      expect(defBody.format).toBe('base64-uri');
+      expect(defBody.protocolCounts.hysteria2).toBe(1);
+      expect(defBody.warnings.some((w) => w.includes('clash-verge'))).toBe(true);
+
+      // 2. Probe existing source with draft clash-verge UA -> clash-yaml without modifying DB
+      const probeClash = await app.request(`/api/sources/${sourceId}/probe`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ customUserAgent: 'clash-verge/v2.2.3' }),
+      });
+      expect(probeClash.status).toBe(200);
+      const clashBody = (await probeClash.json()) as {
+        format: string;
+        effectiveUserAgent: string;
+        warnings: string[];
+      };
+      expect(clashBody.format).toBe('clash-yaml');
+      expect(clashBody.effectiveUserAgent).toBe('clash-verge/v2.2.3');
+      expect(clashBody.warnings).toEqual([]);
+
+      // 3. Updating customUserAgent clears ETag and manual sync skips If-None-Match
+      await app.request(`/api/sources/${sourceId}`, {
+        method: 'PATCH',
+        headers,
+        body: JSON.stringify({ customUserAgent: 'clash-verge/v2.2.3' }),
+      });
+      seenRequests.length = 0;
+      const syncRes = await app.request(`/api/sources/${sourceId}/sync`, {
+        method: 'POST',
+        headers,
+      });
+      expect(syncRes.status).toBe(200);
+      expect(seenRequests[0]?.ua).toBe('clash-verge/v2.2.3');
+      expect(seenRequests[0]?.ifNoneMatch).toBeNull();
+    } finally {
+      dbRuntime.close?.();
+    }
+  });
 });

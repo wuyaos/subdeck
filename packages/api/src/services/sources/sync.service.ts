@@ -11,6 +11,7 @@ import { fetchUpstreamSubscription } from './upstream';
 
 export interface SyncSourceOptions {
   timeoutMs?: number;
+  force?: boolean;
 }
 
 export async function syncSource(
@@ -60,7 +61,7 @@ export async function syncSource(
       customUserAgent: source.customUserAgent,
       useUpstreamProxy: source.useUpstreamProxy === 1,
       upstreamProxyOverride,
-      etag: currentSnapshot && source.etag ? source.etag : null,
+      etag: !options.force && currentSnapshot && source.etag ? source.etag : null,
       timeoutMs: options.timeoutMs ?? 15_000,
     });
     const response = fetched.response;
@@ -250,7 +251,7 @@ export async function syncSourceById(deps: AppDeps, id: string): Promise<SourceS
   if (!existing) {
     throw new ApiError(404, 'Source not found', 'NOT_FOUND');
   }
-  const result = await syncSource(deps, id);
+  const result = await syncSource(deps, id, { force: true });
   // 同步完成后评估到期/流量告警；后台执行，不影响响应。
   scheduleAlertEvaluation(deps, 'subscription_sync');
   return result;

@@ -3,6 +3,7 @@ import type {
   CreateSourceRequest,
   ImportManualNodesRequest,
   ManualNodeDto,
+  ProbeExistingSourceRequest,
   ProbeSourceRequest,
   ProbeSourceResponse,
   RedactedProxyNode,
@@ -24,6 +25,11 @@ export const sourcesApi = {
     ),
   probeSource: (body: ProbeSourceRequest) =>
     request<ProbeSourceResponse>('/api/sources/probe', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  probeExistingSource: (id: string, body: ProbeExistingSourceRequest) =>
+    request<ProbeSourceResponse>(`/api/sources/${encodeURIComponent(id)}/probe`, {
       method: 'POST',
       body: JSON.stringify(body),
     }),

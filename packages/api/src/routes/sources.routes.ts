@@ -1,5 +1,6 @@
 import {
   CreateSourceRequestSchema,
+  ProbeExistingSourceRequestSchema,
   ProbeSourceRequestSchema,
   UpdateSourceRequestSchema,
 } from '@subdeck/shared/models';
@@ -11,6 +12,7 @@ import {
   getSource,
   getSourceNodes,
   listSources,
+  probeExistingSource,
   updateSource,
 } from '../services/sources/source-crud.service';
 import { syncAllEnabledSources, syncSourceById } from '../services/sources/sync.service';
@@ -59,6 +61,17 @@ export function createSourcesRoutes(deps: AppDeps): Hono<AppHonoEnv> {
   });
 
   router.delete('/:id', async (c) => c.json(await deleteSource(deps, c.req.param('id'))));
+
+  router.post('/:id/probe', async (c) => {
+    const body = ProbeExistingSourceRequestSchema.parse(await parseJsonBody(c));
+    try {
+      return c.json(await probeExistingSource(deps, c.req.param('id'), body));
+    } catch (err) {
+      if (err instanceof ApiError) throw err;
+      const msg = err instanceof Error ? err.message : '探测订阅失败';
+      throw new ApiError(400, msg, 'PROBE_FAILED');
+    }
+  });
 
   router.post('/:id/sync', async (c) => c.json(await syncSourceById(deps, c.req.param('id'))));
 
