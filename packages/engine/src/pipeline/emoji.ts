@@ -68,11 +68,13 @@ function runRightmostCascade(
   const maxMatches: (MatchSpan | null)[] = new Array(n);
 
   for (let j = 0; j < n; j += 1) {
-    maxMatches[j] = findRightmostMatch(name, getRe(COMPILED_REGIONS[j]!));
+    const region = COMPILED_REGIONS[j];
+    if (region) maxMatches[j] = findRightmostMatch(name, getRe(region));
   }
 
   for (let i = 0; i < n; i += 1) {
-    const entry = COMPILED_REGIONS[i]!;
+    const entry = COMPILED_REGIONS[i];
+    if (!entry) continue;
     if (hasAnyFlag && !entry.allowCN) continue;
     const span = maxMatches[i];
     if (!span) continue;
@@ -198,14 +200,17 @@ export function evaluateEmojiTag(
  */
 export function flagEmojiToIso2(flag: string): string | undefined {
   const cps = Array.from(flag).map((ch) => ch.codePointAt(0) ?? 0);
+  const [cp0, cp1] = cps;
   if (
     cps.length === 2 &&
-    cps[0]! >= 0x1f1e6 &&
-    cps[0]! <= 0x1f1ff &&
-    cps[1]! >= 0x1f1e6 &&
-    cps[1]! <= 0x1f1ff
+    cp0 !== undefined &&
+    cp1 !== undefined &&
+    cp0 >= 0x1f1e6 &&
+    cp0 <= 0x1f1ff &&
+    cp1 >= 0x1f1e6 &&
+    cp1 <= 0x1f1ff
   ) {
-    const code = String.fromCharCode(cps[0]! - 0x1f1e6 + 65, cps[1]! - 0x1f1e6 + 65);
+    const code = String.fromCharCode(cp0 - 0x1f1e6 + 65, cp1 - 0x1f1e6 + 65);
     return code === 'UM' ? 'US' : code;
   }
   return undefined;
@@ -225,7 +230,8 @@ export function detectNodeRegion(name: string): string | undefined {
   if (flags && flags.length > 0) {
     // If 🇨🇳 appears alongside HK/TW/MO flag, prefer the non-CN SAR/region flag
     const nonCn = flags.find((f) => f !== '🇨🇳');
-    return flagEmojiToIso2(nonCn ?? flags[0]!);
+    const chosen = nonCn ?? flags[0];
+    return chosen ? flagEmojiToIso2(chosen) : undefined;
   }
 
   return undefined;

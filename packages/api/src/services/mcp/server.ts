@@ -60,7 +60,7 @@ function isDomainWriteAllowed(
 
 function isMutatingToolCall(toolName: string, args: Record<string, unknown>): boolean {
   const spec = MCP_TOOL_BY_NAME.get(toolName);
-  if (!spec || spec.access !== 'write') return false;
+  if (spec?.access !== 'write') return false;
   const action = typeof args.action === 'string' ? args.action : '';
   if (toolName === 'subdeck_manage_pools' && action === 'list') return false;
   if (toolName === 'subdeck_io_strategy' && action === 'export') return false;
@@ -174,7 +174,7 @@ export async function handleMcpJsonRpc(
     return c.json(jsonRpcError(null, -32700, 'Parse error: invalid JSON body.'), 400);
   }
 
-  if (!body || body.jsonrpc !== '2.0' || typeof body.method !== 'string') {
+  if (body?.jsonrpc !== '2.0' || typeof body.method !== 'string') {
     return c.json(jsonRpcError(body?.id, -32600, 'Invalid Request: expected JSON-RPC 2.0.'), 400);
   }
 

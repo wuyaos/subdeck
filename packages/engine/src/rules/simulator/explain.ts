@@ -61,9 +61,10 @@ export function simulateRoute(req: RouteSimulationInput): SimulateRouteResponse 
           );
         }
         const lanRs = ir.ruleSets.find((rs) => rs.id === 'acl-lan' || rs.catalogId === 'acl-lan');
-        if (lanRs && contents[lanRs.id]) {
+        const lanContent = lanRs ? contents[lanRs.id] : undefined;
+        if (lanRs && lanContent) {
           const hit = matchRuleSetText(
-            contents[lanRs.id]!,
+            lanContent,
             lanRs.sources.mihomo?.behavior ?? 'classical',
             q,
           );
@@ -113,9 +114,10 @@ export function simulateRoute(req: RouteSimulationInput): SimulateRouteResponse 
       if (binding.bypassLanAndCn) {
         for (const cnId of ['acl-china-domain', 'acl-china-ip']) {
           const rs = ir.ruleSets.find((r) => r.id === cnId || r.catalogId === cnId);
-          if (rs && contents[rs.id]) {
+          const rsContent = rs ? contents[rs.id] : undefined;
+          if (rs && rsContent) {
             const hit = matchRuleSetText(
-              contents[rs.id]!,
+              rsContent,
               rs.sources.mihomo?.behavior ?? 'classical',
               q,
             );

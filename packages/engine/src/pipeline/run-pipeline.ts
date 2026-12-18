@@ -241,12 +241,12 @@ export function runNodePipeline(
 
   const finalNodes = processedNodes.map((node, idx) => ({
     ...node,
-    name: finalNames[idx]!,
+    name: finalNames[idx] ?? node.name,
   }));
 
   const renamePreview: PipelineRenameEntry[] = finalNodes.map((node, idx) => ({
     nodeId: node.id,
-    originalName: originalNames[idx]!,
+    originalName: originalNames[idx] ?? node.name,
     finalName: node.name,
     sourceName: node.meta?.sourceName ?? 'default',
     region: node.meta?.detectedRegion,

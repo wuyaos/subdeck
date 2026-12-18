@@ -4,6 +4,7 @@ import type {
   CompileStats,
   CustomRule,
   Diagnostic,
+  InPlaceCleaningConfig,
   NodeHealthDto,
   PlatformFilter,
   ProxyGroupSpec,
@@ -56,4 +57,6 @@ export interface ResolvedCompilePlan {
   prunedGroups: ClientViewPrunedGroup[];
   pruneWhenEmptyIds?: ReadonlySet<string>;
   cleaningSource: 'global' | 'template';
+  cleaningConfig?: InPlaceCleaningConfig;
+  inputNodes?: readonly ProxyNode[];
 }

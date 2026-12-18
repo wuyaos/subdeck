@@ -47,9 +47,9 @@ describe('TemplateIRv1 Built-in Presets & Group ID Integrity', () => {
   });
 
   it('routes upstream AI agent rule sources before developer rules in every OpenClash preset', () => {
-    const ai = OPENCLASH_RULESET_CATALOG.find((entry) => entry.id === 'oc-ai')!;
-    expect(ai.useLiveConverter).toBe(true);
-    expect(ai.sources.singbox).toBeUndefined();
+    const ai = OPENCLASH_RULESET_CATALOG.find((entry) => entry.id === 'oc-ai');
+    expect(ai?.useLiveConverter).toBe(true);
+    expect(ai?.sources.singbox).toBeUndefined();
     const ids = [
       'oc-ai',
       'acl-ai',
@@ -69,10 +69,10 @@ describe('TemplateIRv1 Built-in Presets & Group ID Integrity', () => {
       );
       expect(preset.ruleSets[start + ids.length]?.id).toBe('oc-developer');
       for (const id of ids.slice(2)) {
-        const entry = preset.ruleSets.find((ruleSet) => ruleSet.id === id)!;
-        expect(entry.target).toEqual({ kind: 'group', groupId: 'ai' });
-        expect(entry.useLiveConverter).toBe(true);
-        expect(entry.sources.mihomo).toMatchObject({ behavior: 'classical', format: 'yaml' });
+        const entry = preset.ruleSets.find((ruleSet) => ruleSet.id === id);
+        expect(entry?.target).toEqual({ kind: 'group', groupId: 'ai' });
+        expect(entry?.useLiveConverter).toBe(true);
+        expect(entry?.sources.mihomo).toMatchObject({ behavior: 'classical', format: 'yaml' });
       }
     }
   });
@@ -139,7 +139,8 @@ describe('TemplateIRv1 Built-in Presets & Group ID Integrity', () => {
       for (const group of preset.ir.groups) {
         for (const member of group.members) {
           if (member.kind === 'dynamic' && member.matcher.rawRegex) {
-            expect(() => new RegExp(member.matcher.rawRegex!, 'u')).not.toThrow();
+            const rawRegex = member.matcher.rawRegex;
+            expect(() => new RegExp(rawRegex, 'u')).not.toThrow();
           }
         }
       }
@@ -173,7 +174,17 @@ describe('Emoji Rules, Exclude Remarks, Flag-Fronting, Icon Map & Catalog', () =
     const excludeRe = new RegExp(EXCLUDE_REMARKS.pattern, EXCLUDE_REMARKS.flags);
     expect(excludeRe.test('官网：example.com')).toBe(true);
     expect(excludeRe.test('剩余流量：100 GB')).toBe(true);
+    expect(excludeRe.test('流量剩余 50GB')).toBe(true);
+    expect(excludeRe.test('Traffic: 100GB')).toBe(true);
     expect(excludeRe.test('🇭🇰 香港 IEPL 01')).toBe(false);
+    // Regression: multiplier/billing/ISP/Premium/GB real nodes must never be blocked as info_node
+    expect(excludeRe.test('🇸🇬SG高倍01 3x流量')).toBe(false);
+    expect(excludeRe.test('🇹🇼TW高倍家宽01 3x流量 IEPL')).toBe(false);
+    expect(excludeRe.test('🇺🇸US高倍 3x流量')).toBe(false);
+    expect(excludeRe.test('🇯🇵JP高倍 3x流量')).toBe(false);
+    expect(excludeRe.test('🇺🇸 美国 ISP 住宅 01')).toBe(false);
+    expect(excludeRe.test('🇯🇵 JP Premium IEPL 01')).toBe(false);
+    expect(excludeRe.test('🇬🇧 GB 伦敦 10Gbps 01')).toBe(false);
 
     const renameRe = new RegExp(FLAG_FRONTING_RENAME.pattern, FLAG_FRONTING_RENAME.flags);
     expect(

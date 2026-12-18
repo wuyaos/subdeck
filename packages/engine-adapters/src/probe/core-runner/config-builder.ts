@@ -107,7 +107,7 @@ export function tagBatchNodes(batch: readonly ProbeTargetItem[]): ProxyNode[] {
 
   // Support chain-proxy (dialer-proxy) for landing nodes via explicit dialerNode
   for (let i = 0; i < batch.length; i += 1) {
-    const dialerNode = batch[i]!.dialerNode;
+    const dialerNode = batch[i]?.dialerNode;
     if (dialerNode) {
       taggedNodes.push({ ...dialerNode, name: `dialer_${i}` });
     }
@@ -124,7 +124,7 @@ export function wireDialerProxies(
   for (let i = 0; i < batch.length; i += 1) {
     const dialerTag = `dialer_${i}`;
     const targetProxy = serializedByName.get(`p_${i}`);
-    if (batch[i]!.dialerNode && targetProxy && serializedByName.has(dialerTag)) {
+    if (batch[i]?.dialerNode && targetProxy && serializedByName.has(dialerTag)) {
       targetProxy['dialer-proxy'] = dialerTag;
     }
   }
@@ -142,7 +142,7 @@ export function buildListeners(
       out.push({
         name: `in_${i}`,
         type: 'mixed',
-        port: listenerPorts[i]!,
+        port: listenerPorts[i] ?? 0,
         listen: '127.0.0.1',
         proxy: `p_${i}`,
       });

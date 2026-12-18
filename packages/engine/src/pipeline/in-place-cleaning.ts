@@ -275,7 +275,7 @@ export function applyVirtualNodePoolFilter(
     if (pool.onlyQuality) {
       if (!isManual) {
         totalSubscriptionCandidates += 1;
-        if (!health || !health.ispType) {
+        if (!health?.ispType) {
           missingHealthCount += 1;
           continue;
         }

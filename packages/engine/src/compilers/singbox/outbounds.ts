@@ -4,7 +4,7 @@ import { isRejectGroup } from './route-rules';
 
 function serializeSingboxTls(node: ResolvedProxyNode): Record<string, unknown> | undefined {
   const tls = node.tls;
-  if (!tls || !tls.enabled) return undefined;
+  if (!tls?.enabled) return undefined;
   const out: Record<string, unknown> = { enabled: true };
   if (tls.serverName) out.server_name = tls.serverName;
   if (tls.alpn?.length) out.alpn = tls.alpn;

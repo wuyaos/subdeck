@@ -42,9 +42,11 @@ const NODES: ProxyNode[] = [
 
 function makeHealthMap(): Map<string, NodeHealthDto> {
   const now = Date.now();
+  const [n0, n1, n2] = NODES;
+  if (!n0 || !n1 || !n2) throw new Error('Expected 3 fixture nodes');
   const map = new Map<string, NodeHealthDto>();
-  map.set(computeNodeHealthKey(NODES[0]!), {
-    dedupKey: computeNodeHealthKey(NODES[0]!),
+  map.set(computeNodeHealthKey(n0), {
+    dedupKey: computeNodeHealthKey(n0),
     alive: false,
     latencyMs: null,
     uptimeScore: 0,
@@ -60,8 +62,8 @@ function makeHealthMap(): Map<string, NodeHealthDto> {
     checks: {},
     checkedAt: now,
   });
-  map.set(computeNodeHealthKey(NODES[1]!), {
-    dedupKey: computeNodeHealthKey(NODES[1]!),
+  map.set(computeNodeHealthKey(n1), {
+    dedupKey: computeNodeHealthKey(n1),
     alive: true,
     latencyMs: 180,
     uptimeScore: 95,
@@ -77,8 +79,8 @@ function makeHealthMap(): Map<string, NodeHealthDto> {
     checks: { openai: { ok: true, badge: 'GPT' } },
     checkedAt: now,
   });
-  map.set(computeNodeHealthKey(NODES[2]!), {
-    dedupKey: computeNodeHealthKey(NODES[2]!),
+  map.set(computeNodeHealthKey(n2), {
+    dedupKey: computeNodeHealthKey(n2),
     alive: true,
     latencyMs: 55,
     uptimeScore: 100,
@@ -128,14 +130,14 @@ describe('Iteration 3: Quality Filtering, Graceful Degradation, Golden Sort & Mi
 
   it('floats golden residential AI nodes to the top when qualitySort.enabled is true', () => {
     const healthMap = makeHealthMap();
-    const sorted = sortNodesByQuality([NODES[0]!, NODES[1]!, NODES[2]!], healthMap, {
+    const sorted = sortNodesByQuality([...NODES], healthMap, {
       enabled: true,
       prioritizeResidential: true,
       preferredChecks: ['openai', 'claude'],
     });
-    expect(sorted[0]!.id).toBe('n-golden');
-    expect(sorted[1]!.id).toBe('n-hosting');
-    expect(sorted[2]!.id).toBe('n-dead');
+    expect(sorted[0]?.id).toBe('n-golden');
+    expect(sorted[1]?.id).toBe('n-hosting');
+    expect(sorted[2]?.id).toBe('n-dead');
   });
 
   it('emits QUALITY_FILTER_DEGRADED diagnostic and golden-sorted Mihomo group + clean_badges unlock tags', () => {
@@ -190,7 +192,8 @@ describe('Iteration 3: Quality Filtering, Graceful Degradation, Golden Sort & Mi
     const doc = yaml.parse(compiled.content) as {
       'proxy-groups': Array<{ name: string; proxies: string[] }>;
     };
-    const aiGroup = doc['proxy-groups'].find((g) => g.name === 'AI')!;
+    const aiGroup = doc['proxy-groups'].find((g) => g.name === 'AI');
+    if (!aiGroup) throw new Error('Expected AI group');
     // Golden residential node should be first and carry clean badges (no ms/fraud%)
     expect(aiGroup.proxies[0]).toContain('家宽');
     expect(aiGroup.proxies[0]).toContain('GPT⁺');
@@ -241,7 +244,8 @@ describe('Iteration 3: Quality Filtering, Graceful Degradation, Golden Sort & Mi
     vm.createContext(ctx);
     vm.runInContext(compiled.content, ctx);
 
-    const out = ctx.main!({
+    if (!ctx.main) throw new Error('Expected main() in mihomo-js');
+    const out = ctx.main({
       proxies: [
         { name: 'Dead Node', type: 'vless', server: 'dead.example.com', port: 443 },
         { name: 'Host Node', type: 'vless', server: 'host.example.com', port: 443 },
@@ -251,9 +255,9 @@ describe('Iteration 3: Quality Filtering, Graceful Degradation, Golden Sort & Mi
 
     // Dead node filtered (2 alive remain), golden node sorted to index 0 with badges!
     expect(out.proxies).toHaveLength(2);
-    expect(out.proxies[0]!.server).toBe('resi.example.com');
-    expect(out.proxies[0]!.name).toContain('家宽');
-    expect(out.proxies[0]!.name).toContain('GPT⁺');
+    expect(out.proxies[0]?.server).toBe('resi.example.com');
+    expect(out.proxies[0]?.name).toContain('家宽');
+    expect(out.proxies[0]?.name).toContain('GPT⁺');
   });
 
   it('preserves nominal flag/region on exit drift and dynamically includes all non-diagnostic plugin badges (P1-1)', () => {
@@ -310,7 +314,7 @@ describe('Iteration 3: Quality Filtering, Graceful Degradation, Golden Sort & Mi
     };
 
     const res = runNodePipeline([hkNode], ir.nodePipeline, healthMap);
-    const finalName = res.nodes[0]!.name;
+    const finalName = res.nodes[0]?.name ?? '';
     // Flag and region label must stay consistent (HK / 香港), never 🇭🇰 ...美国
     expect(finalName).toContain('🇭🇰');
     expect(finalName).toContain('香港 01');

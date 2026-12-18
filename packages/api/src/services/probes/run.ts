@@ -26,7 +26,7 @@ import { attachRelayDialersForProbing, dedupeProbeTargets } from './targets';
 export async function handleProbeRun(c: Context<AppHonoEnv>, deps: AppDeps): Promise<Response> {
   const adapter = deps.probeAdapter;
   const body = ProbeRunRequestSchema.parse(await parseJsonBody(c));
-  if (!adapter || !adapter.getStatus().available) {
+  if (!adapter?.getStatus().available) {
     throw new ApiError(
       503,
       'Mihomo probe core is unavailable in this runtime. Use Node.js deployment or POST /api/probes/ingest.',

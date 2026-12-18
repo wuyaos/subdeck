@@ -204,7 +204,7 @@ export async function executeMcpTool(
       }
 
       const adapter = deps.probeAdapter;
-      if (!adapter || !adapter.getStatus().available) {
+      if (!adapter?.getStatus().available) {
         return {
           syncedSources,
           probeStatus: 'unavailable_on_runtime',

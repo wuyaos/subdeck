@@ -110,7 +110,7 @@ describe('Iteration 1: Cross-platform CustomRules & Multi-port Auto-Routing', ()
     });
     const desktopDoc = yaml.parse(desktopRes.content) as Record<string, unknown>;
     const mainRules = desktopDoc.rules as string[];
-    const subAi = (desktopDoc['sub-rules'] as Record<string, string[]>)['sub-port-ai']!;
+    const subAi = (desktopDoc['sub-rules'] as Record<string, string[]>)['sub-port-ai'] ?? [];
 
     expect(mainRules).toContain('DOMAIN-SUFFIX,bigmodel.cn,DIRECT');
     expect(mainRules).toContain('DOMAIN-SUFFIX,llmapi.paratera.com,DIRECT');
@@ -170,7 +170,7 @@ sub-rules:
       'sub-rules': Record<string, string[]>;
     };
     expect(doc.rules[0]).toBe('DOMAIN,prepended.example.com,DIRECT');
-    expect(doc['sub-rules']['sub-port-ai']![0]).toBe('DOMAIN,sub-prepended.example.com,DIRECT');
+    expect(doc['sub-rules']['sub-port-ai']?.[0]).toBe('DOMAIN,sub-prepended.example.com,DIRECT');
   });
 });
 
@@ -185,10 +185,10 @@ describe('Iteration 1: Lossless Clash YAML <-> CustomRule[] Dual Mode', () => {
     const parsed = clashYamlToCustomRules(src, OPENCLASH_MULTIPORT_TEMPLATE_IR.groups);
     expect(parsed.errors).toEqual([]);
     expect(parsed.rules).toHaveLength(2);
-    expect(parsed.rules[0]!.groupTitle).toBe('直连进程');
-    expect(parsed.rules[0]!.ports).toEqual(['main', 'ai']);
-    expect(parsed.rules[0]!.platforms).toEqual(['desktop']);
-    expect(parsed.rules[1]!.comment).toBe('智谱');
+    expect(parsed.rules[0]?.groupTitle).toBe('直连进程');
+    expect(parsed.rules[0]?.ports).toEqual(['main', 'ai']);
+    expect(parsed.rules[0]?.platforms).toEqual(['desktop']);
+    expect(parsed.rules[1]?.comment).toBe('智谱');
 
     const serialized = customRulesToClashYaml(parsed.rules, OPENCLASH_MULTIPORT_TEMPLATE_IR.groups);
     expect(serialized).toContain('# — 直连进程 — [ports: main, ai] [platforms: desktop]');
@@ -304,8 +304,10 @@ describe('Iteration 1: Lossless Clash YAML <-> CustomRule[] Dual Mode', () => {
     });
 
     // Also verify all-disabled YAML does not error or drop rules
+    const firstInputRule = inputRules[0];
+    if (!firstInputRule) throw new Error('Expected input rule');
     const allDisabledYaml = customRulesToClashYaml(
-      [inputRules[0]!],
+      [firstInputRule],
       OPENCLASH_MULTIPORT_TEMPLATE_IR.groups,
     );
     const allDisabledParsed = clashYamlToCustomRules(
@@ -314,7 +316,7 @@ describe('Iteration 1: Lossless Clash YAML <-> CustomRule[] Dual Mode', () => {
     );
     expect(allDisabledParsed.errors).toEqual([]);
     expect(allDisabledParsed.rules).toHaveLength(1);
-    expect(allDisabledParsed.rules[0]!.enabled).toBe(false);
+    expect(allDisabledParsed.rules[0]?.enabled).toBe(false);
 
     // Direct parser test for comma quantifier + no-resolve
     const direct = parseClashRuleEntry('DOMAIN-REGEX,^foo.{1,3}\\.com$,DIRECT,no-resolve');
@@ -446,13 +448,13 @@ describe('Iteration 1: Clean-Badges Stable Slot Rename & P1 Sanitization', () =>
     };
 
     const res = runNodePipeline(SAMPLE_NODES, baseIr.nodePipeline);
-    expect(res.nodes[0]!.name).toBe('🇯🇵 花云·日本 01 · 0.5x · IEPL · 原生');
-    expect(res.nodes[1]!.name).toBe('🇯🇵 花云·日本 02 · BGP');
-    expect(res.nodes[2]!.name).toBe('🇯🇵 Yue·日本 01 · 2x · 家宽');
+    expect(res.nodes[0]?.name).toBe('🇯🇵 花云·日本 01 · 0.5x · IEPL · 原生');
+    expect(res.nodes[1]?.name).toBe('🇯🇵 花云·日本 02 · BGP');
+    expect(res.nodes[2]?.name).toBe('🇯🇵 Yue·日本 01 · 2x · 家宽');
     // Manual node preserves hand-written name + adds missing flag
-    expect(res.nodes[3]!.name).toBe('🇯🇵 My-Home-VPS,Tokyo=01');
+    expect(res.nodes[3]?.name).toBe('🇯🇵 My-Home-VPS,Tokyo=01');
     // P1 sanitization replaces `,` and `=`
-    expect(sanitizeP1NodeName(res.nodes[3]!.name)).toBe('🇯🇵 My-Home-VPS，Tokyo＝01');
+    expect(sanitizeP1NodeName(res.nodes[3]?.name ?? '')).toBe('🇯🇵 My-Home-VPS，Tokyo＝01');
   });
 });
 

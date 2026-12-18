@@ -110,8 +110,8 @@ export function parseSectionCommentLine(line: string): ParsedHeaderMeta | null {
   const result: ParsedHeaderMeta = {};
 
   const portsMatch = line.match(/\[ports:\s*([^\]]+)\]/i);
-  if (portsMatch) {
-    const parsed = portsMatch[1]!
+  if (portsMatch?.[1]) {
+    const parsed = portsMatch[1]
       .split(',')
       .map((s) => s.trim())
       .filter(Boolean);
@@ -119,8 +119,8 @@ export function parseSectionCommentLine(line: string): ParsedHeaderMeta | null {
   }
 
   const platMatch = line.match(/\[platforms:\s*([^\]]+)\]/i);
-  if (platMatch) {
-    const parsed = platMatch[1]!
+  if (platMatch?.[1]) {
+    const parsed = platMatch[1]
       .split(',')
       .map((s) => s.trim().toLowerCase())
       .filter((s): s is DevicePlatform => DevicePlatformSchema.safeParse(s).success);
@@ -128,8 +128,8 @@ export function parseSectionCommentLine(line: string): ParsedHeaderMeta | null {
   }
 
   const posMatch = line.match(/\[position:\s*(top|before-final)\]/i);
-  if (posMatch) {
-    result.position = posMatch[1]!.toLowerCase() as 'top' | 'before-final';
+  if (posMatch?.[1]) {
+    result.position = posMatch[1].toLowerCase() as 'top' | 'before-final';
   }
 
   const cleanedTitle = line
@@ -150,8 +150,8 @@ export function tryParseCommentedDisabledRule(
   line: string,
 ): { entry: ParsedClashRuleEntry; inlineComment?: string } | null {
   const dashMatch = line.match(/^\s*-\s*(.+)$/);
-  if (!dashMatch) return null;
-  const payload = dashMatch[1]!.trim();
+  if (!dashMatch?.[1]) return null;
+  const payload = dashMatch[1].trim();
   if (!payload) return null;
 
   let rawEntry = payload;

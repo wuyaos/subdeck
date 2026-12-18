@@ -9,7 +9,8 @@ function computeHits(groups: readonly ResolvedGroup[]): void {
   const visiting = new Set<string>();
 
   function count(id: string): number {
-    if (memo.has(id)) return memo.get(id)!;
+    const cached = memo.get(id);
+    if (cached !== undefined) return cached;
     if (visiting.has(id)) return 0;
     visiting.add(id);
     const g = groupById.get(id);
@@ -46,10 +47,7 @@ export function filterPlanByProtocolMatrix(
   for (const node of plan.nodes) {
     const protocolOk = compiler.supportedProtocols.has(node.protocol);
     const transportType = node.transport?.type;
-    const transportOk =
-      !transportType ||
-      !compiler.unsupportedTransports ||
-      !compiler.unsupportedTransports.has(transportType);
+    const transportOk = !transportType || !compiler.unsupportedTransports?.has(transportType);
 
     if (!protocolOk || !transportOk) {
       removedNodeIds.add(node.id);

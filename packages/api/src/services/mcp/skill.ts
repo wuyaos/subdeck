@@ -62,7 +62,7 @@ export function generateMcpSkillMarkdown(options: SkillMdOptions): string {
     );
   }
 
-  if (options.customRules && options.customRules.trim()) {
+  if (options.customRules?.trim()) {
     lines.push('', '## Custom Operator Instructions', '', options.customRules.trim());
   }
 

@@ -203,8 +203,12 @@ export function parseClashYamlProxies(
       const reserved =
         Array.isArray(reservedRaw) &&
         reservedRaw.length === 3 &&
-        reservedRaw.every((x) => typeof x === 'number' && Number.isInteger(x))
-          ? ([reservedRaw[0]!, reservedRaw[1]!, reservedRaw[2]!] as [number, number, number])
+        reservedRaw.every((x): x is number => typeof x === 'number' && Number.isInteger(x))
+          ? ([reservedRaw[0] ?? 0, reservedRaw[1] ?? 0, reservedRaw[2] ?? 0] as [
+              number,
+              number,
+              number,
+            ])
           : undefined;
       const mtu = typeof item.mtu === 'number' && item.mtu > 0 ? Math.floor(item.mtu) : undefined;
       nodes.push({

@@ -11,7 +11,7 @@ import { loadNodeHealthMap } from './store';
  * 不应参与节点质量体检或在体检看板中拉低存活率；刻意避开 ISP / Premium 等真实节点常见词。
  */
 const PROBE_INFO_NODE_RE =
-  /剩[余餘]|流量|[到过過效]期|重置|官网|网址|订阅|套餐|客服|公告|通知|续费|Expire|Traffic|Reset|Data Left|Remain:/i;
+  /剩[余餘]|(?:剩[余餘]|可用|已用|总|總|本月|当月|當月)流量|流量(?:剩[余餘]|重置|到期|过期|過期|清零|统计|統計|详情|詳情|提醒|说明|說明|查询|查詢|更新|不足|耗尽|耗盡|\s*[:：]|\s*\d[\d.]*\s*[KMGT]i?B(?![a-zA-Z]))|[到过過效]期|重置|官网|网址|订阅|套餐|客服|公告|通知|续费|Expir[ey]|Traffic\s*[:：]|(?:Remain(?:ing)?|Used|Total|Reset)\s+Traffic|Traffic\s+(?:Left|Remain|Reset|Expire|Usage|\d[\d.]*\s*[KMGT]i?B)|Reset|Data Left|Remain:/i;
 
 export function isProbeInfoNode(node: Pick<ProxyNode, 'name' | 'meta'>): boolean {
   if (node.meta?.isManual) return false;

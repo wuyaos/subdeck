@@ -328,7 +328,7 @@ describe('@subdeck/api full integration flow', () => {
     const notModifiedRes = await app1.request(`/sub/${profile.token}`, {
       headers: {
         'User-Agent': 'clash-verge/v2.2.3',
-        'If-None-Match': etag!,
+        'If-None-Match': etag ?? '',
       },
     });
     expect(notModifiedRes.status).toBe(304);

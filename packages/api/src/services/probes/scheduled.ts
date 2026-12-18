@@ -42,7 +42,7 @@ export interface ScheduledProbeRunResult {
 export async function runScheduledHealthProbe(
   deps: ScheduledProbeDeps,
 ): Promise<ScheduledProbeRunResult> {
-  if (!deps.probeAdapter || !deps.probeAdapter.getStatus().available) {
+  if (!deps.probeAdapter?.getStatus().available) {
     return { total: 0, alive: 0, skippedDirtyWrite: false };
   }
 

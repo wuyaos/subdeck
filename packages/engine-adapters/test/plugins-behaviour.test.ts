@@ -11,17 +11,22 @@ describe('probe plugins behaviour (migrated from api P1-2)', () => {
 
     // 502 Bad Gateway must NOT mark openai/copilot/tiktok as unlocked
     const badGwFetch = async () => new Response('Bad Gateway', { status: 502 });
-    const openai502 = await byId.get('openai')!.run({ proxyFetch: badGwFetch, timeoutMs: 2000 });
+    const mustPlugin = (id: Parameters<typeof byId.get>[0]) => {
+      const p = byId.get(id);
+      if (!p) throw new Error(`Missing plugin: ${id}`);
+      return p;
+    };
+    const openai502 = await mustPlugin('openai').run({ proxyFetch: badGwFetch, timeoutMs: 2000 });
     expect(openai502.check?.ok).toBe(false);
 
-    const copilot502 = await byId.get('copilot')!.run({ proxyFetch: badGwFetch, timeoutMs: 2000 });
+    const copilot502 = await mustPlugin('copilot').run({ proxyFetch: badGwFetch, timeoutMs: 2000 });
     expect(copilot502.check?.ok).toBe(false);
 
-    const tiktok502 = await byId.get('tiktok')!.run({ proxyFetch: badGwFetch, timeoutMs: 2000 });
+    const tiktok502 = await mustPlugin('tiktok').run({ proxyFetch: badGwFetch, timeoutMs: 2000 });
     expect(tiktok502.check?.ok).toBe(false);
 
     // OpenAI 401 (expected without key) + chatgpt US trace -> GPT⁺
-    const openaiOk = await byId.get('openai')!.run({
+    const openaiOk = await mustPlugin('openai').run({
       proxyFetch: async (url) =>
         url.includes('api.openai.com')
           ? new Response('Unauthorized', { status: 401 })
@@ -31,12 +36,12 @@ describe('probe plugins behaviour (migrated from api P1-2)', () => {
     expect(openaiOk.check).toMatchObject({ ok: true, badge: 'GPT⁺' });
 
     // Bahamut requires valid non-empty deviceid
-    const bahaEmpty = await byId.get('bahamut')!.run({
+    const bahaEmpty = await mustPlugin('bahamut').run({
       proxyFetch: async () => new Response(JSON.stringify({ deviceid: '' }), { status: 200 }),
       timeoutMs: 2000,
     });
     expect(bahaEmpty.check?.ok).toBe(false);
-    const bahaValid = await byId.get('bahamut')!.run({
+    const bahaValid = await mustPlugin('bahamut').run({
       proxyFetch: async () =>
         new Response(JSON.stringify({ deviceid: 'abc12345' }), { status: 200 }),
       timeoutMs: 2000,
@@ -44,7 +49,7 @@ describe('probe plugins behaviour (migrated from api P1-2)', () => {
     expect(bahaValid.check?.ok).toBe(true);
 
     // cn_redirect detects YouTube CN countryCode
-    const cnYt = await byId.get('cn_redirect')!.run({
+    const cnYt = await mustPlugin('cn_redirect').run({
       proxyFetch: async (url) =>
         url.includes('youtube.com')
           ? new Response('<html>{"countryCode":"CN"}</html>', { status: 200 })

@@ -392,9 +392,9 @@ describe('V2 Probes, Ingest Auth, Relay Dialers, DB Health Guard & Simulate-Rout
       [hkSlow, hkFast, landing],
       targets,
     );
-    const landingTarget = enriched.find((t) => t.node.id === 'us-landing')!;
-    expect(landingTarget.dialerNode?.id).toBe('hk-2');
-    expect(enriched.find((t) => t.node.id === 'hk-2')!.dialerNode).toBeUndefined();
+    const landingTarget = enriched.find((t) => t.node.id === 'us-landing');
+    expect(landingTarget?.dialerNode?.id).toBe('hk-2');
+    expect(enriched.find((t) => t.node.id === 'hk-2')?.dialerNode).toBeUndefined();
   });
 
   it('handles POST /api/templates/simulate-route for cross-platform process rules, 7890 vs 17890 auto-routing, rulesets, and SSRF guard (P2-1 & P2-2)', async () => {
@@ -577,15 +577,19 @@ describe('V2 Probes, Ingest Auth, Relay Dialers, DB Health Guard & Simulate-Rout
     const info2 = mk('info-2', '距离下次重置剩余：10 天');
     const info3 = mk('info-3', '套餐到期：2027-02-25');
     const real1 = mk('real-1', '🇺🇸 美国 ISP 住宅 01');
+    const real2 = mk('real-2', '🇸🇬SG高倍01 3x流量');
+    const real3 = mk('real-3', '🇹🇼TW高倍家宽01 3x流量 IEPL');
     const manual1 = mk('manual-1', '自建测试流量观察节点', true);
-    const nodes = [info1, info2, info3, real1, manual1];
+    const nodes = [info1, info2, info3, real1, real2, real3, manual1];
     expect(isProbeInfoNode(info1)).toBe(true);
     expect(isProbeInfoNode(info2)).toBe(true);
     expect(isProbeInfoNode(info3)).toBe(true);
     expect(isProbeInfoNode(real1)).toBe(false);
+    expect(isProbeInfoNode(real2)).toBe(false);
+    expect(isProbeInfoNode(real3)).toBe(false);
     expect(isProbeInfoNode(manual1)).toBe(false);
 
     const targets = dedupeProbeTargets(nodes);
-    expect(targets.map((t) => t.node.id)).toEqual(['real-1', 'manual-1']);
+    expect(targets.map((t) => t.node.id)).toEqual(['real-1', 'real-2', 'real-3', 'manual-1']);
   });
 });

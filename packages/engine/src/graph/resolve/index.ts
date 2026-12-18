@@ -228,6 +228,8 @@ export function resolveTemplateGraph(params: {
     prunedGroups,
     pruneWhenEmptyIds: expanded.pruneWhenEmptyIds,
     cleaningSource,
+    ...(params.cleaningConfig ? { cleaningConfig: params.cleaningConfig } : {}),
+    inputNodes: params.nodes,
     stats: {
       inputNodeCount: pipelineResult.inputNodeCount,
       survivingNodeCount: survivingNodes.length,

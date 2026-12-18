@@ -23,7 +23,7 @@ export function createRulesetRoutes(deps: AppDeps): Hono<AppHonoEnv> {
 
     const id = file.slice(0, -5);
     const entry = RULESET_CATALOG_BY_ID.get(id);
-    if (!entry || !entry.sources.mihomo) {
+    if (!entry?.sources.mihomo) {
       throw new ApiError(404, `Ruleset "${id}" not found or has no Clash source`, 'NOT_FOUND');
     }
 

@@ -13,12 +13,18 @@ export function parseWireGuardReserved(raw: string | null): [number, number, num
   if (trimmed.includes(',')) {
     const nums = trimmed.split(',').map((s) => Number(s.trim()));
     if (nums.length === 3 && nums.every((n) => Number.isInteger(n) && n >= 0 && n <= 255)) {
-      return [nums[0]!, nums[1]!, nums[2]!];
+      const [a, b, c] = nums;
+      if (a !== undefined && b !== undefined && c !== undefined) {
+        return [a, b, c];
+      }
     }
   }
   const bytes = decodeBase64Bytes(trimmed);
   if (bytes && bytes.length === 3) {
-    return [bytes[0]!, bytes[1]!, bytes[2]!];
+    const [a, b, c] = bytes;
+    if (a !== undefined && b !== undefined && c !== undefined) {
+      return [a, b, c];
+    }
   }
   return undefined;
 }

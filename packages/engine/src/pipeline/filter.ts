@@ -24,7 +24,7 @@ export function detectMultiplier(name: string): number | undefined {
 }
 
 function tryCompileRegex(pattern: string | undefined, flags = 'iu'): RegExp | null {
-  if (!pattern || !pattern.trim()) return null;
+  if (!pattern?.trim()) return null;
   try {
     return new RegExp(toJsFlagRegex(pattern), flags);
   } catch {
@@ -62,8 +62,8 @@ export function filterNodes(
   for (const node of nodes) {
     const rawName = node.name;
 
-    // 1. OpenClash-Rules exclude_remarks BEFORE source prefixing
-    if (filters.excludeInfoNodes && EXCLUDE_REMARKS_RE.test(rawName)) {
+    // 1. OpenClash-Rules exclude_remarks BEFORE source prefixing (manual nodes are never info pseudo-nodes)
+    if (filters.excludeInfoNodes && !node.meta?.isManual && EXCLUDE_REMARKS_RE.test(rawName)) {
       excluded.push({ name: rawName, reason: 'info-node (exclude_remarks)' });
       continue;
     }
@@ -130,7 +130,7 @@ export function filterNodes(
     }
 
     // 6. Advanced regex
-    if (advExcludeRe && advExcludeRe.test(rawName)) {
+    if (advExcludeRe?.test(rawName)) {
       excluded.push({ name: rawName, reason: 'advanced-exclude-regex' });
       continue;
     }

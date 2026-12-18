@@ -25,16 +25,6 @@ export default defineConfig({
             // 只匹配最后一个 /node_modules/ 后的真实包路径，避免 .pnpm 对等依赖目录名（如 _react-dom@19）误命中其他 vendor 导致跨 chunk 循环引用
             const pkg = normalized.slice(nmIdx + '/node_modules/'.length);
             if (
-              pkg.startsWith('@codemirror/') ||
-              pkg.startsWith('@lezer/') ||
-              pkg.startsWith('@uiw/react-codemirror/')
-            ) {
-              return 'vendor-codemirror';
-            }
-            if (pkg.startsWith('@dnd-kit/')) {
-              return 'vendor-dnd';
-            }
-            if (
               pkg.startsWith('react-dom/') ||
               pkg.startsWith('react/') ||
               pkg.startsWith('scheduler/')

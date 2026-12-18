@@ -138,12 +138,10 @@ export async function lookupIpPurityWithCache(
       async run() {
         const apiKey =
           typeof globalThis !== 'undefined' &&
-          typeof (globalThis as { process?: { env?: Record<string, string | undefined> } }).process
-            ?.env?.IPDATA_API_KEY === 'string'
-            ? (
-                globalThis as { process?: { env?: Record<string, string | undefined> } }
-              ).process!.env!.IPDATA_API_KEY!.trim()
-            : '';
+          (
+            (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env
+              ?.IPDATA_API_KEY ?? ''
+          ).trim();
         if (apiKey) {
           const res = await fetchFn(
             `https://api.ipdata.co/${encodeURIComponent(cleanIp)}?api-key=${encodeURIComponent(apiKey)}`,

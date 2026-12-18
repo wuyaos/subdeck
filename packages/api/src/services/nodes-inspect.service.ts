@@ -169,7 +169,7 @@ export async function inspectCleanedNodes(
   if (query.onlyAi) {
     combined = combined.filter((i) => hasAiUnlock(i.health));
   }
-  if (query.keyword && query.keyword.trim()) {
+  if (query.keyword?.trim()) {
     const kw = query.keyword.trim().toLowerCase();
     combined = combined.filter(
       (i) =>

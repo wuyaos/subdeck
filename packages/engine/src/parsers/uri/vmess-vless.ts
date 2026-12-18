@@ -14,7 +14,7 @@ export function parseVmessUri(line: string, id: string): ProxyNode | null {
   const beforeHash = hashIdx >= 0 ? body.slice(0, hashIdx) : body;
   const decoded = decodeBase64Utf8(beforeHash);
 
-  if (decoded && decoded.trim().startsWith('{')) {
+  if (decoded?.trim().startsWith('{')) {
     try {
       const obj = JSON.parse(decoded) as Record<string, unknown>;
       const server = String(obj.add ?? '').trim();
@@ -109,7 +109,7 @@ export function parseVmessUri(line: string, id: string): ProxyNode | null {
 
   // Fallback: URI-style vmess://uuid@host:port?params#name
   const parts = splitStandardUri(line);
-  if (!parts || !parts.userinfo) return null;
+  if (!parts?.userinfo) return null;
   const uuid = safeDecodeStrict(parts.userinfo);
   const cipher = parts.params.get('encryption') || 'auto';
   const transport = parseTransportFromParams(parts.params);

@@ -309,7 +309,8 @@ describe('V3 Stage 2: orthogonal APIs, builtin overrides, ETag, pull log throttl
       expect(masked.profiles[0]?.token).toBe(REDACTED_SECRET_PLACEHOLDER);
 
       // Modify profile name in exported masked config and import with mode=merge
-      masked.profiles[0]!.name = 'Phone Renamed';
+      if (!masked.profiles[0]) throw new Error('Expected exported profile');
+      masked.profiles[0].name = 'Phone Renamed';
       const mergeRes = await app.request('/api/backup/config-v3/import', {
         method: 'POST',
         headers,

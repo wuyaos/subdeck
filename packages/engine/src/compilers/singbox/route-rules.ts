@@ -116,7 +116,7 @@ export function compileCustomRuleToSingbox(
     case 'PROCESS-PATH-REGEX':
       return { ...inboundField, process_path_regex: vals, ...actionFields };
     case 'GEOIP': {
-      const code = vals[0]!.trim().toLowerCase();
+      const code = (vals[0] ?? '').trim().toLowerCase();
       if (code === 'lan' || code === 'private') {
         return { ...inboundField, ip_is_private: true, ...actionFields };
       }
@@ -125,7 +125,7 @@ export function compileCustomRuleToSingbox(
       return { ...inboundField, rule_set: [tag], ...actionFields };
     }
     case 'GEOSITE': {
-      const code = vals[0]!.trim().toLowerCase();
+      const code = (vals[0] ?? '').trim().toLowerCase();
       const tag = `geosite-${code}`;
       ensureRuleSet(tag, `${MCX_SING_BASE}/geosite/${code}.srs`, 'binary');
       return { ...inboundField, rule_set: [tag], ...actionFields };

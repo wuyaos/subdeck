@@ -64,7 +64,7 @@ export function buildCleanBadgeName(input: CleanBadgeNameInput): string {
     const parts: string[] = [];
     for (const block of config.customBlocks) {
       if (block === 'flag') parts.push(flag);
-      else if (block === 'source' && showSource) parts.push(input.sourceLabel!);
+      else if (block === 'source' && showSource && input.sourceLabel) parts.push(input.sourceLabel);
       else if (block === 'region') parts.push(regionText);
       else if (block === 'index') parts.push(indexText);
       else if (block === 'multiplier' && multText) parts.push(multText);
@@ -80,9 +80,9 @@ export function buildCleanBadgeName(input: CleanBadgeNameInput): string {
 
   if (config.sourceLayout === 'prefix_bracket' && showSource) {
     head = `[${input.sourceLabel}] ${flag} ${regionText} ${indexText}`;
-  } else if (config.sourceLayout === 'suffix' && showSource) {
+  } else if (config.sourceLayout === 'suffix' && showSource && input.sourceLabel) {
     head = `${flag} ${regionText} ${indexText}`;
-    extras.push(input.sourceLabel!);
+    extras.push(input.sourceLabel);
   } else if (showSource) {
     // Default `flag_first`: 🇯🇵 花云·日本 01 · 0.5x · IEPL
     head = `${flag} ${input.sourceLabel}·${regionText} ${indexText}`;

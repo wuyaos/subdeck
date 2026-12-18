@@ -10,8 +10,8 @@ const EMOJI_STRIP_RE = /[\u{1F1E6}-\u{1F1FF}]{2}|\p{Extended_Pictographic}|\uFE0
  */
 export function splitSourcePrefix(name: string): { prefix: string; body: string } {
   const bracketMatch = name.match(LEADING_SOURCE_PREFIX_RE);
-  if (bracketMatch) {
-    const prefix = bracketMatch[1]!;
+  if (bracketMatch?.[1]) {
+    const prefix = bracketMatch[1];
     return { prefix, body: name.slice(prefix.length) };
   }
   return { prefix: '', body: name };
@@ -46,7 +46,7 @@ export function applyFlagFronting(name: string): string {
     return name;
   }
 
-  const flag = flagMatch[1]!;
+  const flag = flagMatch[1] ?? '';
   const before = body.slice(0, flagMatch.index);
   const after = body.slice(flagMatch.index + flag.length);
   const combined = `${flag} ${before}${after}`.replace(/\s{2,}/g, ' ').trim();
@@ -86,8 +86,8 @@ export function applySourcePrefix(
  */
 export function insertEmojiAfterPrefix(name: string, emoji: string): string {
   const bracketMatch = name.match(LEADING_SOURCE_PREFIX_RE);
-  if (bracketMatch) {
-    const prefix = bracketMatch[1]!;
+  if (bracketMatch?.[1]) {
+    const prefix = bracketMatch[1];
     const body = name.slice(prefix.length).trimStart();
     if (body.startsWith(emoji)) {
       return `${prefix.trimEnd()} ${body}`;
@@ -96,8 +96,8 @@ export function insertEmojiAfterPrefix(name: string, emoji: string): string {
   }
 
   const dashMatch = name.match(LEADING_DASH_PREFIX_RE);
-  if (dashMatch) {
-    const prefix = dashMatch[1]!;
+  if (dashMatch?.[1]) {
+    const prefix = dashMatch[1];
     const body = name.slice(prefix.length).trimStart();
     if (body.startsWith(emoji)) {
       return `${prefix}${body}`;

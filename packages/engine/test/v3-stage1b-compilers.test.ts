@@ -144,6 +144,140 @@ describe('V3 Stage 1B: dual-path cleaning, dedupIp, and onlyQuality pool filteri
     expect(globalRes.cleaningSource).toBe('global');
     expect(globalRes.stats.survivingNodeCount).toBe(1);
   });
+
+  it('does not falsely block multiplier-annotated real nodes (3x流量) or ISP/Premium nodes as info_node', () => {
+    const infoNode = makeNode({ id: 'info-1', name: '剩余流量：100GB', server: 'info.example.com' });
+    const sg3x = makeNode({ id: 'sg-1', name: '🇸🇬SG高倍01 3x流量', server: 'sg1.example.com' });
+    const twResi = makeNode({
+      id: 'tw-1',
+      name: '🇹🇼TW高倍家宽01 3x流量 IEPL',
+      server: 'tw1.example.com',
+    });
+    const usIsp = makeNode({ id: 'us-1', name: '🇺🇸 美国 ISP 住宅 01', server: 'us1.example.com' });
+    const res = runInPlaceCleaning([infoNode, sg3x, twResi, usIsp], {
+      ...DEFAULT_IN_PLACE_CLEANING_CONFIG,
+      stripInfoNodes: true,
+      maxRate: 0,
+      renameStyle: 'raw',
+    });
+    expect(res.available.map((n) => n.id)).toEqual(['sg-1', 'tw-1', 'us-1']);
+    expect(res.blocked).toHaveLength(1);
+    expect(res.blocked[0]?.node.id).toBe('info-1');
+    expect(res.blocked[0]?.reason).toBe('info_node');
+  });
+
+  it('aligns mihomo-js override script with global cleaningConfig when cleaningSource is global', () => {
+    const ir: TemplateIRv1 = {
+      ...YOUKO_STANDARD_TEMPLATE_IR,
+      nodePipeline: {
+        ...YOUKO_STANDARD_TEMPLATE_IR.nodePipeline,
+        filters: {
+          ...YOUKO_STANDARD_TEMPLATE_IR.nodePipeline.filters,
+          // Legacy template disables info-node stripping, while global cleaning enables it
+          excludeInfoNodes: false,
+        },
+        rename: {
+          ...YOUKO_STANDARD_TEMPLATE_IR.nodePipeline.rename,
+          preset: 'clean_badges',
+        },
+      },
+    };
+
+    const nDead = makeNode({ id: 'dead', name: '🇯🇵 JP Dead', server: 'dead.example.com' });
+    const nDup1 = makeNode({ id: 'dup1', name: '🇯🇵 JP 01', server: 'jp1.example.com' });
+    const nDup2 = makeNode({ id: 'dup2', name: '🇯🇵 JP 02', server: 'jp2.example.com' });
+    const nHighRate = makeNode({
+      id: 'hi',
+      name: '🇸🇬SG高倍01 3x流量',
+      server: 'sg3x.example.com',
+    });
+    const nInfo = makeNode({ id: 'info', name: '剩余流量：100GB', server: 'info.example.com' });
+    const nHk = makeNode({ id: 'hk', name: '🇭🇰 HK 01', server: 'hk1.example.com' });
+
+    const healthMap = new Map<string, NodeHealthDto>([
+      [computeNodeHealthKey(nDead), makeHealth(nDead, { alive: false, exitIp: '9.9.9.9' })],
+      [
+        computeNodeHealthKey(nDup1),
+        makeHealth(nDup1, {
+          alive: true,
+          exitIp: '1.1.1.1',
+          exitRegion: 'JP',
+          ispType: 'residential',
+          checks: { openai: { ok: true, badge: 'GPT⁺', detail: 'ok' } },
+        }),
+      ],
+      [
+        computeNodeHealthKey(nDup2),
+        makeHealth(nDup2, { alive: true, exitIp: '1.1.1.1', exitRegion: 'JP' }),
+      ],
+      [computeNodeHealthKey(nHk), makeHealth(nHk, { alive: true, exitIp: '2.2.2.2', exitRegion: 'HK' })],
+    ]);
+
+    const compiled = compileTemplate({
+      ir,
+      nodes: [nDead, nDup1, nDup2, nHighRate, nInfo, nHk],
+      target: 'mihomo-js',
+      mode: 'preview',
+      nodeHealthMap: healthMap,
+      cleaningConfig: {
+        ...DEFAULT_IN_PLACE_CLEANING_CONFIG,
+        stripInfoNodes: true,
+        stripDeadNodes: true,
+        dedupIp: true,
+        maxRate: 2,
+        regions: ['JP', 'SG'],
+        renameStyle: 'region_quality',
+      },
+    });
+
+    expect(compiled.cleaningSource).toBe('global');
+    expect(compiled.content).toContain('"cleaningSource": "global"');
+    expect(compiled.content).toContain('"cleaningConfig"');
+    expect(compiled.content).not.toContain('"nodePipeline"');
+
+    const runner = new Function(`${compiled.content}\nreturn main;`);
+    const mainFn = runner() as (cfg: Record<string, unknown>) => {
+      proxies: Array<{ name: string; server: string }>;
+    };
+
+    const out = mainFn({
+      proxies: [
+        { name: '剩余流量：100GB', type: 'vless', server: 'info.example.com', port: 443 },
+        { name: '🇸🇬SG高倍01 3x流量', type: 'vless', server: 'sg3x.example.com', port: 443 },
+        { name: '🇭🇰 HK 01', type: 'vless', server: 'hk1.example.com', port: 443 },
+        { name: '🇯🇵 JP Dead', type: 'vless', server: 'dead.example.com', port: 443 },
+        { name: '🇯🇵 JP 01', type: 'vless', server: 'jp1.example.com', port: 443 },
+        { name: '🇯🇵 JP 02', type: 'vless', server: 'jp2.example.com', port: 443 },
+      ],
+    });
+
+    // info stripped, 3x > maxRate(2) stripped, HK outside regions(['JP','SG']) stripped,
+    // dead stripped via healthIndex, JP 02 deduped by shared exitIp 1.1.1.1 -> only JP 01 survives with quality badges!
+    expect(out.proxies).toHaveLength(1);
+    expect(out.proxies[0]?.server).toBe('jp1.example.com');
+    expect(out.proxies[0]?.name).toContain('家宽');
+    expect(out.proxies[0]?.name).toContain('GPT⁺');
+
+    // Minimal renameStyle must NOT append quality badges
+    const minimalCompiled = compileTemplate({
+      ir,
+      nodes: [nDup1],
+      target: 'mihomo-js',
+      mode: 'preview',
+      nodeHealthMap: healthMap,
+      cleaningConfig: {
+        ...DEFAULT_IN_PLACE_CLEANING_CONFIG,
+        renameStyle: 'minimal',
+      },
+    });
+    const minMain = new Function(`${minimalCompiled.content}\nreturn main;`)() as (
+      cfg: Record<string, unknown>,
+    ) => { proxies: Array<{ name: string }> };
+    const minOut = minMain({
+      proxies: [{ name: '🇯🇵   JP   01', type: 'vless', server: 'jp1.example.com', port: 443 }],
+    });
+    expect(minOut.proxies[0]?.name).toBe('🇯🇵 JP 01');
+  });
 });
 
 describe('V3 Stage 1B: excludedItems, unified ruleOrder, rules-flat, and shadowrocket-conf', () => {

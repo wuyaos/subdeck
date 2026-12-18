@@ -67,7 +67,7 @@ export async function handleSubRequest(c: Context<AppHonoEnv>, deps: AppDeps): P
   const tokenHash = await sha256Hex(token);
   const profile = await store.profiles.getProfileByTokenHash(tokenHash);
 
-  if (!profile || profile.enabled !== 1) {
+  if (profile?.enabled !== 1) {
     return c.text('Not Found', 404);
   }
 

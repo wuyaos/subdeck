@@ -64,7 +64,8 @@ describe('Parsers: 9 Protocols, Roundtrip, Userinfo & UA Detection', () => {
     for (const node of parsed.nodes) {
       const encoded = encodeProxyUri(node);
       expect(encoded).toBeTruthy();
-      const reparsed = parseProxyUri(encoded!, node.id);
+      if (!encoded) throw new Error('Expected encoded URI');
+      const reparsed = parseProxyUri(encoded, node.id);
       expect(reparsed?.protocol).toBe(node.protocol);
       expect(reparsed?.server).toBe(node.server);
       expect(reparsed?.port).toBe(node.port);

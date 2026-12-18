@@ -21,11 +21,11 @@ describe('Clash Ruleset -> Sing-box v3 JSON Converter', () => {
       expect(res.droppedByType['URL-REGEX']).toBe(4);
       expect(res.warnings.some((w) => w.includes('URL-REGEX'))).toBe(true);
 
-      const domainRule = res.json.rules.find((rule) => rule.domain_suffix)!;
-      const ipRule = res.json.rules.find((rule) => rule.ip_cidr)!;
-      expect(Array.isArray(domainRule.domain_suffix)).toBe(true);
-      expect(ipRule.ip_cidr as string[]).toContain('1.1.1.1/32');
-      expect(ipRule.ip_cidr as string[]).toContain('8.8.8.8/32');
+      const domainRule = res.json.rules.find((rule) => rule.domain_suffix);
+      const ipRule = res.json.rules.find((rule) => rule.ip_cidr);
+      expect(Array.isArray(domainRule?.domain_suffix)).toBe(true);
+      expect(ipRule?.ip_cidr as string[]).toContain('1.1.1.1/32');
+      expect(ipRule?.ip_cidr as string[]).toContain('8.8.8.8/32');
       expect(res.json.rules.every((rule) => Object.keys(rule).length === 1)).toBe(true);
     },
   );
@@ -39,12 +39,12 @@ describe('Clash Ruleset -> Sing-box v3 JSON Converter', () => {
       expect(res.json.version).toBe(3);
       expect(res.droppedByType).toEqual({});
 
-      const packageRule = res.json.rules.find((rule) => rule.package_name)!;
-      const processRule = res.json.rules.find((rule) => rule.process_name)!;
-      expect(packageRule.package_name as string[]).toContain('com.seeyon.cmp');
-      expect(processRule.process_name as string[]).toContain('Weixin.exe');
-      expect(processRule.process_name as string[]).toContain('mosdns');
-      expect(processRule.process_name as string[]).not.toContain('com.seeyon.cmp');
+      const packageRule = res.json.rules.find((rule) => rule.package_name);
+      const processRule = res.json.rules.find((rule) => rule.process_name);
+      expect(packageRule?.package_name as string[]).toContain('com.seeyon.cmp');
+      expect(processRule?.process_name as string[]).toContain('Weixin.exe');
+      expect(processRule?.process_name as string[]).toContain('mosdns');
+      expect(processRule?.process_name as string[]).not.toContain('com.seeyon.cmp');
       expect(res.json.rules.every((rule) => Object.keys(rule).length === 1)).toBe(true);
     },
   );

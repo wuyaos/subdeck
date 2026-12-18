@@ -30,8 +30,8 @@ export function decodeBase64Utf8(input: string): string | null {
 export function encodeBase64Utf8(input: string): string {
   const bytes = textEncoder.encode(input);
   let bin = '';
-  for (let i = 0; i < bytes.length; i += 1) {
-    bin += String.fromCharCode(bytes[i]!);
+  for (const byte of bytes) {
+    bin += String.fromCharCode(byte);
   }
   return btoa(bin);
 }

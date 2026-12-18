@@ -190,7 +190,7 @@ function buildMultiportVariant(params: {
   return {
     ...base,
     groups: [
-      base.groups[0]!,
+      ...base.groups.slice(0, 1),
       PORT_17890_AI_GROUP,
       PORT_17890_PROXY_GROUP,
       PORT_17890_SCRAPER_JP_GROUP,

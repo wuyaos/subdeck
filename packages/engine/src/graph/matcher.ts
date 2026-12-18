@@ -6,7 +6,7 @@ import { detectMultiplier, toJsFlagRegex } from '../pipeline/filter';
 const MAJOR_REGIONS = new Set(['CN', 'HK', 'MO', 'TW', 'SG', 'JP', 'US']);
 
 function compileOptionalRegex(pattern: string | undefined): RegExp | null {
-  if (!pattern || !pattern.trim()) return null;
+  if (!pattern?.trim()) return null;
   try {
     return new RegExp(toJsFlagRegex(pattern), 'u');
   } catch {
@@ -117,7 +117,7 @@ export function matchNode(
 
   if (matcher.rawExcludeRegex) {
     const re = compileOptionalRegex(matcher.rawExcludeRegex);
-    if (re && re.test(node.name)) {
+    if (re?.test(node.name)) {
       return false;
     }
   }

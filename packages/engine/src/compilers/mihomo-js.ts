@@ -1,3 +1,4 @@
+import { EXCLUDE_REMARKS } from '@subdeck/shared';
 import yaml from 'yaml';
 import { scoreNodeQuality } from '../graph/matcher';
 import type { ResolvedCompilePlan } from '../graph/types';
@@ -118,10 +119,15 @@ export const mihomoJsCompiler: CompilerPlugin = {
     }
 
     // Build compact inline quality dictionary keyed by server:port:protocol (pure sync JS, zero crypto)
-    let healthIndex: Record<string, [number, number, string[]]> | undefined;
+    // Index both inputNodes (including probed dead/deduped nodes) and resolved plan.nodes so client-side
+    // global cleaning can enforce stripDeadNodes and exit-IP dedup faithfully.
+    let healthIndex:
+      | Record<string, [number, number, string[], string | null, string | null]>
+      | undefined;
     if (plan.nodeHealthMap && plan.nodeHealthMap.size > 0) {
-      const idx: Record<string, [number, number, string[]]> = {};
-      for (const node of plan.nodes) {
+      const idx: Record<string, [number, number, string[], string | null, string | null]> = {};
+      const sourceNodes = plan.inputNodes && plan.inputNodes.length > 0 ? plan.inputNodes : plan.nodes;
+      for (const node of sourceNodes) {
         const h = plan.nodeHealthMap.get(computeNodeHealthKey(node));
         if (!h) continue;
         const key = `${node.server.trim().toLowerCase()}:${node.port}:${node.protocol}`;
@@ -137,7 +143,13 @@ export const mihomoJsCompiler: CompilerPlugin = {
           const c = h.checks[id];
           if (c?.ok && c.badge && !badges.includes(c.badge)) badges.push(c.badge);
         }
-        idx[key] = [h.alive ? 1 : 0, score, badges.slice(0, 4)];
+        idx[key] = [
+          h.alive ? 1 : 0,
+          score,
+          badges.slice(0, 4),
+          h.exitIp?.trim().toLowerCase() || null,
+          h.exitRegion?.trim().toUpperCase() || null,
+        ];
       }
       if (Object.keys(idx).length > 0) {
         healthIndex = idx;
@@ -145,9 +157,13 @@ export const mihomoJsCompiler: CompilerPlugin = {
     }
 
     const templateName = plan.ir.meta.name.replace(/\*\//g, '* /');
+    const useGlobalCleaning = plan.cleaningSource === 'global' && Boolean(plan.cleaningConfig);
     const payload = {
+      cleaningSource: plan.cleaningSource,
+      ...(useGlobalCleaning
+        ? { cleaningConfig: plan.cleaningConfig }
+        : { nodePipeline: plan.ir.nodePipeline }),
       baseFields,
-      nodePipeline: plan.ir.nodePipeline,
       dns,
       sniffer,
       proxyGroups,
@@ -161,13 +177,163 @@ export const mihomoJsCompiler: CompilerPlugin = {
     const script = `/**
  * SubDeck Mihomo JS Override Script
  * Template: ${templateName}
+ * Cleaning Source: ${plan.cleaningSource}
  * Compatible with: Mihomo Party / Clash Verge Rev / OpenClash
  * Note: Reuses your client subscription's existing config.proxies without embedding node credentials.
  */
 
 const SUBDECK_OVERRIDE = ${JSON.stringify(payload, null, 2)};
 
-const INFO_NODE_REGEX = /剩余|流量|到期|过期|重置|官网|网址|订阅|套餐|Expire|Traffic|Reset|Data Left|Remain:/i;
+const INFO_NODE_REGEX = new RegExp(${JSON.stringify(EXCLUDE_REMARKS.pattern)}, ${JSON.stringify(EXCLUDE_REMARKS.flags)});
+const MULTIPLIER_SUFFIX_RE = /(?<![a-zA-Z0-9.])(\\d+(?:\\.\\d+)?)\\s*(?:[xX×]|倍)(?![a-zA-Z0-9])/;
+const MULTIPLIER_PREFIX_RE = /(?<![a-zA-Z0-9])[xX×]\\s*(\\d+(?:\\.\\d+)?)(?![a-zA-Z0-9.])/;
+const FLAG_EMOJI_RE = /[\\u{1F1E6}-\\u{1F1FF}]{2}/u;
+const REGION_TOKEN_RULES = [
+  ['HK', /香港|\\bHKG?\\b/i],
+  ['TW', /台湾|台灣|\\bTWN?\\b/i],
+  ['JP', /日本|东京|大阪|\\bJPN?\\b/i],
+  ['SG', /新加坡|狮城|獅城|\\bSGP?\\b/i],
+  ['US', /美国|美國|洛杉矶|圣何塞|硅谷|\\bUSA?\\b/i],
+  ['KR', /韩国|韓國|首尔|\\bKOR?\\b|\\bKR\\b/i],
+  ['GB', /英国|英國|伦敦|\\bGBR?\\b|\\bUK\\b|\\bGB\\b/i],
+  ['DE', /德国|德國|法兰克福|\\bDEU?\\b|\\bDE\\b/i],
+  ['FR', /法国|法國|巴黎|\\bFRA?\\b|\\bFR\\b/i],
+  ['CA', /加拿大|温哥华|多伦多|\\bCAN?\\b|\\bCA\\b/i],
+  ['AU', /澳大利亚|澳洲|悉尼|\\bAUS?\\b|\\bAU\\b/i],
+  ['NL', /荷兰|荷蘭|阿姆斯特丹|\\bNLD?\\b|\\bNL\\b/i],
+  ['IN', /印度|孟买|\\bIND\\b/i],
+];
+
+function detectMultiplier(name) {
+  const m1 = String(name || '').match(MULTIPLIER_SUFFIX_RE);
+  if (m1) {
+    const val = Number(m1[1]);
+    if (Number.isFinite(val) && val > 0) return val;
+  }
+  const m2 = String(name || '').match(MULTIPLIER_PREFIX_RE);
+  if (m2) {
+    const val = Number(m2[1]);
+    if (Number.isFinite(val) && val > 0) return val;
+  }
+  return undefined;
+}
+
+function detectProxyRegion(name, healthEntry) {
+  const text = String(name || '');
+  const flagMatch = text.match(FLAG_EMOJI_RE);
+  if (flagMatch) {
+    const cps = Array.from(flagMatch[0], (ch) => ch.codePointAt(0) - 0x1f1e6 + 65);
+    if (cps.length === 2 && cps.every((c) => c >= 65 && c <= 90)) {
+      const code = String.fromCharCode(cps[0], cps[1]);
+      return code === 'UM' ? 'US' : code;
+    }
+  }
+  for (let i = 0; i < REGION_TOKEN_RULES.length; i += 1) {
+    if (REGION_TOKEN_RULES[i][1].test(text)) return REGION_TOKEN_RULES[i][0];
+  }
+  if (healthEntry && typeof healthEntry[4] === 'string' && healthEntry[4]) {
+    return healthEntry[4].toUpperCase();
+  }
+  return '';
+}
+
+function proxyHealthKey(p) {
+  return String(p.server || '').trim().toLowerCase() + ':' + p.port + ':' + String(p.type || '').toLowerCase();
+}
+
+function disambiguateNames(list) {
+  const counts = new Map();
+  return list.map((p) => {
+    const c = (counts.get(p.name) || 0) + 1;
+    counts.set(p.name, c);
+    return c === 1 ? p : Object.assign({}, p, { name: p.name + ' #' + c });
+  });
+}
+
+function cleanClientProxiesGlobal(config, cfg, healthIndex) {
+  if (!cfg || !Array.isArray(config.proxies)) return;
+  let list = config.proxies.filter((p) => p && typeof p.name === 'string');
+
+  // 1. Strip info / pseudo nodes
+  if (cfg.stripInfoNodes) {
+    list = list.filter((p) => !INFO_NODE_REGEX.test(p.name));
+  }
+
+  // 2. Multiplier cap (maxRate > 0)
+  if (typeof cfg.maxRate === 'number' && cfg.maxRate > 0) {
+    list = list.filter((p) => {
+      const mult = detectMultiplier(p.name);
+      return mult === undefined || mult <= cfg.maxRate;
+    });
+  }
+
+  // 3. Region allowlist
+  if (Array.isArray(cfg.regions) && cfg.regions.length > 0) {
+    const allow = new Set(cfg.regions.map((r) => String(r).trim().toUpperCase()).filter(Boolean));
+    if (allow.size > 0) {
+      list = list.filter((p) => {
+        const entry = healthIndex ? healthIndex[proxyHealthKey(p)] : undefined;
+        const region = detectProxyRegion(p.name, entry);
+        return Boolean(region && allow.has(region));
+      });
+    }
+  }
+
+  // 4. Strip confirmed dead nodes (with empty-guard so client never ends up with 0 proxies when healthIndex lags)
+  if (cfg.stripDeadNodes && healthIndex) {
+    const aliveOnly = list.filter((p) => {
+      const entry = healthIndex[proxyHealthKey(p)];
+      return !entry || entry[0] === 1;
+    });
+    if (aliveOnly.length > 0) {
+      list = aliveOnly;
+    }
+  }
+
+  // 5. Exit-IP deduplication (unprobed / null exitIp falls back to server:port:type and never collides)
+  if (cfg.dedupIp && list.length > 1) {
+    const seen = new Set();
+    const out = [];
+    for (const p of list) {
+      const entry = healthIndex ? healthIndex[proxyHealthKey(p)] : undefined;
+      const exitIp = entry && typeof entry[3] === 'string' && entry[3] ? entry[3] : '';
+      const key = exitIp ? 'exit:' + exitIp : 'endpoint:' + proxyHealthKey(p);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(p);
+    }
+    list = out;
+  }
+
+  // 6. Sort golden nodes to the top when healthIndex is present (stable tie-break by original index)
+  if (healthIndex && list.length > 1) {
+    const scored = list.map((p, idx) => {
+      const entry = healthIndex[proxyHealthKey(p)];
+      return { p, idx, score: entry ? entry[1] : 10, badges: entry ? entry[2] : [] };
+    });
+    scored.sort((a, b) => (b.score !== a.score ? b.score - a.score : a.idx - b.idx));
+    list = scored.map((s) => s.p);
+  }
+
+  // 7. Naming style alignment (raw | minimal | region_quality)
+  const style = cfg.renameStyle || 'region_quality';
+  if (style !== 'raw') {
+    list = list.map((p) => {
+      let nextName = String(p.name || '').replace(/\\s+/g, ' ').trim();
+      if (style === 'region_quality' && healthIndex) {
+        const entry = healthIndex[proxyHealthKey(p)];
+        const badges = entry && Array.isArray(entry[2]) ? entry[2] : [];
+        const missing = badges.filter((b) => !nextName.includes(b));
+        if (missing.length > 0) {
+          nextName = nextName + ' · ' + missing.join(' ');
+        }
+      }
+      return nextName === p.name ? p : Object.assign({}, p, { name: nextName });
+    });
+  }
+
+  config.proxies = disambiguateNames(list);
+}
 
 function cleanClientProxies(config, pipeline) {
   if (!pipeline || !Array.isArray(config.proxies)) return;
@@ -221,7 +387,7 @@ function cleanClientProxies(config, pipeline) {
         }
       }
       if (rename.normalizeWhitespace) {
-        nextName = nextName.replace(/\s+/g, ' ').trim();
+        nextName = nextName.replace(/\\s+/g, ' ').trim();
       }
       return nextName === p.name ? p : Object.assign({}, p, { name: nextName });
     });
@@ -248,12 +414,7 @@ function cleanClientProxies(config, pipeline) {
 
   // Deduplicate duplicate display names
   if (rename.dedupNodeNames) {
-    const counts = new Map();
-    list = list.map((p) => {
-      const c = (counts.get(p.name) || 0) + 1;
-      counts.set(p.name, c);
-      return c === 1 ? p : Object.assign({}, p, { name: p.name + ' #' + c });
-    });
+    list = disambiguateNames(list);
   }
 
   config.proxies = list;
@@ -261,9 +422,8 @@ function cleanClientProxies(config, pipeline) {
 
 function applyInlineHealth(config, healthIndex, pipeline) {
   if (!healthIndex || !Array.isArray(config.proxies) || config.proxies.length === 0) return;
-  const keyOf = (p) => String(p.server || '').trim().toLowerCase() + ':' + p.port + ':' + String(p.type || '').toLowerCase();
   const scored = config.proxies.map((p, idx) => {
-    const entry = healthIndex[keyOf(p)];
+    const entry = healthIndex[proxyHealthKey(p)];
     return { p, idx, alive: entry ? entry[0] : 1, score: entry ? entry[1] : 10, badges: entry ? entry[2] : [] };
   });
 
@@ -286,9 +446,13 @@ function applyInlineHealth(config, healthIndex, pipeline) {
 function main(config) {
   if (!config || typeof config !== 'object') return config;
 
-  // 0. Clean client subscription proxies using template nodePipeline + inline quality dict
-  cleanClientProxies(config, SUBDECK_OVERRIDE.nodePipeline);
-  applyInlineHealth(config, SUBDECK_OVERRIDE.healthIndex, SUBDECK_OVERRIDE.nodePipeline);
+  // 0. Clean client subscription proxies using global cleaningConfig (V3) or legacy template nodePipeline
+  if (SUBDECK_OVERRIDE.cleaningSource === 'global' && SUBDECK_OVERRIDE.cleaningConfig) {
+    cleanClientProxiesGlobal(config, SUBDECK_OVERRIDE.cleaningConfig, SUBDECK_OVERRIDE.healthIndex);
+  } else {
+    cleanClientProxies(config, SUBDECK_OVERRIDE.nodePipeline);
+    applyInlineHealth(config, SUBDECK_OVERRIDE.healthIndex, SUBDECK_OVERRIDE.nodePipeline);
+  }
 
   // 1. Base & DNS / Sniffer overrides (when enabled in template)
   for (const [k, v] of Object.entries(SUBDECK_OVERRIDE.baseFields || {})) {

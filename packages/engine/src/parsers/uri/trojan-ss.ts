@@ -18,8 +18,7 @@ function parsePluginString(rawPlugin: string): {
     .filter(Boolean);
   const plugin = parts[0] ?? rawPlugin;
   const pluginOpts: Record<string, unknown> = {};
-  for (let i = 1; i < parts.length; i += 1) {
-    const part = parts[i]!;
+  for (const part of parts.slice(1)) {
     const eqIdx = part.indexOf('=');
     if (eqIdx > 0) {
       const k = part.slice(0, eqIdx).trim();
@@ -72,7 +71,7 @@ export function parseSsUri(line: string, id: string): ProxyNode | null {
     const decodedUser = userPart.includes(':')
       ? safeDecodeStrict(userPart)
       : decodeBase64Utf8(userPart);
-    if (!decodedUser || !decodedUser.includes(':')) return null;
+    if (!decodedUser?.includes(':')) return null;
     const colonIdx = decodedUser.indexOf(':');
     cipher = decodedUser.slice(0, colonIdx);
     password = decodedUser.slice(colonIdx + 1);

@@ -97,7 +97,7 @@ export function extractLineTags(rawName: string): string[] {
  * Convert an ISO-3166 alpha-2 code (e.g. `JP`) to its regional flag emoji (`🇯🇵`).
  */
 export function iso2ToFlagEmoji(iso2: string | undefined): string {
-  if (!iso2 || iso2.length !== 2) return '🌐';
+  if (iso2?.length !== 2) return '🌐';
   const upper = iso2.toUpperCase();
   if (!/^[A-Z]{2}$/.test(upper)) return '🌐';
   const base = 0x1f1e6;

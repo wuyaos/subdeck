@@ -48,7 +48,7 @@ export function runEmptyGroupGuard(
     }
   }
 
-  const pruneGroup = (id: string, group: ProxyGroupSpec, message: string) => {
+  const pruneGroup = (id: string, _group: ProxyGroupSpec, message: string) => {
     if (prunedGroupIds.has(id)) return false;
     prunedGroupIds.add(id);
     membersByGroupId.delete(id);

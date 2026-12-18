@@ -17,7 +17,7 @@ export function matchSingleRuleLine(type: string, value: string, q: ParsedQuery)
     case 'DOMAIN-SUFFIX':
       return Boolean(q.domain && (q.domain === vLower || q.domain.endsWith(`.${vLower}`)));
     case 'DOMAIN-KEYWORD':
-      return Boolean(q.domain && q.domain.includes(vLower));
+      return Boolean(q.domain?.includes(vLower));
     case 'DOMAIN-REGEX':
     case 'URL-REGEX':
       if (!q.domain && !q.raw) return false;
@@ -95,8 +95,8 @@ export function matchRuleSetText(
     }
 
     // classical
-    const parts = cleaned.split(',').map((p) => p.trim());
-    if (parts.length >= 2 && matchSingleRuleLine(parts[0]!, parts[1]!, q)) {
+    const [ruleType, ruleValue] = cleaned.split(',').map((p) => p.trim());
+    if (ruleType && ruleValue && matchSingleRuleLine(ruleType, ruleValue, q)) {
       return cleaned;
     }
   }

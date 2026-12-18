@@ -115,7 +115,7 @@ describe('Compiled output rule-source mirror integration', () => {
       expect(p.url).toMatch(/^https:\/\/testingcf\.jsdelivr\.net\/gh\//);
     }
 
-    const iconsWithUrl = doc['proxy-groups'].filter((g) => Boolean(g.icon)).map((g) => g.icon!);
+    const iconsWithUrl = doc['proxy-groups'].flatMap((g) => (g.icon ? [g.icon] : []));
     expect(iconsWithUrl.length).toBeGreaterThan(0);
     for (const iconUrl of iconsWithUrl) {
       expect(iconUrl).not.toContain('testingcf.jsdelivr.net');

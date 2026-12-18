@@ -50,7 +50,8 @@ function parseUriLines(text: string, idPrefix: string): { nodes: ProxyNode[]; wa
   const warnings: string[] = [];
 
   for (let i = 0; i < lines.length; i += 1) {
-    const line = lines[i]!;
+    const line = lines[i];
+    if (line === undefined) continue;
     const parsed = parseProxyUri(line, `${idPrefix}:${i}`);
     if (parsed) {
       nodes.push(parsed);

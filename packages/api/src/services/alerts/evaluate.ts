@@ -109,9 +109,8 @@ async function evaluateGoldenNodes(
   const store = resolveStore(deps);
   const allProfiles = await store.profiles.listAllProfiles();
   const accessed = allProfiles.filter((p) => p.enabled === 1 && p.lastAccessAt !== null);
-  if (accessed.length === 0) return null;
-
-  let primary = accessed[0]!;
+  let primary = accessed[0];
+  if (!primary) return null;
   for (const candidate of accessed) {
     const cLast = candidate.lastAccessAt ?? 0;
     const pLast = primary.lastAccessAt ?? 0;

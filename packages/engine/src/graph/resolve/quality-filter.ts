@@ -85,7 +85,8 @@ export function computeTransitiveHitCounts(
   const visiting = new Set<string>();
 
   function countGroup(groupId: string): number {
-    if (counts.has(groupId)) return counts.get(groupId)!;
+    const cached = counts.get(groupId);
+    if (cached !== undefined) return cached;
     if (visiting.has(groupId)) return 0;
     visiting.add(groupId);
 
