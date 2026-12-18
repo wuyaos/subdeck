@@ -10,7 +10,7 @@ import {
 } from '@subdeck/shared';
 import { describe, expect, it } from 'vitest';
 import yaml from 'yaml';
-import { compileTemplate } from '../src';
+import { compileTemplate, extractUpstreamQualityTags } from '../src';
 
 const SAMPLE_NODES: ProxyNode[] = [
   {
@@ -143,14 +143,23 @@ describe('Multi-Port Routing (portBindings) compilation', () => {
     const directIdx = routeRules.findIndex(
       (r) => Array.isArray(r.inbound) && r.inbound.includes('in-port-direct-node'),
     );
-    const privateIdx = routeRules.findIndex((r) => r.ip_is_private === true);
+    const aiPrivIdx = routeRules.findIndex(
+      (r) =>
+        Array.isArray(r.inbound) &&
+        r.inbound.includes('in-port-ai') &&
+        r.ip_is_private === true &&
+        r.outbound === 'direct',
+    );
     const aiCnIdx = routeRules.findIndex(
       (r) =>
-        Array.isArray(r.inbound) && r.inbound.includes('in-port-ai') && r.outbound === 'direct',
+        Array.isArray(r.inbound) &&
+        r.inbound.includes('in-port-ai') &&
+        Array.isArray(r.rule_set) &&
+        r.outbound === 'direct',
     );
     expect(directIdx).toBeGreaterThan(-1);
-    expect(directIdx).toBeLessThan(privateIdx);
-    expect(aiCnIdx).toBeGreaterThan(privateIdx);
+    expect(aiPrivIdx).toBeGreaterThan(directIdx);
+    expect(aiCnIdx).toBeGreaterThan(aiPrivIdx);
   });
 
   it('emits PORT_BINDINGS_UNSUPPORTED info diagnostic on non-multi-port clients', () => {
@@ -320,7 +329,7 @@ describe('Multi-Port Routing (portBindings) compilation', () => {
         ),
       ).toBe(true);
 
-      // 2. ai-isolated-single: single 17890 AI direct-proxy port
+      // 2. ai-isolated-single: single 17890 AI port with LAN/CN bypass via sub-rules
       const singleMihomo = compileTemplate({
         target: 'mihomo',
         mode: 'preview',
@@ -329,13 +338,17 @@ describe('Multi-Port Routing (portBindings) compilation', () => {
         queryOverrides: { multiPortPack: 'ai-isolated-single' },
       });
       const singleDoc = yaml.parse(singleMihomo.content) as {
-        listeners?: Array<{ port: number; proxy?: string }>;
+        listeners?: Array<{ port: number; rule?: string; proxy?: string }>;
         'sub-rules'?: Record<string, string[]>;
         'proxy-groups': Array<{ name: string }>;
+        sniffer?: { enable: boolean };
       };
+      expect(singleDoc.sniffer?.enable).toBe(true);
       expect(singleDoc.listeners?.map((l) => l.port)).toEqual([17890]);
-      expect(singleDoc.listeners?.[0]?.proxy).toContain('17890-AI');
-      expect(singleDoc['sub-rules']).toBeUndefined();
+      expect(singleDoc.listeners?.[0]?.rule).toBe('sub-port-ai');
+      const singleSub = singleDoc['sub-rules']?.['sub-port-ai'] ?? [];
+      expect(singleSub.some((r) => r.includes('DIRECT'))).toBe(true);
+      expect(singleSub[singleSub.length - 1]).toContain('17890-AI');
       expect(singleDoc['proxy-groups'][singleDoc['proxy-groups'].length - 1]?.name).toContain(
         '17890-AI',
       );
@@ -349,11 +362,28 @@ describe('Multi-Port Routing (portBindings) compilation', () => {
       });
       const singleSbDoc = JSON.parse(singleSb.content) as {
         inbounds: Array<{ tag: string; listen_port?: number }>;
+        route: { rules: Array<{ inbound?: string[]; ip_is_private?: boolean; outbound?: string }> };
       };
       expect(
         singleSbDoc.inbounds.some((i) => i.tag === 'in-port-ai' && i.listen_port === 17890),
       ).toBe(true);
       expect(singleSbDoc.inbounds.some((i) => i.listen_port === 27890)).toBe(false);
+      // Verify per-port ip_is_private direct rule comes BEFORE in-port-ai proxy routing
+      const privIdx = singleSbDoc.route.rules.findIndex(
+        (r) =>
+          Array.isArray(r.inbound) &&
+          r.inbound.includes('in-port-ai') &&
+          r.ip_is_private === true &&
+          r.outbound === 'direct',
+      );
+      const aiProxyIdx = singleSbDoc.route.rules.findIndex(
+        (r) =>
+          Array.isArray(r.inbound) &&
+          r.inbound.includes('in-port-ai') &&
+          r.outbound?.includes('17890-AI'),
+      );
+      expect(privIdx).toBeGreaterThan(-1);
+      expect(aiProxyIdx).toBeGreaterThan(privIdx);
     }
 
     // 3. multiPortPack: 'none' strips Tier 5 port groups & listeners from a multi-port preset
@@ -388,5 +418,128 @@ describe('Multi-Port Routing (portBindings) compilation', () => {
     };
     expect(disabledDoc.listeners).toBeUndefined();
     expect(disabledDoc['sub-rules']).toBeUndefined();
+  });
+
+  it('reuses native binary CN providers in Mihomo sub-rules and resolves Sing-box singboxApprox on OpenClash multiport', () => {
+    const mcxDual = compileTemplate({
+      target: 'mihomo',
+      mode: 'preview',
+      ir: METACUBEX_MODERN_TEMPLATE_IR,
+      nodes: SAMPLE_NODES,
+      queryOverrides: { multiPortPack: 'ai-scraper-dual' },
+    });
+    const mcxDoc = yaml.parse(mcxDual.content) as {
+      'sub-rules': Record<string, string[]>;
+      'proxy-groups': Array<{ name: string }>;
+    };
+    const sub = mcxDoc['sub-rules']['sub-port-ai'] ?? [];
+    expect(sub).toContain('RULE-SET,mcx-cn,DIRECT,no-resolve');
+    expect(sub).toContain('RULE-SET,mcx-cn-ip,DIRECT,no-resolve');
+    expect(sub).not.toContain('GEOSITE,CN,DIRECT');
+    expect(mcxDoc['proxy-groups'].some((g) => g.name.includes('17890-刮削'))).toBe(false);
+
+    const ocSb = compileTemplate({
+      target: 'singbox',
+      mode: 'preview',
+      ir: OPENCLASH_MULTIPORT_TEMPLATE_IR,
+      nodes: SAMPLE_NODES,
+    });
+    const ocSbDoc = JSON.parse(ocSb.content) as {
+      outbounds: Array<{ tag: string; type: string; tolerance?: number }>;
+      route: { rules: Array<{ inbound?: string[]; rule_set?: string[]; outbound?: string }> };
+    };
+    const aiRule = ocSbDoc.route.rules.find(
+      (r) =>
+        Array.isArray(r.inbound) &&
+        r.inbound.includes('in-port-ai') &&
+        r.outbound?.includes('17890-AI'),
+    );
+    expect(aiRule?.rule_set).toContain('acl-ai');
+    const aiUsOutbound = ocSbDoc.outbounds.find((o) => o.tag === 'AI-美国自动');
+    expect(aiUsOutbound?.type).toBe('urltest');
+    expect(aiUsOutbound?.tolerance).toBeGreaterThanOrEqual(500);
+  });
+
+  it('enforces maxMultiplier default=1 (low-rate <=0.5x), strips Hangul-Filler blank pseudo-nodes, preserves [赔钱机场], and expands mihomo-js region regexes', () => {
+    const richNodes: ProxyNode[] = [
+      {
+        id: 'n-us-low',
+        name: '🇺🇸 美国 01 [赔钱机场] 0.1x',
+        protocol: 'vless',
+        server: 'us-low.example.com',
+        port: 443,
+        uuid: '11111111-1111-1111-1111-111111111111',
+      },
+      {
+        id: 'n-us-1x-a',
+        name: '🇺🇸 美国 02 [bigme]',
+        protocol: 'vless',
+        server: 'us-1xa.example.com',
+        port: 443,
+        uuid: '22222222-2222-2222-2222-222222222222',
+      },
+      {
+        id: 'n-blank',
+        name: '🇦🇶 ㅤㅤ',
+        protocol: 'vless',
+        server: 'blank.example.com',
+        port: 443,
+        uuid: '55555555-5555-5555-5555-555555555555',
+      },
+    ];
+
+    const compiled = compileTemplate({
+      target: 'mihomo',
+      mode: 'preview',
+      ir: METACUBEX_MODERN_TEMPLATE_IR,
+      nodes: richNodes,
+      cleaningConfig: {
+        stripInfoNodes: true,
+        stripDeadNodes: false,
+        dedupIp: false,
+        maxRate: 0,
+        regions: [],
+        renameStyle: 'raw',
+        preserveManualName: true,
+      },
+    });
+    const doc = yaml.parse(compiled.content) as {
+      proxies: Array<{ name: string }>;
+      'proxy-groups': Array<{ name: string; proxies: string[] }>;
+    };
+    expect(doc.proxies.some((p) => p.name.includes('赔钱机场'))).toBe(true);
+    expect(doc.proxies.some((p) => p.name.includes('🇦🇶'))).toBe(false);
+
+    const lowRate = doc['proxy-groups'].find((g) => g.name === '低倍省流');
+    expect(lowRate?.proxies).toEqual(['🇺🇸 美国 01 [赔钱机场] 0.1x']);
+
+    const jsOut = compileTemplate({
+      target: 'mihomo-js',
+      mode: 'preview',
+      ir: METACUBEX_MODERN_TEMPLATE_IR,
+      nodes: richNodes,
+    });
+    expect(jsOut.content).toContain('美国');
+    expect(jsOut.content).toContain('香港');
+
+    // redactCredentials strips UUID/password secrets on MCP previews
+    const redacted = compileTemplate({
+      target: 'mihomo',
+      mode: 'preview',
+      ir: METACUBEX_MODERN_TEMPLATE_IR,
+      nodes: richNodes,
+      redactCredentials: true,
+    });
+    expect(redacted.content).not.toContain('11111111-1111-1111-1111-111111111111');
+    expect(redacted.content).toContain('00000000-0000-0000-0000-000000000000');
+
+    // extractUpstreamQualityTags must NOT treat GPT✗/Claude✗/GM✗/NF✗ as ok:true
+    const failedTags = extractUpstreamQualityTags('🇺🇸 US 01 | GPT✗ Claude✗ GM✗ NF✗');
+    expect(failedTags.checks).toEqual({});
+    const okTags = extractUpstreamQualityTags('🇺🇸 US 01 | GPT⁺ Claude GM NF');
+    expect(okTags.checks.openai?.ok).toBe(true);
+    expect(okTags.checks.claude?.ok).toBe(true);
+    expect(okTags.checks.gemini?.ok).toBe(true);
+    expect(okTags.checks.netflix?.ok).toBe(true);
   });
 });

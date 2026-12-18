@@ -64,6 +64,7 @@ import {
   listTemplateIdNames,
   listTemplatesBuiltinFirst,
   loadNodeHealthMap,
+  pruneStaleNodeHealth,
   type ManualNodeInsert,
   type ProfileInsert,
   rowToNodeHealthDto,
@@ -547,7 +548,36 @@ describe('@subdeck/db repositories', () => {
         exitIp: '2.2.2.2',
         isNativeIp: false,
       });
+
+      // When exit IP rotates to a new IP and purity lookup returns null, old IP's residential/native facts MUST NOT stick
+      await upsertNodeHealth(
+        rt,
+        health('k1', {
+          exitIp: '3.3.3.3',
+          ispType: null,
+          isNativeIp: null,
+          fraudScore: null,
+          checkedAt: 300,
+        }),
+      );
+      expect((await loadNodeHealthMap(rt)).get('k1')).toMatchObject({
+        exitIp: '3.3.3.3',
+        ispType: null,
+        isNativeIp: null,
+        fraudScore: null,
+      });
       expect(await listNodeHealth(rt)).toHaveLength(1);
+
+      // Chunked orphan pruning handles >100 active keys safely without hitting D1 bind-var limits
+      await upsertNodeHealth(rt, health('orphan-old', { checkedAt: 50 }));
+      await upsertNodeHealth(rt, health('orphan-recent', { checkedAt: 500 }));
+      const activeKeys = ['k1', ...Array.from({ length: 130 }, (_, i) => `active-${i}`)];
+      const pruned = await pruneStaleNodeHealth(rt, activeKeys, 200);
+      expect(pruned).toBe(1);
+      const remaining = await loadNodeHealthMap(rt);
+      expect(remaining.has('orphan-old')).toBe(false);
+      expect(remaining.has('orphan-recent')).toBe(true);
+      expect(remaining.has('k1')).toBe(true);
     });
 
     it('rowToNodeHealthDto falls back to {} on malformed checksJson and coerces flags', async () => {

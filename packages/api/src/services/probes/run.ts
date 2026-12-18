@@ -11,11 +11,11 @@ import { resolveStore } from './../store';
 import { createDbIpCachePort } from './ip-cache';
 import {
   consumeExplicitAbort,
+  persistProbeResults,
   registerActiveRun,
   releaseProbeLock,
   tryAcquireProbeLock,
   unregisterActiveRun,
-  upsertNodeHealthBatch,
 } from './store';
 import { attachRelayDialersForProbing, dedupeProbeTargets } from './targets';
 
@@ -125,8 +125,11 @@ export async function handleProbeRun(c: Context<AppHonoEnv>, deps: AppDeps): Pro
         return;
       }
 
+      const { skippedDirtyWrite } = await persistProbeResults(deps.dbRuntime, results, {
+        executedPluginIds: pluginIds,
+        isPartial: Boolean(body.pluginIds && body.pluginIds.length > 0),
+      });
       const aliveCount = results.filter((r) => r.alive).length;
-      const { skippedDirtyWrite } = await upsertNodeHealthBatch(deps.dbRuntime, results);
       await writeAuditLog(deps.dbRuntime, {
         category: 'probe',
         action: explicitAbort ? 'probe.manual.aborted' : 'probe.manual.done',

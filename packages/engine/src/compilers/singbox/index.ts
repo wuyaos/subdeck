@@ -33,6 +33,7 @@ function deepMergeObjects(
 ): Record<string, unknown> {
   const result: Record<string, unknown> = { ...base };
   for (const [k, v] of Object.entries(override)) {
+    if (k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
     const existing = result[k];
     if (
       v &&
@@ -122,9 +123,9 @@ export const singboxCompiler: CompilerPlugin = {
       { action: 'sniff' },
       { protocol: 'dns', action: 'hijack-dns' },
     ];
-    // 4.0 Direct-proxy port bindings (bypass all rules including ip_is_private)
+    // 4.0 Direct-proxy port bindings without LAN/CN bypass (bypass all rules including ip_is_private)
     for (const binding of validPortBindings) {
-      if (binding.routingMode === 'direct-proxy') {
+      if (binding.routingMode === 'direct-proxy' && !binding.bypassLanAndCn) {
         routeRules.push({
           inbound: [`in-port-${binding.id}`],
           ...buildActionForTarget(binding.target, groupById),
@@ -132,14 +133,17 @@ export const singboxCompiler: CompilerPlugin = {
       }
     }
 
-    routeRules.push({ ip_is_private: true, action: 'route', outbound: 'direct' });
+    // 4.0b Sub-rules & LAN/CN-bypass port bindings (each manages its own LAN/CN bypass)
     compilePortBindingSubRules(
       plan,
       diagnostics,
       validPortBindings,
       ensureRemoteRuleSet,
+      routeRuleSetsMap,
       routeRules,
     );
+
+    routeRules.push({ ip_is_private: true, action: 'route', outbound: 'direct' });
 
     // Unified main rule pipeline (preserves legacy order when `ir.ruleOrder` is absent)
     const pipeline = resolveEffectiveRulePipeline({

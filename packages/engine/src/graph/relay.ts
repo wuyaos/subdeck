@@ -1,5 +1,5 @@
-import type { ProxyGroupSpec, ProxyNode, TemplateIRv1 } from '@subdeck/shared';
-import { matchNodes } from './matcher';
+import type { NodeHealthDto, ProxyGroupSpec, ProxyNode, TemplateIRv1 } from '@subdeck/shared';
+import { matchNodesWithHealth } from './matcher';
 
 export interface GroupEditorMeta {
   editorKind: 'group' | 'relay-entry' | 'relay-exit';
@@ -27,6 +27,7 @@ export function getRelayExitGroupId(relayId: string): string {
 export function expandRelayGroups(
   ir: TemplateIRv1,
   survivingNodes?: readonly ProxyNode[],
+  nodeHealthMap?: ReadonlyMap<string, NodeHealthDto>,
 ): ExpandedRelayData {
   const relayGroups = ir.relayGroups ?? [];
   const metaByGroupId = new Map<string, GroupEditorMeta>();
@@ -70,7 +71,8 @@ export function expandRelayGroups(
         if (m.kind === 'node' && nodeIdSet?.has(m.nodeId)) {
           isolatedLandingNodeIds.add(m.nodeId);
         } else if (m.kind === 'dynamic') {
-          for (const matched of matchNodes(survivingNodes, m.matcher)) {
+          for (const matched of matchNodesWithHealth(survivingNodes, m.matcher, nodeHealthMap)
+            .nodes) {
             isolatedLandingNodeIds.add(matched.id);
           }
         }

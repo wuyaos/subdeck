@@ -1,3 +1,4 @@
+import { pruneStaleNodeHealth } from '@subdeck/db';
 import { getProbePluginCatalogEntry } from '@subdeck/shared';
 import type { AppDeps } from '../../types';
 import { scheduleAlertEvaluation } from '../alerts/dispatch';
@@ -5,7 +6,13 @@ import { writeAuditLog } from '../audit';
 import { gatherNodesForCompile } from '../compile';
 import { resolveStore } from '../store';
 import { createDbIpCachePort } from './ip-cache';
-import { releaseProbeLock, tryAcquireProbeLock, upsertNodeHealthBatch } from './store';
+import {
+  persistProbeResults,
+  registerActiveRun,
+  releaseProbeLock,
+  tryAcquireProbeLock,
+  unregisterActiveRun,
+} from './store';
 import { attachRelayDialersForProbing, dedupeProbeTargets } from './targets';
 
 /**
@@ -86,23 +93,45 @@ export async function runScheduledHealthProbe(
         })
       : pluginIds;
 
-    const results = await deps.probeAdapter.runProbe({
-      nodes: targetList,
-      pluginIds: effectivePluginIds,
-      concurrency: config.concurrency,
-      timeoutMs: config.timeoutMs,
-      speedTest: false,
-      speedTestDownloadMb: 5,
-      ipCache: createDbIpCachePort(deps.dbRuntime),
-    });
+    const abortCtrl = new AbortController();
+    registerActiveRun(deps.probeAdapter, abortCtrl);
+    let results: Awaited<ReturnType<typeof deps.probeAdapter.runProbe>> = [];
+    try {
+      results = await deps.probeAdapter.runProbe({
+        nodes: targetList,
+        pluginIds: effectivePluginIds,
+        concurrency: config.concurrency,
+        timeoutMs: config.timeoutMs,
+        speedTest: false,
+        speedTestDownloadMb: 5,
+        ipCache: createDbIpCachePort(deps.dbRuntime),
+        signal: abortCtrl.signal,
+      });
+    } finally {
+      unregisterActiveRun(deps.probeAdapter);
+    }
 
     const aliveCount = results.filter((r) => r.alive).length;
-    const { skippedDirtyWrite } = await upsertNodeHealthBatch(deps.dbRuntime, results);
+    const { skippedDirtyWrite } = await persistProbeResults(deps.dbRuntime, results, {
+      executedPluginIds: effectivePluginIds,
+      isPartial: Boolean(dimensionFilter),
+    });
+
+    let prunedOrphans = 0;
+    if (!skippedDirtyWrite && !dimensionFilter && !abortCtrl.signal.aborted) {
+      const activeKeys = targetList.map((t) => t.dedupKey);
+      prunedOrphans = await pruneStaleNodeHealth(
+        deps.dbRuntime,
+        activeKeys,
+        Date.now() - 7 * 24 * 60 * 60_000,
+      );
+    }
+
     await writeAuditLog(deps.dbRuntime, {
       category: 'probe',
-      action: 'probe.scheduled.done',
+      action: abortCtrl.signal.aborted ? 'probe.scheduled.aborted' : 'probe.scheduled.done',
       level: skippedDirtyWrite ? 'warn' : 'info',
-      detail: { total: results.length, alive: aliveCount, skippedDirtyWrite },
+      detail: { total: results.length, alive: aliveCount, skippedDirtyWrite, prunedOrphans },
     });
 
     scheduleAlertEvaluation(deps as AppDeps, 'scheduled_probe');

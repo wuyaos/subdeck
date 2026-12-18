@@ -1,5 +1,5 @@
 import type { CfStatus, IspType, NodeHealthDto, ProbeCheckResult } from '@subdeck/shared/models';
-import { eq, sql } from 'drizzle-orm';
+import { eq, inArray, lt, sql } from 'drizzle-orm';
 import { ipCache, nodeHealth } from '../schema';
 import type { DbRuntime, DbStatement } from '../types';
 
@@ -100,13 +100,13 @@ export function upsertNodeHealth(runtime: DbRuntime, item: NodeHealthDto): DbSta
         latencyMs: sql`excluded.latency_ms`,
         uptimeScore: UPTIME_SCORE_EMA_SQL,
         exitIp: sql`COALESCE(excluded.exit_ip, ${nodeHealth.exitIp})`,
-        exitRegion: sql`COALESCE(excluded.exit_region, ${nodeHealth.exitRegion})`,
-        cfStatus: sql`COALESCE(excluded.cf_status, ${nodeHealth.cfStatus})`,
-        cfRegion: sql`COALESCE(excluded.cf_region, ${nodeHealth.cfRegion})`,
+        exitRegion: sql`CASE WHEN excluded.exit_ip IS NOT NULL AND ${nodeHealth.exitIp} IS NOT NULL AND excluded.exit_ip != ${nodeHealth.exitIp} THEN excluded.exit_region ELSE COALESCE(excluded.exit_region, ${nodeHealth.exitRegion}) END`,
+        cfStatus: sql`CASE WHEN excluded.exit_ip IS NOT NULL AND ${nodeHealth.exitIp} IS NOT NULL AND excluded.exit_ip != ${nodeHealth.exitIp} THEN excluded.cf_status ELSE COALESCE(excluded.cf_status, ${nodeHealth.cfStatus}) END`,
+        cfRegion: sql`CASE WHEN excluded.exit_ip IS NOT NULL AND ${nodeHealth.exitIp} IS NOT NULL AND excluded.exit_ip != ${nodeHealth.exitIp} THEN excluded.cf_region ELSE COALESCE(excluded.cf_region, ${nodeHealth.cfRegion}) END`,
         cnRedirect: sql`excluded.cn_redirect`,
-        ispType: sql`COALESCE(excluded.isp_type, ${nodeHealth.ispType})`,
-        isNativeIp: sql`COALESCE(excluded.is_native_ip, ${nodeHealth.isNativeIp})`,
-        fraudScore: sql`COALESCE(excluded.fraud_score, ${nodeHealth.fraudScore})`,
+        ispType: sql`CASE WHEN excluded.exit_ip IS NOT NULL AND ${nodeHealth.exitIp} IS NOT NULL AND excluded.exit_ip != ${nodeHealth.exitIp} THEN excluded.isp_type ELSE COALESCE(excluded.isp_type, ${nodeHealth.ispType}) END`,
+        isNativeIp: sql`CASE WHEN excluded.exit_ip IS NOT NULL AND ${nodeHealth.exitIp} IS NOT NULL AND excluded.exit_ip != ${nodeHealth.exitIp} THEN excluded.is_native_ip ELSE COALESCE(excluded.is_native_ip, ${nodeHealth.isNativeIp}) END`,
+        fraudScore: sql`CASE WHEN excluded.exit_ip IS NOT NULL AND ${nodeHealth.exitIp} IS NOT NULL AND excluded.exit_ip != ${nodeHealth.exitIp} THEN excluded.fraud_score ELSE COALESCE(excluded.fraud_score, ${nodeHealth.fraudScore}) END`,
         speedKbps: sql`COALESCE(excluded.speed_kbps, ${nodeHealth.speedKbps})`,
         checksJson: sql`excluded.checks_json`,
         checkedAt: sql`excluded.checked_at`,
@@ -129,6 +129,42 @@ export async function upsertNodeHealthBatch(
   }
   await runtime.runBatch(items.map((item) => upsertNodeHealth(runtime, item)));
   return { written: items.length, skippedDirtyWrite: false };
+}
+
+/**
+ * Remove orphan `node_health` rows that are no longer present in any active source
+ * and haven't been checked since `staleBeforeMs`.
+ *
+ * Queries stale candidates first and deletes in <=80-item chunks so Cloudflare D1's
+ * 100-bind-parameter limit and SQLite's 999-parameter limit are never exceeded.
+ */
+export async function pruneStaleNodeHealth(
+  runtime: DbRuntime,
+  activeDedupKeys: readonly string[],
+  staleBeforeMs: number,
+): Promise<number> {
+  if (activeDedupKeys.length === 0) return 0;
+  const activeSet = new Set(activeDedupKeys);
+  const candidates = await runtime.db
+    .select({ dedupKey: nodeHealth.dedupKey })
+    .from(nodeHealth)
+    .where(lt(nodeHealth.checkedAt, staleBeforeMs));
+  const orphanKeys = candidates
+    .map((r) => r.dedupKey)
+    .filter((key) => !activeSet.has(key));
+  if (orphanKeys.length === 0) return 0;
+
+  const CHUNK_SIZE = 80;
+  let deleted = 0;
+  for (let i = 0; i < orphanKeys.length; i += CHUNK_SIZE) {
+    const chunk = orphanKeys.slice(i, i + CHUNK_SIZE);
+    const rows = await runtime.db
+      .delete(nodeHealth)
+      .where(inArray(nodeHealth.dedupKey, chunk))
+      .returning({ dedupKey: nodeHealth.dedupKey });
+    deleted += rows.length;
+  }
+  return deleted;
 }
 
 // ---------------------------------------------------------------------------

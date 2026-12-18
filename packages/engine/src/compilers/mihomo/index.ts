@@ -2,7 +2,7 @@ import type { Diagnostic } from '@subdeck/shared';
 import yaml from 'yaml';
 import type { ResolvedCompilePlan } from '../../graph/types';
 import type { CompileOutput, CompilerPlugin } from '../types';
-import { applyClientBase, applyDns, applyPortBindings } from './dns-listeners';
+import { applyClientBase, applyDns, applyPortBindings, applySniffer } from './dns-listeners';
 import { buildProxyGroups, MIHOMO_PROTOCOLS, serializeMihomoProxy } from './proxies-groups';
 import { applyOverride, buildRuleProviders, buildRules } from './rules-subrules';
 
@@ -21,8 +21,9 @@ export const mihomoCompiler: CompilerPlugin = {
     // 1. Client base
     applyClientBase(doc, plan);
 
-    // 2. Anti-leak DNS (OpenClash-Rules clash/config.yaml)
+    // 2. Anti-leak DNS (OpenClash-Rules clash/config.yaml) & SNI/HTTP sniffer
     applyDns(doc, plan);
+    applySniffer(doc, plan);
 
     // 3. Proxies (concrete + chained virtual clones)
     doc.proxies = plan.nodes.map(serializeMihomoProxy);

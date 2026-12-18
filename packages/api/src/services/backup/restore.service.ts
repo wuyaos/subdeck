@@ -1,4 +1,9 @@
-import { type AppBatchItem, seedBuiltinTemplates } from '@subdeck/db';
+import {
+  type AppBatchItem,
+  deleteAllNodePools,
+  insertNodePool,
+  seedBuiltinTemplates,
+} from '@subdeck/db';
 import { decryptBackupEnvelope, encryptAesGcm, sha256Hex } from '@subdeck/shared/crypto';
 import type { BackupInspectResponse, SubDeckBackupPayloadV1 } from '@subdeck/shared/models';
 import { ApiError } from '../../middleware/error';
@@ -62,6 +67,7 @@ export async function restoreFullBackup(
   const store = resolveStore(deps);
   const statements: AppBatchItem[] = [
     store.profiles.deleteAllProfiles(),
+    deleteAllNodePools(deps.dbRuntime),
     store.sources.deleteAllSourceSnapshots(),
     store.sources.deleteAllManualNodes(),
     store.sources.deleteAllSources(),
@@ -167,6 +173,25 @@ export async function restoreFullBackup(
     );
   }
 
+  for (const pool of payload.nodePools ?? []) {
+    statements.push(
+      insertNodePool(deps.dbRuntime, {
+        id: pool.id,
+        name: pool.name,
+        description: pool.description,
+        sourceIdsJson: JSON.stringify(pool.sourceIds),
+        includeAllManualNodes: pool.includeAllManualNodes ? 1 : 0,
+        manualNodeIdsJson: JSON.stringify(pool.manualNodeIds),
+        onlyQuality: pool.onlyQuality ? 1 : 0,
+        regionsJson: JSON.stringify(pool.regions),
+        excludeRegionsJson: JSON.stringify(pool.excludeRegions),
+        sortOrder: pool.sortOrder,
+        createdAt: pool.createdAt,
+        updatedAt: pool.updatedAt,
+      }),
+    );
+  }
+
   for (const prof of payload.profiles) {
     statements.push(
       store.profiles.insertProfile({
@@ -174,6 +199,7 @@ export async function restoreFullBackup(
         name: prof.name,
         description: prof.description,
         templateId: prof.templateId,
+        poolId: prof.poolId ?? null,
         sourceIdsJson: JSON.stringify(prof.sourceIds),
         includeAllManualNodes: prof.includeAllManualNodes ? 1 : 0,
         manualNodeIdsJson: JSON.stringify(prof.manualNodeIds),
@@ -198,6 +224,7 @@ export async function restoreFullBackup(
     sources: payload.sources.length,
     snapshots: payload.snapshots?.length ?? 0,
     manualNodes: payload.manualNodes.length,
+    nodePools: payload.nodePools?.length ?? 0,
     templates: payload.templates.length,
     profiles: payload.profiles.length,
     settings: payload.settings.length,
@@ -213,5 +240,9 @@ export async function restoreFullBackup(
   );
 
   await deps.dbRuntime.runBatch(statements);
+  if (deps.probeScheduler) {
+    const restoredProbeCfg = await store.settings.getProbeConfig();
+    deps.probeScheduler.apply(restoredProbeCfg);
+  }
   return counts;
 }

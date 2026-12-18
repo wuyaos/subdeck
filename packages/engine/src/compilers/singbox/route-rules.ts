@@ -1,9 +1,10 @@
-import type {
-  CustomRule,
-  Diagnostic,
-  PlatformFilter,
-  RuleSetBinding,
-  TargetRef,
+import {
+  type CustomRule,
+  type Diagnostic,
+  type PlatformFilter,
+  RULESET_CATALOG_BY_ID,
+  type RuleSetBinding,
+  type TargetRef,
 } from '@subdeck/shared';
 import { convertClashRulesetToSingbox } from '../../converters/clash-ruleset-to-singbox';
 import type { ResolvedCompilePlan, ResolvedGroup } from '../../graph/types';
@@ -242,6 +243,18 @@ export function compileSingleSingboxRuleSet(
   if (rs.useLiveConverter && cleanBaseUrl) {
     const slug = rs.catalogId || rs.id;
     ensureRemoteRuleSet(rs.id, `${cleanBaseUrl}/ruleset/${slug}.json`, 'source');
+    routeRules.push({ rule_set: [rs.id], ...actionFields });
+    return;
+  }
+
+  const approx = RULESET_CATALOG_BY_ID.get(rs.catalogId || rs.id)?.singboxApprox;
+  if (approx) {
+    ensureRemoteRuleSet(
+      rs.id,
+      approx.url,
+      approx.format === 'binary' ? 'binary' : 'source',
+      approx.updateInterval,
+    );
     routeRules.push({ rule_set: [rs.id], ...actionFields });
     return;
   }

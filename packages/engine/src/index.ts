@@ -148,6 +148,8 @@ export interface CompileInput {
   nodeHealthMap?: ReadonlyMap<string, NodeHealthDto>;
   cleaningConfig?: InPlaceCleaningConfig;
   poolFilter?: import('./pipeline/in-place-cleaning').VirtualPoolFilterSpec;
+  /** Redact node passwords/UUIDs/private keys before target emission (e.g. MCP read-only previews). */
+  redactCredentials?: boolean;
 }
 
 /**
@@ -263,7 +265,41 @@ export function compileTemplate(input: CompileInput): CompileResult {
   });
 
   const filteredPlan = filterPlanByProtocolMatrix(resolvedPlan, compiler);
-  const compiled = compiler.compile(filteredPlan);
+  const planForEmit = input.redactCredentials
+    ? {
+        ...filteredPlan,
+        nodes: filteredPlan.nodes.map((node) => ({
+          ...node,
+          ...(node.password !== undefined ? { password: '<REDACTED>' } : {}),
+          ...(node.uuid !== undefined ? { uuid: '00000000-0000-0000-0000-000000000000' } : {}),
+          ...(node.username !== undefined ? { username: '<REDACTED>' } : {}),
+          ...(node.tls?.reality
+            ? {
+                tls: {
+                  ...node.tls,
+                  reality: {
+                    ...node.tls.reality,
+                    ...(node.tls.reality.shortId !== undefined ? { shortId: '<REDACTED>' } : {}),
+                  },
+                },
+              }
+            : {}),
+          ...(node.obfs?.password !== undefined
+            ? { obfs: { ...node.obfs, password: '<REDACTED>' } }
+            : {}),
+          ...(node.wg
+            ? {
+                wg: {
+                  ...node.wg,
+                  privateKey: '<REDACTED>',
+                  ...(node.wg.preSharedKey !== undefined ? { preSharedKey: '<REDACTED>' } : {}),
+                },
+              }
+            : {}),
+        })),
+      }
+    : filteredPlan;
+  const compiled = compiler.compile(planForEmit);
   const clientView = buildClientViewSnapshot(filteredPlan, input.target);
 
   return {

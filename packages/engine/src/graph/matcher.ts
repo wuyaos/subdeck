@@ -70,8 +70,8 @@ export function matchNode(
   }
 
   if (matcher.maxMultiplier !== undefined) {
-    const mult = node.meta?.detectedMultiplier ?? detectMultiplier(node.name);
-    if (mult !== undefined && mult > matcher.maxMultiplier) {
+    const mult = node.meta?.detectedMultiplier ?? detectMultiplier(node.name) ?? 1;
+    if (mult > matcher.maxMultiplier) {
       return false;
     }
   }
@@ -103,9 +103,17 @@ export function matchNode(
     if (!matchedRegion) return false;
   }
 
-  if (matcher.excludeRegions.length > 0 && nodeRegion) {
-    const excludedRegion = matcher.excludeRegions.some((r) => nodeMatchesRegion(nodeRegion, r));
-    if (excludedRegion) return false;
+  if (matcher.excludeRegions.length > 0) {
+    if (nodeRegion && matcher.excludeRegions.some((r) => nodeMatchesRegion(nodeRegion, r))) {
+      return false;
+    }
+    if (
+      relaxLevel < 3 &&
+      health?.cfRegion &&
+      matcher.excludeRegions.some((r) => nodeMatchesRegion(health.cfRegion ?? undefined, r))
+    ) {
+      return false;
+    }
   }
 
   if (matcher.rawRegex) {
@@ -126,7 +134,13 @@ export function matchNode(
   if (relaxLevel < 3 && hasQualityCriteria(matcher)) {
     if (!health) return false;
     if (matcher.onlyAlive && !health.alive) return false;
-    if (matcher.excludeCnRedirect && health.cnRedirect) return false;
+    if (
+      matcher.excludeCnRedirect &&
+      (health.cnRedirect ||
+        (relaxLevel < 2 && health.checks.cn_redirect && !health.checks.cn_redirect.ok))
+    ) {
+      return false;
+    }
     if (matcher.excludeCfBlocked && health.cfStatus === 'blocked') return false;
 
     // Platform unlock checks (relaxed at level >= 2)
@@ -174,12 +188,19 @@ export function matchNodesWithHealth(
   matcher: NodeMatcher,
   healthMap?: ReadonlyMap<string, NodeHealthDto>,
 ): QualityMatchResult {
-  if (!healthMap || healthMap.size === 0 || !hasQualityCriteria(matcher)) {
+  if (!healthMap || healthMap.size === 0) {
     return { nodes: matchNodes(nodes, matcher), degradedStep: 0 };
   }
 
-  const minSurviving = matcher.minSurvivingNodes ?? 2;
   const getHealth = (node: ProxyNode) => healthMap.get(computeNodeHealthKey(node)) ?? null;
+  if (!hasQualityCriteria(matcher)) {
+    return {
+      nodes: nodes.filter((n) => matchNode(n, matcher, getHealth(n), 0)),
+      degradedStep: 0,
+    };
+  }
+
+  const minSurviving = matcher.minSurvivingNodes ?? 2;
 
   for (const step of [0, 1, 2, 3] as const) {
     const matched = nodes.filter((n) => matchNode(n, matcher, getHealth(n), step));
@@ -219,14 +240,21 @@ export function scoreNodeQuality(
     score += Math.min(20, okCount * 4);
   }
 
+  if (typeof health.uptimeScore === 'number') {
+    score += Math.round((health.uptimeScore - 70) * 0.4);
+  }
   if (health.fraudScore !== null) {
     score += Math.max(0, 15 - Math.round(health.fraudScore * 0.2));
   }
   if (health.latencyMs !== null && health.latencyMs > 0) {
     score += Math.max(0, 15 - Math.round(health.latencyMs / 50));
+    if (health.latencyMs > 800) {
+      score -= Math.min(20, Math.round((health.latencyMs - 800) / 150));
+    }
   }
   if (health.cnRedirect) score -= 20;
   if (health.cfStatus === 'blocked') score -= 15;
+  else if (health.cfStatus === 'ok_drift') score -= 8;
 
   return Math.max(1, score);
 }
@@ -244,4 +272,30 @@ export function sortNodesByQuality(
     const sb = scoreNodeQuality(healthMap.get(computeNodeHealthKey(b)), qualitySort);
     return sb - sa;
   });
+}
+
+/**
+ * For `fallback` groups, spread distinct exit IPs across the highest-priority slots
+ * while preserving quality ordering and keeping duplicate-exit nodes as deeper backups.
+ */
+export function diversifyFallbackByExitIp(
+  nodes: readonly ProxyNode[],
+  healthMap: ReadonlyMap<string, NodeHealthDto> | undefined,
+): ProxyNode[] {
+  if (!healthMap || healthMap.size === 0 || nodes.length <= 2) {
+    return [...nodes];
+  }
+  const seenIps = new Set<string>();
+  const primary: ProxyNode[] = [];
+  const secondary: ProxyNode[] = [];
+  for (const node of nodes) {
+    const ip = healthMap.get(computeNodeHealthKey(node))?.exitIp?.trim().toLowerCase();
+    if (!ip || !seenIps.has(ip)) {
+      if (ip) seenIps.add(ip);
+      primary.push(node);
+    } else {
+      secondary.push(node);
+    }
+  }
+  return [...primary, ...secondary];
 }

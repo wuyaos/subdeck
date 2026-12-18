@@ -88,7 +88,7 @@ export function resolveTemplateGraph(params: {
   const nodeIds = new Set(survivingNodes.map((n) => n.id));
 
   // Expand first-class relay groups into [entryGroup, landingExitGroup]
-  const expanded = expandRelayGroups(ir, survivingNodes);
+  const expanded = expandRelayGroups(ir, survivingNodes, params.nodeHealthMap);
   const expandedIr: TemplateIRv1 = {
     ...ir,
     groups: expanded.effectiveGroups,

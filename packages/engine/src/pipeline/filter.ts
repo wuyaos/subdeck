@@ -2,6 +2,12 @@ import { EXCLUDE_REMARKS, type NodePipeline, type ProxyNode } from '@subdeck/sha
 import { detectNodeRegion } from './emoji';
 
 const EXCLUDE_REMARKS_RE = new RegExp(EXCLUDE_REMARKS.pattern, EXCLUDE_REMARKS.flags);
+const CANONICAL_SOURCE_TAG_RE = /^([\u{1F1E6}-\u{1F1FF}]{2}\s+\S+\s+\d{2,})\s+\[[^\]]+\]/u;
+
+export function isInfoPseudoNodeName(rawName: string): boolean {
+  const sanitized = rawName.replace(CANONICAL_SOURCE_TAG_RE, '$1');
+  return EXCLUDE_REMARKS_RE.test(sanitized);
+}
 const MULTIPLIER_SUFFIX_RE = /(?<![a-zA-Z0-9.])(\d+(?:\.\d+)?)\s*(?:[xX×]|倍)(?![a-zA-Z0-9])/;
 const MULTIPLIER_PREFIX_RE = /(?<![a-zA-Z0-9])[xX×]\s*(\d+(?:\.\d+)?)(?![a-zA-Z0-9.])/;
 
@@ -63,7 +69,7 @@ export function filterNodes(
     const rawName = node.name;
 
     // 1. OpenClash-Rules exclude_remarks BEFORE source prefixing (manual nodes are never info pseudo-nodes)
-    if (filters.excludeInfoNodes && !node.meta?.isManual && EXCLUDE_REMARKS_RE.test(rawName)) {
+    if (filters.excludeInfoNodes && !node.meta?.isManual && isInfoPseudoNodeName(rawName)) {
       excluded.push({ name: rawName, reason: 'info-node (exclude_remarks)' });
       continue;
     }

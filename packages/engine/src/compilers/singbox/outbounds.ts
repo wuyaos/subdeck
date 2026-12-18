@@ -247,13 +247,17 @@ export function compileSingboxOutbounds(
       }
 
       const hc = group.spec.healthCheck;
+      const defaultTolerance =
+        group.spec.type === 'fallback'
+          ? Math.max(500, ir.groupDefaults.toleranceMs)
+          : ir.groupDefaults.toleranceMs;
       outbounds.push({
         type: 'urltest',
         tag: group.displayName,
         outbounds: memberTags,
         url: hc?.url ?? ir.groupDefaults.testUrl,
         interval: `${hc?.intervalSec ?? ir.groupDefaults.intervalSec}s`,
-        tolerance: hc?.toleranceMs ?? ir.groupDefaults.toleranceMs,
+        tolerance: hc?.toleranceMs ?? defaultTolerance,
       });
     }
   }

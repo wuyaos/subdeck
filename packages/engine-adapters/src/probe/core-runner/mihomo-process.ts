@@ -63,13 +63,13 @@ export function createProbeRunDir(): string {
     tmpdir(),
     `subdeck-probe-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
   );
-  mkdirSync(runDir, { recursive: true });
+  mkdirSync(runDir, { recursive: true, mode: 0o700 });
   return runDir;
 }
 
 export function writeProbeConfig(runDir: string, cfg: Record<string, unknown>): string {
   const cfgPath = join(runDir, 'config.yaml');
-  writeFileSync(cfgPath, yaml.stringify(cfg), 'utf8');
+  writeFileSync(cfgPath, yaml.stringify(cfg), { encoding: 'utf8', mode: 0o600 });
   return cfgPath;
 }
 

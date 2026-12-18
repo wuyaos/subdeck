@@ -93,6 +93,7 @@ async function runPass2Batch(
           timeoutMs: input.timeoutMs,
           node: item.node,
           ipCache: input.ipCache,
+          signal: input.signal,
         });
         // Optional on-demand speed test — only when explicitly requested.
         const speedKbps = input.speedTest

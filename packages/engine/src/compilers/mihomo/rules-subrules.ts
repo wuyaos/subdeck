@@ -16,12 +16,25 @@ import { extractHostFromDnsUrl, isIpv4, isIpv6 } from './dns-listeners';
 import { resolveTargetName } from './proxies-groups';
 
 export function buildRuleProviders(plan: ResolvedCompilePlan): Record<string, unknown> {
-  const { ruleSets } = plan;
+  const { ir, ruleSets } = plan;
+
+  // Include rule-sets referenced by active secondary port bindings even if disabled on the main port
+  const portReferencedIds = new Set<string>();
+  for (const binding of ir.portBindings ?? []) {
+    if (!binding.enabled || binding.routingMode !== 'sub-rules') continue;
+    for (const mapping of binding.ruleMappings ?? []) {
+      for (const id of mapping.ruleSetIds) {
+        portReferencedIds.add(id);
+      }
+    }
+  }
 
   // 5. Rule providers (skip builtin-final & builtin-geoip-cn)
   const ruleProviders: Record<string, unknown> = {};
   for (const rs of ruleSets) {
-    if (!rs.enabled) continue;
+    const usedByPort =
+      portReferencedIds.has(rs.id) || (rs.catalogId ? portReferencedIds.has(rs.catalogId) : false);
+    if (!rs.enabled && !usedByPort) continue;
     if (rs.catalogId === 'builtin-final' || rs.id === 'builtin-final') continue;
     if (rs.catalogId === 'builtin-geoip-cn' || rs.id === 'builtin-geoip-cn') continue;
     const m = rs.sources.mihomo;
@@ -71,7 +84,9 @@ function emitMihomoRuleSet(
     rules.push(`${kind},${rs.sources.builtinGeo.code},${target}${suffix}`);
   } else if (rs.sources.inlineRules) {
     for (const inline of rs.sources.inlineRules) {
-      rules.push(`${inline},${target}`);
+      const hasNoResolve = /,\s*no-resolve\s*$/i.test(inline);
+      const cleanInline = hasNoResolve ? inline.replace(/,\s*no-resolve\s*$/i, '') : inline;
+      rules.push(`${cleanInline},${target}${hasNoResolve ? ',no-resolve' : ''}`);
     }
   }
 }
@@ -138,6 +153,9 @@ function deepMergeObjects(
 ): Record<string, unknown> {
   const result: Record<string, unknown> = { ...base };
   for (const [rawKey, v] of Object.entries(override)) {
+    if (rawKey === '__proto__' || rawKey === 'constructor' || rawKey === 'prototype') {
+      continue;
+    }
     // Mihomo Party `+key` prepend syntax (e.g., `+rules:`, `sub-rules: { +sub-port-ai: [...] }`)
     if (rawKey.startsWith('+') && Array.isArray(v)) {
       const targetKey = rawKey.slice(1);

@@ -1,16 +1,12 @@
 import {
   type DbRuntime,
-  listNodeHealth,
-  type nodeHealth,
+  loadNodeHealthMap as loadNodeHealthMapRepo,
+  rowToNodeHealthDto as rowToNodeHealthDtoRepo,
+  shouldSkipDirtyHealthWrite as shouldSkipDirtyHealthWriteRepo,
   upsertNodeHealthBatch as upsertNodeHealthBatchRepo,
 } from '@subdeck/db';
-import type {
-  CfStatus,
-  IspType,
-  NodeHealthDto,
-  ProbeCheckResult,
-  SourceHealthScorecard,
-} from '@subdeck/shared/models';
+import { DEFAULT_PROBE_PLUGIN_IDS } from '@subdeck/shared';
+import type { NodeHealthDto, SourceHealthScorecard } from '@subdeck/shared/models';
 import type { ProbeAdapter } from '../../types';
 
 const activeProbeAdapters = new WeakSet<ProbeAdapter>();
@@ -71,51 +67,55 @@ export function releaseProbeLock(adapter: ProbeAdapter | undefined): void {
   }
 }
 
-export function shouldSkipDirtyHealthWrite(items: readonly NodeHealthDto[]): boolean {
-  if (items.length < 10) return false;
-  const aliveCount = items.filter((item) => item.alive).length;
-  return aliveCount / items.length < 0.1;
-}
-
-export function rowToNodeHealthDto(row: typeof nodeHealth.$inferSelect): NodeHealthDto {
-  let checks: Record<string, ProbeCheckResult> = {};
-  try {
-    checks = JSON.parse(row.checksJson || '{}') as Record<string, ProbeCheckResult>;
-  } catch {
-    checks = {};
-  }
-  return {
-    dedupKey: row.dedupKey,
-    alive: row.alive === 1,
-    latencyMs: row.latencyMs,
-    uptimeScore: row.uptimeScore,
-    exitIp: row.exitIp,
-    exitRegion: row.exitRegion,
-    cfStatus: (row.cfStatus as CfStatus | null) ?? null,
-    cfRegion: row.cfRegion,
-    cnRedirect: row.cnRedirect === 1,
-    ispType: (row.ispType as IspType | null) ?? null,
-    isNativeIp: row.isNativeIp === null ? null : row.isNativeIp === 1,
-    fraudScore: row.fraudScore,
-    speedKbps: row.speedKbps,
-    checks,
-    checkedAt: row.checkedAt,
-  };
-}
-
-export async function loadNodeHealthMap(dbRuntime: DbRuntime): Promise<Map<string, NodeHealthDto>> {
-  const rows = await listNodeHealth(dbRuntime);
-  const map = new Map<string, NodeHealthDto>();
-  for (const row of rows) {
-    map.set(row.dedupKey, rowToNodeHealthDto(row));
-  }
-  return map;
-}
+export const shouldSkipDirtyHealthWrite = shouldSkipDirtyHealthWriteRepo;
+export const rowToNodeHealthDto = rowToNodeHealthDtoRepo;
+export const loadNodeHealthMap = loadNodeHealthMapRepo;
 
 /**
  * Single-transaction batch UPSERT via `dbRuntime.runBatch()` (WAL on local SQLite, `d1.batch()` on D1).
  */
 export const upsertNodeHealthBatch = upsertNodeHealthBatchRepo;
+
+/**
+ * Unified persistence for manual / scheduled / MCP probe runs.
+ * - When only a strict subset of plugins executed (`isPartial`), merges new `checks` onto previous
+ *   results and preserves `cnRedirect` if `cn_redirect` wasn't run, EXCEPT when the node's exit IP
+ *   changed (so stale unlock results from an old IP never contaminate a new exit IP).
+ */
+export async function persistProbeResults(
+  dbRuntime: DbRuntime,
+  results: readonly NodeHealthDto[],
+  options: {
+    executedPluginIds: readonly string[];
+    isPartial?: boolean;
+  },
+): Promise<{ written: number; skippedDirtyWrite: boolean }> {
+  if (results.length === 0) return { written: 0, skippedDirtyWrite: false };
+  const executedSet = new Set(options.executedPluginIds);
+  const ranAllDefaults = DEFAULT_PROBE_PLUGIN_IDS.every((id) => executedSet.has(id));
+  const shouldMerge = Boolean(options.isPartial) && !ranAllDefaults;
+
+  if (!shouldMerge) {
+    return upsertNodeHealthBatchRepo(dbRuntime, results);
+  }
+
+  const prevMap = await loadNodeHealthMapRepo(dbRuntime);
+  const ranCnRedirect = executedSet.has('cn_redirect');
+  const merged = results.map((item) => {
+    if (!item.alive) return item;
+    const prev = prevMap.get(item.dedupKey);
+    if (!prev) return item;
+    const exitIpChanged =
+      Boolean(item.exitIp) && Boolean(prev.exitIp) && item.exitIp !== prev.exitIp;
+    if (exitIpChanged) return item;
+    return {
+      ...item,
+      cnRedirect: ranCnRedirect ? item.cnRedirect : prev.cnRedirect,
+      checks: { ...prev.checks, ...item.checks },
+    };
+  });
+  return upsertNodeHealthBatchRepo(dbRuntime, merged);
+}
 
 export function buildSourceScorecards(
   entries: ReadonlyArray<{

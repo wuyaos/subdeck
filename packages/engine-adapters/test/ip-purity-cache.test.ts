@@ -249,4 +249,78 @@ describe('lookupIpPurityWithCache', () => {
     expect(calledUrls.length).toBe(5);
     expect(ipCache.map.size).toBe(0);
   });
+
+  it('deduplicates concurrent lookups for the same exit IP (singleflight)', async () => {
+    const ipCache = createMemoryIpCache();
+    let fetchCount = 0;
+    const mockFetch: typeof fetch = async () => {
+      fetchCount += 1;
+      await new Promise((r) => setTimeout(r, 25));
+      return new Response(
+        JSON.stringify({
+          country_code: 'US',
+          asn: { country_code: 'US', type: 'isp' },
+          privacy: { is_hosting: false },
+        }),
+        { status: 200 },
+      );
+    };
+
+    const results = await Promise.all([
+      lookupIpPurityWithCache('198.51.100.77', ipCache, mockFetch),
+      lookupIpPurityWithCache('198.51.100.77', ipCache, mockFetch),
+      lookupIpPurityWithCache('198.51.100.77', ipCache, mockFetch),
+      lookupIpPurityWithCache('198.51.100.77', ipCache, mockFetch),
+    ]);
+
+    expect(fetchCount).toBe(1);
+    for (const r of results) {
+      expect(r).toMatchObject({ country: 'US', ispType: 'residential', isNative: true });
+    }
+  });
+
+  it('rejects HTTP 200 error payloads from ipapi.is and does not failover when ipCache.put throws', async () => {
+    const calledUrls: string[] = [];
+    const failingPutCache: IpCachePort = {
+      async get() {
+        return null;
+      },
+      async put() {
+        throw new Error('SQLITE_BUSY');
+      },
+    };
+    const mockFetch: typeof fetch = async (input) => {
+      const url = extractUrl(input);
+      calledUrls.push(url);
+      if (url.includes('iplocate.io')) return new Response('rate limit', { status: 429 });
+      if (url.includes('ipapi.is')) {
+        return new Response(JSON.stringify({ error: 'rate limit exceeded' }), { status: 200 });
+      }
+      if (url.includes('proxycheck.io')) {
+        return new Response(
+          JSON.stringify({
+            '198.51.100.88': { isocode: 'JP', type: 'Hosting', risk: 30 },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes('stat.ripe.net')) {
+        return new Response(
+          JSON.stringify({ data: { located_resources: [{ location: 'JP' }] } }),
+          { status: 200 },
+        );
+      }
+      return new Response('unexpected', { status: 500 });
+    };
+
+    const purity = await lookupIpPurityWithCache('198.51.100.88', failingPutCache, mockFetch);
+    expect(purity).toMatchObject({
+      country: 'JP',
+      ispType: 'hosting',
+      isNative: true,
+      provider: 'proxycheck.io',
+    });
+    // Must NOT fall through to ipquery.io/ipwho.is just because ipCache.put threw
+    expect(calledUrls.some((u) => u.includes('ipquery.io') || u.includes('ipwho.is'))).toBe(false);
+  });
 });

@@ -1,5 +1,5 @@
 import type { Diagnostic, NodeHealthDto, ProxyGroupSpec, ProxyNode } from '@subdeck/shared';
-import { matchNodesWithHealth, sortNodesByQuality } from '../matcher';
+import { diversifyFallbackByExitIp, matchNodesWithHealth, sortNodesByQuality } from '../matcher';
 import type { GroupEditorMeta } from '../relay';
 import type { ResolvedGroupMember, ResolvedProxyNode } from '../types';
 
@@ -60,7 +60,11 @@ export function resolveInitialGroupMembers(
             message: `Group "${group.name}" relaxed quality filters to step ${degradedStep} to keep at least ${m.matcher.minSurvivingNodes ?? 2} surviving nodes.`,
           });
         }
-        const matched = sortNodesByQuality(matchedRaw, nodeHealthMap, group.qualitySort);
+        const sorted = sortNodesByQuality(matchedRaw, nodeHealthMap, group.qualitySort);
+        const matched =
+          group.type === 'fallback' && group.qualitySort?.enabled
+            ? diversifyFallbackByExitIp(sorted, nodeHealthMap)
+            : sorted;
         for (const mn of matched) {
           if (excludeIsolated && isolatedLandingNodeIds.has(mn.id)) continue;
           if (!seenNodeIds.has(mn.id)) {

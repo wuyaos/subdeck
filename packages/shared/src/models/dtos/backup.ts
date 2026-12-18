@@ -78,6 +78,7 @@ export const BackupProfileRecordSchema = z.object({
   name: z.string().min(1),
   description: z.string().default(''),
   templateId: z.string().min(1),
+  poolId: z.string().nullable().optional(),
   sourceIds: z.array(z.string()).default([]),
   includeAllManualNodes: z.boolean().default(true),
   manualNodeIds: z.array(z.string()).default([]),
@@ -100,12 +101,29 @@ export const BackupSettingRecordSchema = z.object({
 });
 export type BackupSettingRecord = z.infer<typeof BackupSettingRecordSchema>;
 
+export const BackupNodePoolRecordSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  description: z.string().default(''),
+  sourceIds: z.array(z.string()).default([]),
+  includeAllManualNodes: z.boolean().default(true),
+  manualNodeIds: z.array(z.string()).default([]),
+  onlyQuality: z.boolean().default(false),
+  regions: z.array(z.string()).default([]),
+  excludeRegions: z.array(z.string()).default([]),
+  sortOrder: z.number().int().default(0),
+  createdAt: z.number().int(),
+  updatedAt: z.number().int(),
+});
+export type BackupNodePoolRecord = z.infer<typeof BackupNodePoolRecordSchema>;
+
 export const SubDeckBackupPayloadV1Schema = z.object({
   formatVersion: z.literal(1),
   exportedAt: z.number().int(),
   sources: z.array(BackupSourceRecordSchema),
   snapshots: z.array(BackupSnapshotRecordSchema).optional(),
   manualNodes: z.array(BackupManualNodeRecordSchema),
+  nodePools: z.array(BackupNodePoolRecordSchema).optional(),
   templates: z.array(BackupTemplateRecordSchema),
   profiles: z.array(BackupProfileRecordSchema),
   settings: z.array(BackupSettingRecordSchema).default([]),

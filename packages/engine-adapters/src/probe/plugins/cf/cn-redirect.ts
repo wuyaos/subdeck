@@ -23,7 +23,13 @@ export const cnRedirectPlugin = definePlugin({
       if (googleRes.status === 'fulfilled') {
         hasResponse = true;
         const loc = googleRes.value.headers.get('location') ?? '';
-        if (/google\.cn|google\.com\.hk|\/sorry\//i.test(loc)) {
+        if (/\/sorry\//i.test(loc)) {
+          return {
+            cnRedirect: true,
+            check: { ok: false, badge: 'G拦', detail: loc },
+          };
+        }
+        if (/google\.cn|google\.com\.hk/i.test(loc)) {
           return {
             cnRedirect: true,
             check: { ok: false, badge: '送中', detail: loc },

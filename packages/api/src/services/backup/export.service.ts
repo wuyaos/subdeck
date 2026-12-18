@@ -1,9 +1,11 @@
+import { listNodePools } from '@subdeck/db';
 import type { PlatformRole } from '@subdeck/shared';
 import { decryptAesGcm, encryptBackupEnvelope } from '@subdeck/shared/crypto';
 import { TemplateIRv1Schema } from '@subdeck/shared/ir';
 import type {
   BackupExportRequest,
   BackupManualNodeRecord,
+  BackupNodePoolRecord,
   BackupProfileRecord,
   BackupSettingRecord,
   BackupSnapshotRecord,
@@ -28,13 +30,15 @@ export async function exportFullBackup(
 ): Promise<SubDeckBackupEnvelope> {
   const store = resolveStore(deps);
 
-  const [sourceRows, manualRows, templateRows, profileRows, settingRows] = await Promise.all([
-    store.sources.listAllSources(),
-    store.sources.listAllManualNodes(),
-    store.templates.listAllTemplates(),
-    store.profiles.listAllProfiles(),
-    store.settings.listAllSystemSettings(),
-  ]);
+  const [sourceRows, manualRows, poolRows, templateRows, profileRows, settingRows] =
+    await Promise.all([
+      store.sources.listAllSources(),
+      store.sources.listAllManualNodes(),
+      listNodePools(deps.dbRuntime),
+      store.templates.listAllTemplates(),
+      store.profiles.listAllProfiles(),
+      store.settings.listAllSystemSettings(),
+    ]);
 
   const backupSources: BackupSourceRecord[] = await Promise.all(
     sourceRows.map(async (row) => ({
@@ -112,12 +116,28 @@ export async function exportFullBackup(
     updatedAt: row.updatedAt,
   }));
 
+  const backupNodePools: BackupNodePoolRecord[] = poolRows.map((row) => ({
+    id: row.id,
+    name: row.name,
+    description: row.description,
+    sourceIds: parseJsonArray<string>(row.sourceIdsJson),
+    includeAllManualNodes: row.includeAllManualNodes === 1,
+    manualNodeIds: parseJsonArray<string>(row.manualNodeIdsJson),
+    onlyQuality: row.onlyQuality === 1,
+    regions: parseJsonArray<string>(row.regionsJson),
+    excludeRegions: parseJsonArray<string>(row.excludeRegionsJson),
+    sortOrder: row.sortOrder,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  }));
+
   const backupProfiles: BackupProfileRecord[] = await Promise.all(
     profileRows.map(async (row) => ({
       id: row.id,
       name: row.name,
       description: row.description,
       templateId: row.templateId,
+      poolId: row.poolId ?? null,
       sourceIds: parseJsonArray<string>(row.sourceIdsJson),
       includeAllManualNodes: row.includeAllManualNodes === 1,
       manualNodeIds: parseJsonArray<string>(row.manualNodeIdsJson),
@@ -147,6 +167,7 @@ export async function exportFullBackup(
     sources: backupSources,
     ...(backupSnapshots ? { snapshots: backupSnapshots } : {}),
     manualNodes: backupManualNodes,
+    nodePools: backupNodePools,
     templates: backupTemplates,
     profiles: backupProfiles,
     settings: backupSettings,

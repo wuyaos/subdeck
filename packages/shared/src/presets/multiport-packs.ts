@@ -41,6 +41,7 @@ const DEV_PROXY_RULESET_IDS = [
   'acl-jetbrains',
   'acl-proxy-gfwlist',
   'acl-proxy-lite',
+  'mcx-github',
 ] as const;
 
 function collectReferencedGroupIdsOutsidePorts(ir: TemplateIRv1): Set<string> {
@@ -210,7 +211,7 @@ export function applyMultiPortPack(ir: TemplateIRv1, packId: MultiPortPackId): T
         enabled: true,
         protocol: 'mixed',
         port: 17890,
-        routingMode: 'direct-proxy',
+        routingMode: 'sub-rules',
         target: { kind: 'group', groupId: 'port-17890-ai' },
         bypassLanAndCn: true,
         ruleMappings: [],
@@ -357,15 +358,18 @@ export function applyMultiPortPack(ir: TemplateIRv1, packId: MultiPortPackId): T
     },
   ];
 
+  const extraGroups: ProxyGroupSpec[] = [port17890AiGroup, port17890ProxyGroup];
+  if (ruleSetIdSet.has('oc-scraper-jp')) {
+    extraGroups.push(port17890ScraperJpGroup);
+  }
+  if (ruleSetIdSet.has('oc-scraper-nojp')) {
+    extraGroups.push(port17890ScraperNoJpGroup);
+  }
+  extraGroups.push(direct27890Group);
+
   return {
     ...ir,
-    groups: appendDedupedGroups(baseGroups, [
-      port17890AiGroup,
-      port17890ProxyGroup,
-      port17890ScraperJpGroup,
-      port17890ScraperNoJpGroup,
-      direct27890Group,
-    ]),
+    groups: appendDedupedGroups(baseGroups, extraGroups),
     portBindings,
   };
 }

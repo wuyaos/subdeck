@@ -40,11 +40,11 @@ import { inspectCleanedNodes } from '../nodes-inspect.service';
 import { createNodePool, deleteNodePool, listNodePools, updateNodePool } from '../pools.service';
 import { createDbIpCachePort } from '../probes/ip-cache';
 import {
+  persistProbeResults,
   registerActiveRun,
   releaseProbeLock,
   tryAcquireProbeLock,
   unregisterActiveRun,
-  upsertNodeHealthBatch,
 } from '../probes/store';
 import { attachRelayDialersForProbing, dedupeProbeTargets } from '../probes/targets';
 import {
@@ -271,7 +271,10 @@ export async function executeMcpTool(
             ipCache: createDbIpCachePort(deps.dbRuntime),
             signal: abortCtrl.signal,
           });
-          const { skippedDirtyWrite } = await upsertNodeHealthBatch(deps.dbRuntime, results);
+          const { skippedDirtyWrite } = await persistProbeResults(deps.dbRuntime, results, {
+            executedPluginIds: pluginIds,
+            isPartial: Array.isArray(args.pluginIds) && args.pluginIds.length > 0,
+          });
           const aliveCount = results.filter((r) => r.alive).length;
           await writeAuditLog(deps.dbRuntime, {
             category: 'probe',
@@ -1032,6 +1035,7 @@ export async function executeMcpTool(
           queryOverrides,
         },
         publicBaseUrl,
+        { redactCredentials: true },
       );
       return {
         target: res.target,

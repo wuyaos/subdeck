@@ -116,7 +116,7 @@ export const SUKKA_RULESET_CATALOG: readonly CatalogRuleSetEntry[] = [
     behavior: 'classical',
     category: 'streaming',
     defaultTargetGroupId: 'foreign-media',
-    singboxApproxGeo: { kind: 'geosite', name: 'netflix' },
+    singboxApproxGeo: { kind: 'geosite', name: 'category-entertainment' },
   }),
   sukkaRule({
     id: 'skk-apple-cn',

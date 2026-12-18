@@ -58,5 +58,73 @@ describe('probe plugins behaviour (migrated from api P1-2)', () => {
     });
     expect(cnYt.cnRedirect).toBe(true);
     expect(cnYt.check?.badge).toBe('送中');
+
+    // OpenAI restricted trace (HK) must NOT falsely pass via 401 API-only fallback
+    const openaiHk = await mustPlugin('openai').run({
+      proxyFetch: async (url) =>
+        url.includes('api.openai.com')
+          ? new Response('Unauthorized', { status: 401 })
+          : new Response('ip=1.2.3.4\nloc=HK\n', { status: 200 }),
+      timeoutMs: 2000,
+    });
+    expect(openaiHk.check?.ok).toBe(false);
+
+    // Claude rejects API 403 even when trace returns loc=US
+    const claudeApi403 = await mustPlugin('claude').run({
+      proxyFetch: async (url) =>
+        url.includes('api.anthropic.com')
+          ? new Response('Forbidden', { status: 403 })
+          : new Response('ip=1.2.3.4\nloc=US\n', { status: 200 }),
+      timeoutMs: 2000,
+    });
+    expect(claudeApi403.check?.ok).toBe(false);
+
+    // Claude passes when trace=US and api.anthropic.com returns 401 authentication_error
+    const claudeOk = await mustPlugin('claude').run({
+      proxyFetch: async (url) =>
+        url.includes('api.anthropic.com')
+          ? new Response('{"type":"error"}', { status: 401 })
+          : new Response('ip=1.2.3.4\nloc=US\n', { status: 200 }),
+      timeoutMs: 2000,
+    });
+    expect(claudeOk.check?.ok).toBe(true);
+
+    // Gemini requires positive WIZ availability flag (45631641,null,true) rather than bare HTTP 200
+    const geminiShellNoFlag = await mustPlugin('gemini').run({
+      proxyFetch: async () => new Response('<html>WIZ_global_data={}</html>', { status: 200 }),
+      timeoutMs: 2000,
+    });
+    expect(geminiShellNoFlag.check?.ok).toBe(false);
+
+    const geminiOk = await mustPlugin('gemini').run({
+      proxyFetch: async () =>
+        new Response('<html>WIZ_global_data={"x":[45631641,null,true]}</html>', { status: 200 }),
+      timeoutMs: 2000,
+    });
+    expect(geminiOk.check?.ok).toBe(true);
+
+    // cf_trace network timeout does NOT mark node as cfStatus='blocked'
+    const cfTimeout = await mustPlugin('cf_trace').run({
+      proxyFetch: async () => {
+        throw new Error('fetch failed');
+      },
+      timeoutMs: 2000,
+    });
+    expect(cfTimeout.cfStatus).toBe('non_cf');
+    expect(cfTimeout.check?.badge).toBe('CF?');
+
+    // cn_redirect distinguishes Google /sorry/ captcha block as G拦
+    const cnSorry = await mustPlugin('cn_redirect').run({
+      proxyFetch: async (url) =>
+        url.includes('google.com')
+          ? new Response('', {
+              status: 302,
+              headers: { location: 'https://www.google.com/sorry/index' },
+            })
+          : new Response('', { status: 200 }),
+      timeoutMs: 2000,
+    });
+    expect(cnSorry.cnRedirect).toBe(true);
+    expect(cnSorry.check?.badge).toBe('G拦');
   });
 });

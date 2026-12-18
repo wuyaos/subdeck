@@ -85,6 +85,30 @@ export function applyDns(doc: Record<string, unknown>, plan: ResolvedCompilePlan
   }
 }
 
+export function applySniffer(doc: Record<string, unknown>, plan: ResolvedCompilePlan): void {
+  const { ir } = plan;
+  const hasActivePorts = (ir.portBindings ?? []).some((b) => b.enabled);
+  if (!ir.clientBase.fullConfig || (!ir.dns.enabled && !hasActivePorts)) return;
+  doc.sniffer = {
+    enable: true,
+    'parse-pure-ip': true,
+    'override-destination': false,
+    sniff: {
+      HTTP: {
+        ports: [80, '8080-8880'],
+        'override-destination': true,
+      },
+      TLS: {
+        ports: [443, 8443],
+      },
+      QUIC: {
+        ports: [443, 8443],
+      },
+    },
+    'skip-domain': ['Mijia Cloud', '+.push.apple.com'],
+  };
+}
+
 export function extractHostFromDnsUrl(rawUrl: string): string | null {
   const trimmed = rawUrl.trim();
   if (!trimmed) return null;
@@ -145,7 +169,7 @@ export function applyPortBindings(
       const listen = binding.listen?.trim() || (ir.clientBase.allowLan ? '0.0.0.0' : '127.0.0.1');
       const resolvedTarget = resolveTargetName(binding.target, groupById);
 
-      if (binding.routingMode === 'direct-proxy') {
+      if (binding.routingMode === 'direct-proxy' && !binding.bypassLanAndCn) {
         listeners.push({
           name: listenerName,
           type: binding.protocol,
@@ -160,9 +184,20 @@ export function applyPortBindings(
       const subRules: string[] = [];
 
       if (binding.bypassLanAndCn) {
-        const lanRs = findRuleSetById('acl-lan');
-        if (lanRs && providerIds.has(lanRs.id)) {
-          subRules.push(`RULE-SET,${lanRs.id},DIRECT,no-resolve`);
+        const lanCandidates = [
+          'acl-lan',
+          'mcx-private',
+          'mcx-private-ip',
+          'dw-private',
+          'dw-privateip',
+          'skk-lan-domain',
+          'skk-lan-ip',
+        ];
+        for (const id of lanCandidates) {
+          const rs = findRuleSetById(id);
+          if (rs && providerIds.has(rs.id)) {
+            subRules.push(`RULE-SET,${rs.id},DIRECT,no-resolve`);
+          }
         }
         subRules.push('GEOIP,LAN,DIRECT,no-resolve');
       }
@@ -180,33 +215,60 @@ export function applyPortBindings(
         }
       }
 
-      for (const mapping of binding.ruleMappings ?? []) {
-        const mapTarget = resolveTargetName(mapping.target, groupById);
-        for (const rsId of mapping.ruleSetIds) {
-          const rs = findRuleSetById(rsId);
-          if (!rs) continue;
-          if (rs.sources.mihomo && providerIds.has(rs.id)) {
-            subRules.push(`RULE-SET,${rs.id},${mapTarget}${rs.noResolve ? ',no-resolve' : ''}`);
-          } else if (rs.sources.inlineRules) {
-            for (const inline of rs.sources.inlineRules) {
-              subRules.push(`${inline},${mapTarget}`);
+      if (binding.routingMode === 'sub-rules') {
+        for (const mapping of binding.ruleMappings ?? []) {
+          const mapTarget = resolveTargetName(mapping.target, groupById);
+          for (const rsId of mapping.ruleSetIds) {
+            const rs = findRuleSetById(rsId);
+            if (!rs) continue;
+            if (rs.sources.mihomo && providerIds.has(rs.id)) {
+              subRules.push(`RULE-SET,${rs.id},${mapTarget}${rs.noResolve ? ',no-resolve' : ''}`);
+            } else if (rs.sources.inlineRules) {
+              for (const inline of rs.sources.inlineRules) {
+                const hasNoResolve = /,\s*no-resolve\s*$/i.test(inline);
+                const cleanInline = hasNoResolve
+                  ? inline.replace(/,\s*no-resolve\s*$/i, '')
+                  : inline;
+                subRules.push(`${cleanInline},${mapTarget}${hasNoResolve ? ',no-resolve' : ''}`);
+              }
             }
           }
         }
       }
 
       if (binding.bypassLanAndCn) {
-        const cnDomainRs = findRuleSetById('acl-china-domain');
-        const cnIpRs = findRuleSetById('acl-china-ip');
-        if (cnDomainRs && providerIds.has(cnDomainRs.id)) {
+        const cnDomainCandidates = [
+          'acl-china-domain',
+          'mcx-cn',
+          'mcx-geolocation-cn',
+          'dw-cn',
+          'skk-domestic',
+          'youko-cn-domain',
+        ];
+        const cnIpCandidates = [
+          'acl-china-ip',
+          'mcx-cn-ip',
+          'dw-cnip',
+          'skk-china-ip',
+          'youko-cn-ip',
+        ];
+        const cnDomainRs = cnDomainCandidates
+          .map((id) => findRuleSetById(id))
+          .find((rs) => rs && providerIds.has(rs.id));
+        const cnIpRs = cnIpCandidates
+          .map((id) => findRuleSetById(id))
+          .find((rs) => rs && providerIds.has(rs.id));
+
+        if (cnDomainRs) {
           subRules.push(`RULE-SET,${cnDomainRs.id},DIRECT,no-resolve`);
         } else {
           subRules.push('GEOSITE,CN,DIRECT');
         }
-        if (cnIpRs && providerIds.has(cnIpRs.id)) {
+        if (cnIpRs) {
           subRules.push(`RULE-SET,${cnIpRs.id},DIRECT,no-resolve`);
+        } else {
+          subRules.push('GEOIP,CN,DIRECT,no-resolve');
         }
-        subRules.push('GEOIP,CN,DIRECT,no-resolve');
       }
 
       // Before-final custom rules scoped to this secondary port

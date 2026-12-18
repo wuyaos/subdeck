@@ -18,10 +18,19 @@ export function getPublicBaseUrl(c: Context, deps: AppDeps): string {
   if (deps.publicBaseUrl) {
     return deps.publicBaseUrl.replace(/\/+$/g, '');
   }
-  const forwardedHost = c.req.header('x-forwarded-host');
+  const rawForwardedHost = c.req.header('x-forwarded-host');
+  const forwardedHost = rawForwardedHost?.split(',')[0]?.trim();
   const forwardedProto = c.req.header('x-forwarded-proto')?.split(',')[0]?.trim();
-  if (forwardedHost) {
-    const proto = forwardedProto || (isSecureRequest(c) ? 'https' : 'http');
+  if (
+    forwardedHost &&
+    /^[a-zA-Z0-9.-]+(?::\d{1,5})?$|^\[[0-9a-fA-F:]+\](?::\d{1,5})?$/.test(forwardedHost)
+  ) {
+    const proto =
+      forwardedProto === 'https' || forwardedProto === 'http'
+        ? forwardedProto
+        : isSecureRequest(c)
+          ? 'https'
+          : 'http';
     return `${proto}://${forwardedHost}`.replace(/\/+$/g, '');
   }
   try {

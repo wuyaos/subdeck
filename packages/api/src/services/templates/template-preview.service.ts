@@ -109,6 +109,7 @@ export async function previewTemplate(
   id: string,
   body: PreviewTemplateRequest,
   publicBaseUrl: string,
+  options?: { redactCredentials?: boolean },
 ): Promise<PreviewTemplateResponse> {
   const { ir, gathered, systemSettings, nodeHealthMap, cleaningConfig, poolFilter } =
     await loadPreviewInputs(deps, id, body);
@@ -125,6 +126,7 @@ export async function previewTemplate(
     nodeHealthMap,
     ...(cleaningConfig ? { cleaningConfig } : {}),
     ...(poolFilter ? { poolFilter } : {}),
+    ...(options?.redactCredentials ? { redactCredentials: true } : {}),
   });
 
   return {

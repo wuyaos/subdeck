@@ -35,6 +35,7 @@ export const AI_COMPLIANT_MATCHER: NodeMatcher = createNodeMatcher({
   requireAnyCheck: [...AI_PREFERRED_CHECKS],
   excludeCnRedirect: true,
   excludeCfBlocked: true,
+  preferActualRegion: true,
   minSurvivingNodes: 2,
 });
 
@@ -157,7 +158,7 @@ export function buildTier2AiAutoGroups(): ProxyGroupSpec[] {
           requireChecks: [...AI_PREFERRED_CHECKS],
           excludeCnRedirect: true,
           excludeCfBlocked: true,
-          preferActualRegion: false,
+          preferActualRegion: true,
           minSurvivingNodes: 3,
         }),
       },

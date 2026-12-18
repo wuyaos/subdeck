@@ -132,8 +132,9 @@ export async function runUnlockPlugins(params: {
   timeoutMs: number;
   node: ProxyNode;
   ipCache: IpCachePort;
+  signal?: AbortSignal;
 }): Promise<UnlockPluginOutcome> {
-  const { plugins, proxyFetch, timeoutMs, node, ipCache } = params;
+  const { plugins, proxyFetch, timeoutMs, node, ipCache, signal } = params;
 
   const checks: Record<string, ProbeCheckResult> = {};
   let exitIp: string | null = null;
@@ -150,6 +151,35 @@ export async function runUnlockPlugins(params: {
     if (cfOut.cfRegion) cfRegion = cfOut.cfRegion;
     if (cfOut.exitRegion) exitRegion = cfOut.exitRegion;
     if (cfOut.cfStatus) cfStatus = cfOut.cfStatus;
+  }
+
+  // Fallback exit-IP discovery only when cf_trace was requested so targeted plugin probes avoid extra egress
+  if (cfPlugin && !exitIp && !signal?.aborted) {
+    const echoUrls = ['https://api.ipify.org', 'https://icanhazip.com'] as const;
+    const echoTimeout = Math.min(timeoutMs, 3500);
+    for (const url of echoUrls) {
+      if (signal?.aborted) break;
+      try {
+        const echoSignal = signal
+          ? AbortSignal.any([signal, AbortSignal.timeout(echoTimeout)])
+          : AbortSignal.timeout(echoTimeout);
+        const res = await proxyFetch(url, { signal: echoSignal });
+        if (!res.ok) {
+          void res.body?.cancel().catch(() => {});
+          continue;
+        }
+        const candidate = (await res.text()).trim();
+        if (
+          /^(?:\d{1,3}\.){3}\d{1,3}$/.test(candidate) ||
+          (candidate.includes(':') && /^[0-9a-fA-F:]+$/.test(candidate))
+        ) {
+          exitIp = candidate;
+          break;
+        }
+      } catch {
+        // Try next echo endpoint
+      }
+    }
   }
 
   const otherPlugins = plugins.filter((p) => p.id !== 'cf_trace');
@@ -174,8 +204,8 @@ export async function runUnlockPlugins(params: {
   let ispType: IspType | null = null;
   let isNativeIp: boolean | null = null;
   let fraudScore: number | null = null;
-  if (exitIp) {
-    const purity = await lookupIpPurityWithCache(exitIp, ipCache);
+  if (exitIp && !signal?.aborted) {
+    const purity = await lookupIpPurityWithCache(exitIp, ipCache, fetch, signal);
     if (purity) {
       ispType = purity.ispType;
       isNativeIp = purity.isNative;

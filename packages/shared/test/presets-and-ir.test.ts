@@ -297,20 +297,26 @@ describe('Orthogonal Multi-Port Pack Composer (applyMultiPortPack)', () => {
       assertGroupIdIntegrity(dual);
       expect(dual.portBindings).toHaveLength(2);
       expect(dual.portBindings.map((pb) => pb.port)).toEqual([17890, 27890]);
-      expect(dual.groups.slice(-5).map((g) => g.id)).toEqual([
+      const hasScraperJp = baseIr.ruleSets.some((rs) => rs.id === 'oc-scraper-jp');
+      const hasScraperNoJp = baseIr.ruleSets.some((rs) => rs.id === 'oc-scraper-nojp');
+      const expectedPortGroups = [
         'port-17890-ai',
         'port-17890-proxy',
-        'port-17890-scraper-jp',
-        'port-17890-scraper-nojp',
+        ...(hasScraperJp ? ['port-17890-scraper-jp'] : []),
+        ...(hasScraperNoJp ? ['port-17890-scraper-nojp'] : []),
         'direct-27890',
-      ]);
+      ];
+      expect(dual.groups.slice(-expectedPortGroups.length).map((g) => g.id)).toEqual(
+        expectedPortGroups,
+      );
 
       const single = applyMultiPortPack(dual, 'ai-isolated-single');
       expect(() => TemplateIRv1Schema.parse(single)).not.toThrow();
       assertGroupIdIntegrity(single);
       expect(single.portBindings).toHaveLength(1);
       expect(single.portBindings[0]?.port).toBe(17890);
-      expect(single.portBindings[0]?.routingMode).toBe('direct-proxy');
+      expect(single.portBindings[0]?.routingMode).toBe('sub-rules');
+      expect(single.portBindings[0]?.bypassLanAndCn).toBe(true);
       expect(single.groups[single.groups.length - 1]?.id).toBe('port-17890-ai');
       expect(single.groups.some((g) => g.id === 'direct-27890')).toBe(false);
 

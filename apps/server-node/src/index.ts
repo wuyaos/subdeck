@@ -83,11 +83,25 @@ function resolveWebDistDir(): string | null {
   return null;
 }
 
+const MAX_PROXY_AGENTS = 16;
+
 function createProxyFetchFactory(): (proxyUrl: string) => typeof fetch {
   const agents = new Map<string, ProxyAgent>();
   return (proxyUrl: string) => {
     let agent = agents.get(proxyUrl);
-    if (!agent) {
+    if (agent) {
+      // Refresh LRU insertion order
+      agents.delete(proxyUrl);
+      agents.set(proxyUrl, agent);
+    } else {
+      if (agents.size >= MAX_PROXY_AGENTS) {
+        const oldestKey = agents.keys().next().value;
+        if (oldestKey !== undefined) {
+          const evicted = agents.get(oldestKey);
+          agents.delete(oldestKey);
+          void evicted?.close().catch(() => {});
+        }
+      }
       agent = new ProxyAgent(proxyUrl);
       agents.set(proxyUrl, agent);
     }

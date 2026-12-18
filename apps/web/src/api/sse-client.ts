@@ -65,32 +65,43 @@ export async function streamSse(
   const decoder = new TextDecoder();
   let buf = '';
 
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buf += decoder.decode(value, { stream: true });
-    const chunks = buf.split('\n\n');
-    buf = chunks.pop() ?? '';
-    for (const chunk of chunks) {
-      const frame = parseSseChunk(chunk);
-      if (frame) onFrame(frame);
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) {
+        buf += decoder.decode();
+        if (buf.trim()) {
+          const frame = parseSseChunk(buf);
+          if (frame) onFrame(frame);
+        }
+        break;
+      }
+      buf += decoder.decode(value, { stream: true });
+      const chunks = buf.split(/\r?\n\r?\n/);
+      buf = chunks.pop() ?? '';
+      for (const chunk of chunks) {
+        const frame = parseSseChunk(chunk);
+        if (frame) onFrame(frame);
+      }
     }
+  } finally {
+    reader.releaseLock();
   }
 }
 
 function parseSseChunk(chunk: string): SseFrame | null {
-  const lines = chunk.split('\n');
+  const lines = chunk.split(/\r?\n/);
   let event: string | undefined;
-  let raw: string | undefined;
+  const dataLines: string[] = [];
   for (const line of lines) {
-    const l = line.endsWith('\r') ? line.slice(0, -1) : line;
-    if (l.startsWith('event:')) {
-      event = l.slice(6).trim();
-    } else if (l.startsWith('data:') && raw === undefined) {
-      raw = l.slice(5).trim();
+    if (line.startsWith('event:')) {
+      event = line.slice(6).trim();
+    } else if (line.startsWith('data:')) {
+      dataLines.push(line.slice(5).trimStart());
     }
   }
-  if (raw === undefined) return null;
+  if (dataLines.length === 0) return null;
+  const raw = dataLines.join('\n').trim();
   let data: unknown;
   try {
     data = JSON.parse(raw);

@@ -83,7 +83,17 @@ export async function probeSubscriptionSource(
     throw new Error(`Upstream HTTP ${response.status} ${response.statusText}`.trim());
   }
 
+  const MAX_UPSTREAM_BYTES = 20 * 1024 * 1024;
+  const contentLength = Number(response.headers.get('content-length'));
+  if (Number.isFinite(contentLength) && contentLength > MAX_UPSTREAM_BYTES) {
+    void response.body?.cancel().catch(() => {});
+    throw new Error(`Upstream subscription exceeds 20 MiB limit (${contentLength} bytes)`);
+  }
+
   const rawText = await response.text();
+  if (rawText.length > MAX_UPSTREAM_BYTES) {
+    throw new Error(`Upstream subscription exceeds 20 MiB limit (${rawText.length} chars)`);
+  }
   const resolved = parseSubscriptionName(response.headers, req.url);
   const updateIntervalHours = parseUpdateIntervalHeader(
     response.headers.get('profile-update-interval'),

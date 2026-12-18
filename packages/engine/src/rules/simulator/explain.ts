@@ -58,7 +58,7 @@ export function simulateRoute(req: RouteSimulationInput): SimulateRouteResponse 
     );
     if (!binding) {
       notes.push(`Port binding "${portId}" not found or disabled; falling back to main port.`);
-    } else if (binding.routingMode === 'direct-proxy') {
+    } else if (binding.routingMode === 'direct-proxy' && !binding.bypassLanAndCn) {
       return buildResult(
         'port-direct-proxy',
         binding.target,
@@ -74,24 +74,35 @@ export function simulateRoute(req: RouteSimulationInput): SimulateRouteResponse 
             'GEOIP,LAN,DIRECT',
           );
         }
-        const lanRs = ir.ruleSets.find((rs) => rs.id === 'acl-lan' || rs.catalogId === 'acl-lan');
-        const lanContent = lanRs ? contents[lanRs.id] : undefined;
-        if (lanRs && lanContent) {
-          const hit = matchRuleSetText(
-            lanContent,
-            lanRs.sources.mihomo?.behavior ?? 'classical',
-            q,
-          );
-          if (hit) {
-            return buildResult(
-              'port-bypass',
-              { kind: 'builtin', target: 'DIRECT' },
-              `RULE-SET,${lanRs.id}: ${hit}`,
-              {
-                ruleSetId: lanRs.id,
-                ruleSetName: lanRs.name,
-              },
+        const lanCandidates = [
+          'acl-lan',
+          'mcx-private',
+          'mcx-private-ip',
+          'dw-private',
+          'dw-privateip',
+          'skk-lan-domain',
+          'skk-lan-ip',
+        ];
+        for (const lanId of lanCandidates) {
+          const lanRs = ir.ruleSets.find((rs) => rs.id === lanId || rs.catalogId === lanId);
+          const lanContent = lanRs ? contents[lanRs.id] : undefined;
+          if (lanRs && lanContent) {
+            const hit = matchRuleSetText(
+              lanContent,
+              lanRs.sources.mihomo?.behavior ?? 'classical',
+              q,
             );
+            if (hit) {
+              return buildResult(
+                'port-bypass',
+                { kind: 'builtin', target: 'DIRECT' },
+                `RULE-SET,${lanRs.id}: ${hit}`,
+                {
+                  ruleSetId: lanRs.id,
+                  ruleSetName: lanRs.name,
+                },
+              );
+            }
           }
         }
       }
@@ -105,28 +116,43 @@ export function simulateRoute(req: RouteSimulationInput): SimulateRouteResponse 
         });
       }
 
-      // 3. Port ruleMappings
-      for (const mapping of binding.ruleMappings ?? []) {
-        for (const rsId of mapping.ruleSetIds) {
-          const rs = ir.ruleSets.find((r) => r.id === rsId || r.catalogId === rsId);
-          if (!rs) continue;
-          const text =
-            contents[rs.id] ??
-            (rs.sources.inlineRules ? rs.sources.inlineRules.join('\n') : undefined);
-          if (!text) continue;
-          const hit = matchRuleSetText(text, rs.sources.mihomo?.behavior ?? 'classical', q);
-          if (hit) {
-            return buildResult('ruleset', mapping.target, `RULE-SET,${rs.id}: ${hit}`, {
-              ruleSetId: rs.id,
-              ruleSetName: rs.name,
-            });
+      // 3. Port ruleMappings (only for sub-rules mode)
+      if (binding.routingMode === 'sub-rules') {
+        for (const mapping of binding.ruleMappings ?? []) {
+          for (const rsId of mapping.ruleSetIds) {
+            const rs = ir.ruleSets.find((r) => r.id === rsId || r.catalogId === rsId);
+            if (!rs) continue;
+            const text =
+              contents[rs.id] ??
+              (rs.sources.inlineRules ? rs.sources.inlineRules.join('\n') : undefined);
+            if (!text) continue;
+            const hit = matchRuleSetText(text, rs.sources.mihomo?.behavior ?? 'classical', q);
+            if (hit) {
+              return buildResult('ruleset', mapping.target, `RULE-SET,${rs.id}: ${hit}`, {
+                ruleSetId: rs.id,
+                ruleSetName: rs.name,
+              });
+            }
           }
         }
       }
 
       // 4. CN bypass
       if (binding.bypassLanAndCn) {
-        for (const cnId of ['acl-china-domain', 'acl-china-ip']) {
+        const cnCandidates = [
+          'acl-china-domain',
+          'mcx-cn',
+          'mcx-geolocation-cn',
+          'dw-cn',
+          'skk-domestic',
+          'youko-cn-domain',
+          'acl-china-ip',
+          'mcx-cn-ip',
+          'dw-cnip',
+          'skk-china-ip',
+          'youko-cn-ip',
+        ];
+        for (const cnId of cnCandidates) {
           const rs = ir.ruleSets.find((r) => r.id === cnId || r.catalogId === cnId);
           const rsContent = rs ? contents[rs.id] : undefined;
           if (rs && rsContent) {

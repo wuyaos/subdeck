@@ -7,6 +7,44 @@ import { extractHealthBadges } from '../pipeline/rename';
 import { mihomoCompiler } from './mihomo';
 import type { CompileOutput, CompilerPlugin } from './types';
 
+const REGION_MIHOMO_REGEX: Readonly<Record<string, string>> = {
+  HK: '🇭🇰|香港|\\bHKG?\\b',
+  TW: '🇹🇼|台湾|台灣|\\bTWN?\\b',
+  JP: '🇯🇵|日本|东京|大阪|\\bJPN?\\b',
+  SG: '🇸🇬|新加坡|狮城|獅城|\\bSGP?\\b',
+  US: '🇺🇸|美国|美國|洛杉矶|圣何塞|硅谷|\\bUSA?\\b',
+  CN: '🇨🇳|中国|中國|回国|回國|\\bCHN\\b|\\bCN\\b',
+  MO: '🇲🇴|澳门|澳門|\\bMAC\\b|\\bMO\\b',
+  KR: '🇰🇷|韩国|韓國|首尔|\\bKOR?\\b|\\bKR\\b',
+  GB: '🇬🇧|英国|英國|伦敦|\\bGBR?\\b|\\bUK\\b|\\bGB\\b',
+  DE: '🇩🇪|德国|德國|法兰克福|\\bDEU?\\b|\\bDE\\b',
+  FR: '🇫🇷|法国|法國|巴黎|\\bFRA?\\b|\\bFR\\b',
+  CA: '🇨🇦|加拿大|温哥华|多伦多|\\bCAN?\\b|\\bCA\\b',
+  AU: '🇦🇺|澳大利亚|澳洲|悉尼|\\bAUS?\\b|\\bAU\\b',
+  NL: '🇳🇱|荷兰|荷蘭|阿姆斯特丹|\\bNLD?\\b|\\bNL\\b',
+  IN: '🇮🇳|印度|孟买|\\bIND\\b',
+  RU: '🇷🇺|俄罗斯|俄羅斯|\\bRUS\\b|\\bRU\\b',
+  BY: '🇧🇾|白俄罗斯|白俄羅斯|\\bBLR\\b|\\bBY\\b',
+  KP: '🇰🇵|朝鲜|朝鮮|\\bPRK\\b|\\bKP\\b',
+  IR: '🇮🇷|伊朗|\\bIRN\\b|\\bIR\\b',
+};
+
+const MAJOR_REGION_CODES = ['CN', 'HK', 'MO', 'TW', 'SG', 'JP', 'US'] as const;
+
+function escapeRegexLiteral(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function expandRegionCodesToRegex(codes: readonly string[]): string[] {
+  const parts: string[] = [];
+  for (const raw of codes) {
+    const code = raw.trim().toUpperCase();
+    if (!code || code === 'OTHER') continue;
+    parts.push(REGION_MIHOMO_REGEX[code] ?? `\\b${escapeRegexLiteral(code)}\\b`);
+  }
+  return parts;
+}
+
 function buildDynamicProxyGroups(plan: ResolvedCompilePlan): Record<string, unknown>[] {
   const { ir, groups, groupById } = plan;
   const out: Record<string, unknown>[] = [];
@@ -41,16 +79,39 @@ function buildDynamicProxyGroups(plan: ResolvedCompilePlan): Record<string, unkn
     if (dynamicMember && dynamicMember.kind === 'dynamic') {
       const matcher = dynamicMember.matcher;
       entry['include-all'] = true;
-      const includeParts: string[] = [];
-      if (matcher.rawRegex) includeParts.push(matcher.rawRegex);
-      if (matcher.regions.length > 0) includeParts.push(matcher.regions.join('|'));
-      if (matcher.keywords.length > 0) includeParts.push(matcher.keywords.join('|'));
-      entry.filter = includeParts.length > 0 ? includeParts.join('|') : '.*';
+      const includeFacets: string[] = [];
+      const hasOtherRegion = matcher.regions.some((r) => r.trim().toUpperCase() === 'OTHER');
+      const regionPatterns = expandRegionCodesToRegex(matcher.regions);
+      if (matcher.rawRegex) includeFacets.push(matcher.rawRegex);
+      if (regionPatterns.length > 0 && !hasOtherRegion) {
+        includeFacets.push(regionPatterns.join('|'));
+      }
+      const kwPatterns = matcher.keywords
+        .map((k) => k.trim())
+        .filter(Boolean)
+        .map(escapeRegexLiteral);
+      if (kwPatterns.length > 0) includeFacets.push(kwPatterns.join('|'));
+
+      entry.filter =
+        includeFacets.length === 0
+          ? '.*'
+          : includeFacets.length === 1
+            ? includeFacets[0]
+            : includeFacets.map((f) => `(?=.*(?:${f}))`).join('') + '.*';
 
       const excludeParts: string[] = [];
       if (matcher.rawExcludeRegex) excludeParts.push(matcher.rawExcludeRegex);
-      if (matcher.excludeRegions.length > 0) excludeParts.push(matcher.excludeRegions.join('|'));
-      if (matcher.excludeKeywords.length > 0) excludeParts.push(matcher.excludeKeywords.join('|'));
+      if (hasOtherRegion && regionPatterns.length === 0) {
+        excludeParts.push(...expandRegionCodesToRegex(MAJOR_REGION_CODES));
+      }
+      if (matcher.excludeRegions.length > 0) {
+        excludeParts.push(...expandRegionCodesToRegex(matcher.excludeRegions));
+      }
+      const exKwPatterns = matcher.excludeKeywords
+        .map((k) => k.trim())
+        .filter(Boolean)
+        .map(escapeRegexLiteral);
+      if (exKwPatterns.length > 0) excludeParts.push(exKwPatterns.join('|'));
       if (excludeParts.length > 0) {
         entry['exclude-filter'] = excludeParts.join('|');
       }
@@ -271,16 +332,17 @@ function cleanClientProxiesGlobal(config, cfg, healthIndex) {
   if (!cfg || !Array.isArray(config.proxies)) return;
   let list = config.proxies.filter((p) => p && typeof p.name === 'string');
 
-  // 1. Strip info / pseudo nodes
+  // 1. Strip info / pseudo nodes (preserve canonical SubDeck [sourceLabel] tags on re-override)
   if (cfg.stripInfoNodes) {
-    list = list.filter((p) => !INFO_NODE_REGEX.test(p.name));
+    const CANONICAL_SRC_RE = /^([\\u{1F1E6}-\\u{1F1FF}]{2}\\s+\\S+\\s+\\d{2,})\\s+\\[[^\\]]+\\]/u;
+    list = list.filter((p) => !INFO_NODE_REGEX.test(String(p.name || '').replace(CANONICAL_SRC_RE, '$1')));
   }
 
-  // 2. Multiplier cap (maxRate > 0)
+  // 2. Multiplier cap (maxRate > 0; unlabeled nodes default to 1x)
   if (typeof cfg.maxRate === 'number' && cfg.maxRate > 0) {
     list = list.filter((p) => {
-      const mult = detectMultiplier(p.name);
-      return mult === undefined || mult <= cfg.maxRate;
+      const mult = detectMultiplier(p.name) ?? 1;
+      return mult <= cfg.maxRate;
     });
   }
 
