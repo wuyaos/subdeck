@@ -8,6 +8,7 @@ function dwRule(
   behavior: 'domain' | 'ipcidr',
   category: RuleSetCategory,
   defaultTargetGroupId: string,
+  noResolve = true,
 ): CatalogRuleSetEntry {
   return {
     id: `dw-${name}`,
@@ -17,7 +18,7 @@ function dwRule(
     collection: 'dustinwin',
     category,
     defaultTargetGroupId,
-    noResolve: true,
+    noResolve,
     useLiveConverter: false,
     sources: {
       mihomo: {
@@ -47,5 +48,5 @@ export const DUSTINWIN_RULESET_CATALOG: readonly CatalogRuleSetEntry[] = [
   dwRule('games-cn', '游戏下载国内直连 (DustinWin)', 'domain', 'china', 'direct'),
   dwRule('proxy', '代理域名合集 (DustinWin)', 'domain', 'custom', 'proxy'),
   dwRule('cn', '中国大陆域名 (DustinWin)', 'domain', 'china', 'direct'),
-  dwRule('cnip', '中国大陆 IP (DustinWin)', 'ipcidr', 'china', 'direct'),
+  dwRule('cnip', '中国大陆 IP (DustinWin)', 'ipcidr', 'china', 'direct', false),
 ];

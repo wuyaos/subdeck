@@ -442,7 +442,8 @@ describe('Multi-Port Routing (portBindings) compilation', () => {
     };
     const sub = mcxDoc['sub-rules']['sub-port-ai'] ?? [];
     expect(sub).toContain('RULE-SET,mcx-cn,DIRECT,no-resolve');
-    expect(sub).toContain('RULE-SET,mcx-cn-ip,DIRECT,no-resolve');
+    expect(sub).toContain('RULE-SET,mcx-cn-ip,DIRECT');
+    expect(sub).toContain('GEOIP,CN,DIRECT');
     expect(sub).not.toContain('GEOSITE,CN,DIRECT');
     expect(mcxDoc['proxy-groups'].some((g) => g.name.includes('17890-刮削'))).toBe(false);
 
@@ -635,6 +636,11 @@ describe('Multi-Port Routing (portBindings) compilation', () => {
     expect(idxBing).toBeGreaterThanOrEqual(0);
     expect(idxBing).toBeLessThan(idxOcAi);
     expect(doc.rules).toContain('DOMAIN,api.github.com,开发');
+    expect(doc.rules).toContain('RULE-SET,acl-china-ip,全球直连');
+    expect(doc.rules).toContain('GEOIP,CN,全球直连');
+    expect(doc.rules).not.toContain('GEOIP,CN,全球直连,no-resolve');
+    const finalGrp = doc['proxy-groups'].find((g) => g.name === 'Final兜底');
+    expect(finalGrp?.proxies?.[0]).toBe('节点选择');
     expect(doc.rules).toContain('RULE-SET,mcx-category-ai-chat-not-cn,AI,no-resolve');
     expect(doc.rules).not.toContain('RULE-SET,10ium-ai,AI,no-resolve');
 
@@ -643,6 +649,8 @@ describe('Multi-Port Routing (portBindings) compilation', () => {
     expect(sub17890).toContain('DOMAIN-SUFFIX,bing.com.cn,DIRECT');
     expect(sub17890).toContain('DOMAIN,api.github.com,🎯 17890-代理');
     expect(sub17890).toContain('RULE-SET,mcx-category-ai-chat-not-cn,🎯 17890-AI,no-resolve');
+    expect(sub17890).toContain('RULE-SET,acl-china-ip,DIRECT');
+    expect(sub17890).toContain('GEOIP,CN,DIRECT');
 
     // 4. QUIC blocking can be disabled via queryOverrides.blockQuic = false (Mihomo + Sing-box)
     const compiledNoQuic = compileTemplate({

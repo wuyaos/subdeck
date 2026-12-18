@@ -279,11 +279,11 @@ export function applyPortBindings(
         } else {
           subRules.push('GEOSITE,CN,DIRECT');
         }
+        // Omit no-resolve on CN IP / GEOIP rules so domain requests not in CN domain lists still resolve & direct-route accurately
         if (cnIpRs) {
-          subRules.push(`RULE-SET,${cnIpRs.id},DIRECT,no-resolve`);
-        } else {
-          subRules.push('GEOIP,CN,DIRECT,no-resolve');
+          subRules.push(`RULE-SET,${cnIpRs.id},DIRECT`);
         }
+        subRules.push('GEOIP,CN,DIRECT');
       }
 
       // Before-final custom rules scoped to this secondary port

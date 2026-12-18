@@ -151,7 +151,7 @@ export const OPENCLASH_RULESET_PART_6: readonly CatalogRuleSetEntry[] = [
     collection: 'openclash',
     category: 'china',
     defaultTargetGroupId: 'direct',
-    noResolve: true,
+    noResolve: false,
     useLiveConverter: false,
     sources: {
       mihomo: {
@@ -171,7 +171,7 @@ export const OPENCLASH_RULESET_PART_6: readonly CatalogRuleSetEntry[] = [
     collection: 'openclash',
     category: 'china',
     defaultTargetGroupId: 'direct',
-    noResolve: true,
+    noResolve: false,
     useLiveConverter: true,
     singboxApprox: {
       url: `${MCX_SING}/geoip/cn.srs`,
@@ -221,7 +221,7 @@ export const OPENCLASH_RULESET_PART_6: readonly CatalogRuleSetEntry[] = [
     collection: 'openclash',
     category: 'china',
     defaultTargetGroupId: 'direct',
-    noResolve: true,
+    noResolve: false,
     useLiveConverter: false,
     sources: {
       builtinGeo: { kind: 'geoip', code: 'CN' },

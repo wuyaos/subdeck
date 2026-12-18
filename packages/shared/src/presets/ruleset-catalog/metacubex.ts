@@ -44,6 +44,7 @@ function mcxGeoip(
   category: RuleSetCategory,
   defaultTargetGroupId: string,
   geoPath = id,
+  noResolve = true,
 ): CatalogRuleSetEntry {
   return {
     id: `mcx-${id
@@ -56,7 +57,7 @@ function mcxGeoip(
     collection: 'metacubex',
     category,
     defaultTargetGroupId,
-    noResolve: true,
+    noResolve,
     useLiveConverter: false,
     sources: {
       mihomo: {
@@ -76,7 +77,7 @@ export const METACUBEX_RULESET_CATALOG: readonly CatalogRuleSetEntry[] = [
   mcxGeoip('private', '私有网络 IP (MetaCubeX)', 'china', 'direct'),
   mcxGeosite('geolocation-cn', '国内域名精简 (MetaCubeX)', 'china', 'direct'),
   mcxGeosite('cn', '国内域名完整 (MetaCubeX)', 'china', 'direct'),
-  mcxGeoip('cn', '中国大陆 IP (MetaCubeX)', 'china', 'direct'),
+  mcxGeoip('cn', '中国大陆 IP (MetaCubeX)', 'china', 'direct', 'cn', false),
   mcxGeosite('geolocation-not-cn', '非中国域名 (MetaCubeX)', 'custom', 'proxy', 'geolocation-!cn'),
   mcxGeosite('openai', 'OpenAI (MetaCubeX)', 'ai', 'ai'),
   mcxGeosite('anthropic', 'Anthropic Claude (MetaCubeX)', 'ai', 'ai'),

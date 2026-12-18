@@ -69,7 +69,7 @@ export function openclashInfraGroups(): ProxyGroupSpec[] {
       type: 'select',
       icon: qureIconUrl('Final.png'),
       hidden: false,
-      members: [{ kind: 'builtin', target: 'DIRECT' }, grp('proxy'), ...ALL_AUTO_MEMBERS],
+      members: [grp('proxy'), { kind: 'builtin', target: 'DIRECT' }, ...ALL_AUTO_MEMBERS],
       dialer: null,
       foldWhenWeak: false,
       isFoldableRegionGroup: false,

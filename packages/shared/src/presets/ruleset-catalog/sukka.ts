@@ -9,6 +9,7 @@ function sukkaRule(params: {
   behavior: 'domain' | 'classical';
   category: RuleSetCategory;
   defaultTargetGroupId: string;
+  noResolve?: boolean;
   singboxApproxGeo?: { kind: 'geosite' | 'geoip'; name: string };
 }): CatalogRuleSetEntry {
   const approxUrl = params.singboxApproxGeo
@@ -22,7 +23,7 @@ function sukkaRule(params: {
     collection: 'sukka',
     category: params.category,
     defaultTargetGroupId: params.defaultTargetGroupId,
-    noResolve: true,
+    noResolve: params.noResolve ?? true,
     useLiveConverter: false,
     ...(approxUrl && params.singboxApproxGeo
       ? {
@@ -161,6 +162,7 @@ export const SUKKA_RULESET_CATALOG: readonly CatalogRuleSetEntry[] = [
     behavior: 'classical',
     category: 'china',
     defaultTargetGroupId: 'direct',
+    noResolve: false,
     singboxApproxGeo: { kind: 'geoip', name: 'cn' },
   }),
 ];
