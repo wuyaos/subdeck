@@ -151,7 +151,7 @@ export function OverviewPage() {
           <div className="flex items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-300">
               <GitBranch className="h-3.5 w-3.5 text-sky-500" />
-              分流方案库
+              策略方案库
             </span>
             <SemanticBadge tone={modifiedBuiltins > 0 ? 'amber' : 'sky'}>
               {modifiedBuiltins > 0 ? `${modifiedBuiltins} 内置已改` : '标准基线'}
@@ -273,7 +273,7 @@ export function OverviewPage() {
           />
           {profiles.length === 0 ? (
             <div className="px-4 py-6 text-center text-xs text-slate-400">
-              尚未创建多端输出终端，前往「多端输出」配置。
+              尚未创建输出配置，前往「输出配置」新增。
             </div>
           ) : (
             <div className="divide-y divide-slate-100 dark:divide-slate-800">

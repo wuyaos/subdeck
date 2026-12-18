@@ -113,7 +113,12 @@ export const surgeCompiler: CompilerPlugin = {
       '',
       '[Proxy Group]',
       ...plan.groups.map((g) => {
-        const type = g.spec.type === 'select' ? 'select' : 'url-test';
+        const type =
+          g.spec.type === 'select'
+            ? 'select'
+            : g.spec.type === 'fallback'
+              ? 'fallback'
+              : 'url-test';
         const members = g.members
           .map((m) =>
             m.kind === 'builtin'
@@ -126,14 +131,18 @@ export const surgeCompiler: CompilerPlugin = {
           )
           .filter((x): x is string => Boolean(x));
         const safeMembers = members.length > 0 ? members : ['DIRECT'];
+        const hc = g.spec.healthCheck;
         const extra =
-          type === 'url-test'
-            ? `, url=${plan.ir.groupDefaults.testUrl}, interval=${plan.ir.groupDefaults.intervalSec}`
+          type === 'url-test' || type === 'fallback'
+            ? `, url=${hc?.url ?? plan.ir.groupDefaults.testUrl}, interval=${hc?.intervalSec ?? plan.ir.groupDefaults.intervalSec}`
             : '';
         return `${g.displayName} = ${type}, ${safeMembers.join(', ')}${extra}`;
       }),
       '',
       '[Rule]',
+      ...(plan.ir.clientBase.blockQuic !== false
+        ? ['AND,((PROTOCOL,UDP),(DEST-PORT,443)),REJECT-NO-DROP']
+        : []),
       'GEOIP,CN,DIRECT',
       `FINAL,${plan.finalTarget.kind === 'group' ? (plan.groupById.get(plan.finalTarget.groupId)?.displayName ?? 'DIRECT') : 'DIRECT'}`,
     ];

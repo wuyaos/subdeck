@@ -47,7 +47,7 @@ export const mihomoCompiler: CompilerPlugin = {
     doc = applyOverride(doc, plan, diagnostics);
 
     return {
-      content: yaml.stringify(doc, { lineWidth: 0 }),
+      content: yaml.stringify(doc, { lineWidth: 0, aliasDuplicateObjects: false }),
       diagnostics,
     };
   },

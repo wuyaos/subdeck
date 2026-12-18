@@ -6,8 +6,14 @@ import {
   ruleAppliesToPlatform,
   ruleAppliesToPort,
 } from '../../rules/custom-rules';
+import { resolveExcludeBypassTarget } from '../../rules/pipeline-order';
 import type { EnsureFn } from './route-rules';
-import { buildActionForTarget, compileCustomRuleToSingbox, MCX_SING_BASE } from './route-rules';
+import {
+  buildActionForTarget,
+  compileCustomRuleToSingbox,
+  compileExcludedItemToSingbox,
+  MCX_SING_BASE,
+} from './route-rules';
 
 export function compileSingboxInbounds(
   ir: TemplateIRv1,
@@ -91,6 +97,15 @@ export function compilePortBindingSubRules(
       });
     }
 
+    if (ir.clientBase.blockQuic !== false) {
+      routeRules.push({
+        inbound: [tag],
+        protocol: 'quic',
+        action: 'reject',
+        method: 'drop',
+      });
+    }
+
     // Top custom rules scoped to this secondary port
     for (const rule of customRules) {
       if (!rule.enabled || rule.position !== 'top') continue;
@@ -123,7 +138,18 @@ export function compilePortBindingSubRules(
 
         for (const rsId of mapping.ruleSetIds) {
           const rs = ruleSets.find((item) => item.id === rsId || item.catalogId === rsId);
-          if (!rs) continue;
+          if (!rs || !rs.enabled) continue;
+
+          if (rs.excludedItems && rs.excludedItems.length > 0) {
+            const bypassAction = buildActionForTarget(
+              resolveExcludeBypassTarget(rs, plan.finalTarget),
+              groupById,
+            );
+            for (const rawItem of rs.excludedItems) {
+              const compiled = compileExcludedItemToSingbox(rawItem, bypassAction);
+              if (compiled) routeRules.push({ inbound: [tag], ...compiled });
+            }
+          }
 
           if (rs.sources.singbox) {
             const sb = rs.sources.singbox;

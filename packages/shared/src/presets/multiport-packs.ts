@@ -150,6 +150,12 @@ function buildPort17890AiGroup(slots: ReturnType<typeof resolveSemanticSlots>): 
   } else if (slots.aiJpTarget && slots.aiJpTarget !== slots.aiTarget) {
     aiMemberIds.push(slots.aiJpTarget);
   }
+  if (slots.has('ai-tw')) {
+    aiMemberIds.push('ai-tw');
+  }
+  if (slots.has('ai-sg')) {
+    aiMemberIds.push('ai-sg');
+  }
   aiMemberIds.push(slots.aiTarget);
 
   return ProxyGroupSpecSchema.parse({
@@ -323,9 +329,18 @@ export function applyMultiPortPack(ir: TemplateIRv1, packId: MultiPortPackId): T
     });
   }
 
-  const devProxyRuleSetIds = DEV_PROXY_RULESET_IDS.filter(
-    (id) => ruleSetIdSet.has(id) && !aiRuleSetIdSet.has(id),
-  );
+  const devProxyIdSet = new Set<string>();
+  for (const rs of ir.ruleSets) {
+    if (aiRuleSetIdSet.has(rs.id)) continue;
+    if (
+      rs.category === 'dev' ||
+      (rs.target.kind === 'group' && rs.target.groupId === 'developer') ||
+      (DEV_PROXY_RULESET_IDS as readonly string[]).includes(rs.id)
+    ) {
+      devProxyIdSet.add(rs.id);
+    }
+  }
+  const devProxyRuleSetIds = [...devProxyIdSet];
   if (devProxyRuleSetIds.length > 0) {
     ruleMappings.push({
       ruleSetIds: devProxyRuleSetIds,

@@ -61,6 +61,8 @@ export const YOUKO_GROUPS: ProxyGroupSpec[] = [
     members: [
       groupRef('ai-us'),
       groupRef('ai-jp'),
+      groupRef('ai-tw'),
+      groupRef('ai-sg'),
       { kind: 'dynamic', matcher: { ...AI_COMPLIANT_MATCHER } },
       groupRef('my-proxy'),
       { kind: 'builtin', target: 'DIRECT' },

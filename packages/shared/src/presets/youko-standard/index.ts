@@ -5,9 +5,9 @@ import { YOUKO_CUSTOM_RULES, YOUKO_RULE_SETS } from './rules';
 
 export const YOUKO_STANDARD_TEMPLATE_IR: TemplateIRv1 = createDefaultTemplateIR({
   meta: {
-    name: 'Youko分流模板',
+    name: 'Youko 影音分流版',
     description:
-      '迁移自 subboost-youko（12 策略组 / 47 规则集 / 25 自定义规则，含 AI 分区故障转移、Emby 专有分流与中国 ASN 直连）。',
+      '迁移自 subboost-youko（14 策略组 / 47 规则集 / 25 自定义规则，含美/日/台/狮四区 AI 故障转移、Emby 专有分流与中国 ASN 直连）。',
     author: 'Youko',
     tags: ['youko', 'emby', 'cn-asn', 'split-routing'],
     presetOrigin: 'youko-standard',
@@ -50,6 +50,7 @@ export const YOUKO_STANDARD_TEMPLATE_IR: TemplateIRv1 = createDefaultTemplateIR(
     allowLan: true,
     unifiedDelay: true,
     tcpConcurrent: true,
+    blockQuic: true,
     singboxTun: true,
     singboxClashApi: true,
   },

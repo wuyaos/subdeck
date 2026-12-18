@@ -7,6 +7,7 @@ import {
   ruleAppliesToPort,
 } from '../rules/custom-rules';
 import {
+  LEADING_LAN_RULESET_IDS,
   parseExcludedItem,
   resolveEffectiveRulePipeline,
   resolveExcludeBypassTarget,
@@ -107,6 +108,19 @@ function mapKnownMrsToGeoIp(rsId: string): string | null {
   }
 }
 
+/** Map known aggregate AI binary `.mrs` rulesets to a clean classical text list (!cn) for Shadowrocket. */
+function mapKnownMrsToShadowrocketUrl(rsId: string): string | null {
+  switch (rsId) {
+    case 'mcx-category-ai-chat-not-cn':
+    case 'dw-ai':
+      return 'https://ruleset.skk.moe/Clash/non_ip/ai.txt';
+    default:
+      return null;
+  }
+}
+
+
+
 /**
  * Full Shadowrocket `.conf` compiler (`[General]`, `[Proxy]`, `[Proxy Group]`, `[Rule]`).
  * Added as a distinct target (`shadowrocket-conf`) in V3 so legacy `?target=shadowrocket`
@@ -166,10 +180,25 @@ export const shadowrocketConfCompiler: CompilerPlugin = {
       if (type === 'select') {
         return `${g.displayName} = select, ${memberStr}`;
       }
-      return `${g.displayName} = ${type}, ${memberStr}, url=${ir.groupDefaults.testUrl}, interval=${ir.groupDefaults.intervalSec}, tolerance=${ir.groupDefaults.toleranceMs}`;
+      const hc = g.spec.healthCheck;
+      const testUrl = hc?.url ?? ir.groupDefaults.testUrl;
+      const interval = hc?.intervalSec ?? ir.groupDefaults.intervalSec;
+      const tolerance = hc?.toleranceMs ?? ir.groupDefaults.toleranceMs;
+      return `${g.displayName} = ${type}, ${memberStr}, url=${testUrl}, interval=${interval}, tolerance=${tolerance}`;
     });
 
     const ruleLines: string[] = [];
+    const shouldBlockQuic = ir.clientBase.blockQuic !== false;
+    let quicPendingAfterDoh = false;
+    let quicEmitted = false;
+    const flushPendingQuic = () => {
+      if (shouldBlockQuic && quicPendingAfterDoh && !quicEmitted) {
+        ruleLines.push('AND,((PROTOCOL,UDP),(DEST-PORT,443)),REJECT-NO-DROP');
+        quicEmitted = true;
+        quicPendingAfterDoh = false;
+      }
+    };
+
     const pipeline = resolveEffectiveRulePipeline({
       ruleSets,
       customRules,
@@ -177,10 +206,16 @@ export const shadowrocketConfCompiler: CompilerPlugin = {
     });
 
     for (const entry of pipeline) {
-      if (entry.kind === 'overseas-doh') continue;
+      if (entry.kind === 'overseas-doh') {
+        quicPendingAfterDoh = true;
+        continue;
+      }
       if (entry.kind === 'custom') {
         const rule = entry.rule;
         if (!rule.enabled) continue;
+        if (rule.position !== 'top') {
+          flushPendingQuic();
+        }
         if (!ruleAppliesToPort(rule, 'main') || !ruleAppliesToPlatform(rule, plan.platform))
           continue;
         if (
@@ -201,6 +236,13 @@ export const shadowrocketConfCompiler: CompilerPlugin = {
       const rs = entry.ruleSet;
       if (!rs.enabled) continue;
       if (rs.catalogId === 'builtin-final' || rs.id === 'builtin-final') continue;
+
+      const isLeadingLan =
+        LEADING_LAN_RULESET_IDS.has(rs.id) ||
+        (rs.catalogId ? LEADING_LAN_RULESET_IDS.has(rs.catalogId) : false);
+      if (quicPendingAfterDoh && !isLeadingLan) {
+        flushPendingQuic();
+      }
 
       if (rs.excludedItems && rs.excludedItems.length > 0) {
         const bypassTarget = resolveTargetName(
@@ -226,9 +268,18 @@ export const shadowrocketConfCompiler: CompilerPlugin = {
       } else if (rs.sources.mihomo) {
         const { format, url: rawUrl } = rs.sources.mihomo;
         if (format === 'mrs') {
-          const geoCode = mapKnownMrsToGeoIp(rs.catalogId ?? rs.id);
+          const effectiveId = rs.catalogId ?? rs.id;
+          const geoCode = mapKnownMrsToGeoIp(effectiveId);
+          const fallbackUrl = mapKnownMrsToShadowrocketUrl(effectiveId);
           if (geoCode) {
             ruleLines.push(`GEOIP,${geoCode},${target}${rs.noResolve ? ',no-resolve' : ''}`);
+          } else if (fallbackUrl) {
+            const url = rewriteRuleSourceUrl(
+              fallbackUrl,
+              plan.ruleMirror,
+              plan.ruleMirrorProxyPrefix,
+            );
+            ruleLines.push(`RULE-SET,${url},${target}`);
           } else {
             skippedMrsNames.push(rs.name);
           }
@@ -240,7 +291,11 @@ export const shadowrocketConfCompiler: CompilerPlugin = {
         }
       } else if (rs.sources.inlineRules) {
         for (const inline of rs.sources.inlineRules) {
-          ruleLines.push(`${inline},${target}`);
+          const hasNoResolve = /,\s*no-resolve\s*$/i.test(inline);
+          const cleanInline = hasNoResolve
+            ? inline.replace(/,\s*no-resolve\s*$/i, '')
+            : inline;
+          ruleLines.push(`${cleanInline},${target}${hasNoResolve ? ',no-resolve' : ''}`);
         }
       }
     }
@@ -255,6 +310,7 @@ export const shadowrocketConfCompiler: CompilerPlugin = {
       });
     }
 
+    flushPendingQuic();
     const finalName = resolveTargetName(finalTarget, groupById);
     ruleLines.push(`FINAL,${finalName}`);
 

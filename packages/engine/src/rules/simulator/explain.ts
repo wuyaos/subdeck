@@ -11,6 +11,7 @@ import {
   ruleAppliesToPort,
 } from '../custom-rules';
 import {
+  LEADING_LAN_RULESET_CANDIDATES,
   parseExcludedItem,
   resolveEffectiveRulePipeline,
   resolveExcludeBypassTarget,
@@ -74,16 +75,7 @@ export function simulateRoute(req: RouteSimulationInput): SimulateRouteResponse 
             'GEOIP,LAN,DIRECT',
           );
         }
-        const lanCandidates = [
-          'acl-lan',
-          'mcx-private',
-          'mcx-private-ip',
-          'dw-private',
-          'dw-privateip',
-          'skk-lan-domain',
-          'skk-lan-ip',
-        ];
-        for (const lanId of lanCandidates) {
+        for (const lanId of LEADING_LAN_RULESET_CANDIDATES) {
           const lanRs = ir.ruleSets.find((rs) => rs.id === lanId || rs.catalogId === lanId);
           const lanContent = lanRs ? contents[lanRs.id] : undefined;
           if (lanRs && lanContent) {
@@ -121,7 +113,28 @@ export function simulateRoute(req: RouteSimulationInput): SimulateRouteResponse 
         for (const mapping of binding.ruleMappings ?? []) {
           for (const rsId of mapping.ruleSetIds) {
             const rs = ir.ruleSets.find((r) => r.id === rsId || r.catalogId === rsId);
-            if (!rs) continue;
+            if (!rs || !rs.enabled) continue;
+            if (rs.excludedItems && rs.excludedItems.length > 0) {
+              for (const rawItem of rs.excludedItems) {
+                const parsed = parseExcludedItem(rawItem);
+                if (!parsed) continue;
+                if (matchSingleRuleLine(parsed.type, parsed.value, q)) {
+                  const bypassTarget = resolveExcludeBypassTarget(rs, ir.finalTarget);
+                  notes.push(
+                    `Matched excluded bypass item from rule-set "${rs.name}" (${rs.id}) on port ${binding.port}.`,
+                  );
+                  return buildResult(
+                    'ruleset-exclude',
+                    bypassTarget,
+                    `EXCLUDE(${rs.id}): ${parsed.type},${parsed.value}`,
+                    {
+                      ruleSetId: rs.id,
+                      ruleSetName: rs.name,
+                    },
+                  );
+                }
+              }
+            }
             const text =
               contents[rs.id] ??
               (rs.sources.inlineRules ? rs.sources.inlineRules.join('\n') : undefined);

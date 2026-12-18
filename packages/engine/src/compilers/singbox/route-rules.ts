@@ -160,7 +160,7 @@ export type EnsureFn = (
   downloadDetour?: string,
 ) => void;
 
-function compileExcludedItemToSingbox(
+export function compileExcludedItemToSingbox(
   rawItem: string,
   actionFields: Record<string, unknown>,
 ): Record<string, unknown> | null {

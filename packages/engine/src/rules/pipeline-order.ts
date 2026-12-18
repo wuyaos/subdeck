@@ -1,5 +1,21 @@
 import type { CustomRule, RuleOrderEntry, RuleSetBinding, TargetRef } from '@subdeck/shared';
 
+/**
+ * Shared leading LAN / private-network rule-set IDs placed ahead of QUIC blocking
+ * across Mihomo, Sing-box, Shadowrocket .conf, rules-flat, ClientView, and route simulation.
+ */
+export const LEADING_LAN_RULESET_CANDIDATES: readonly string[] = [
+  'acl-lan',
+  'mcx-private',
+  'mcx-private-ip',
+  'dw-private',
+  'dw-privateip',
+  'skk-lan-domain',
+  'skk-lan-ip',
+];
+
+export const LEADING_LAN_RULESET_IDS: ReadonlySet<string> = new Set(LEADING_LAN_RULESET_CANDIDATES);
+
 export interface ParsedExcludedRule {
   type: 'DOMAIN' | 'DOMAIN-SUFFIX' | 'DOMAIN-KEYWORD' | 'DOMAIN-REGEX' | 'IP-CIDR' | 'IP-CIDR6';
   value: string;

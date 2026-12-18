@@ -368,7 +368,7 @@ describe('V3 Stage 1B: dual-path cleaning, dedupIp, and onlyQuality pool filteri
     expect(minOut.proxies[0]?.name).toBe('🇯🇵 JP 01');
   });
 
-  it('implements Scheme A AI全 aggregation, separate {IP属性}, 送中/CF拦 risk visibility, and all 4 canonical rename styles', () => {
+  it('implements Scheme A AI全 aggregation, separate {IP属性}, 送中 risk visibility (without CF拦 in node name), and all 4 canonical rename styles', () => {
     const nUsAiAll = makeNode({
       id: 'us-ai-all',
       name: '美国 IEPL CN2 家宽 原生 0.5x',
@@ -516,8 +516,8 @@ describe('V3 Stage 1B: dual-path cleaning, dedupIp, and onlyQuality pool filteri
     expect(aiRes.available.map((n) => n.name)).toEqual(rqAliasRes.available.map((n) => n.name));
     // Scheme A AI全 + 原生家宽; NO streaming badges (NF/D+/YT), NO CP, NO ⁺ superscript
     expect(aiRes.available[0]?.name).toBe('🇺🇸 美国 01 [赔钱机场] 0.5x | 原生家宽 AI全');
-    // hosting + non-native omitted in ai_focused; GPT Claude + 送中 CF拦 shown
-    expect(aiRes.available[1]?.name).toBe('🇸🇬 新加坡 01 [赔钱机场] 0.1x | GPT Claude 送中 CF拦');
+    // hosting + non-native omitted in ai_focused; GPT Claude + 送中 shown (CF拦 omitted from node name)
+    expect(aiRes.available[1]?.name).toBe('🇸🇬 新加坡 01 [赔钱机场] 0.1x | GPT Claude 送中');
     // residential + non-native -> 家宽 (no ·广播); GPT-API omitted, drift omitted, streaming omitted
     expect(aiRes.available[2]?.name).toBe('🇯🇵 日本 01 [花云] | 家宽 GM');
     // Unprobed node: marketing words 家宽/原生/住宅 in raw name MUST NOT appear!
@@ -535,9 +535,9 @@ describe('V3 Stage 1B: dual-path cleaning, dedupIp, and onlyQuality pool filteri
     expect(geekRes.available[0]?.name).toBe(
       '🇺🇸 美国 01 [赔钱机场] [HY2] 0.5x | IEPL CN2 | 原生家宽 AI全 CP NF D+ YT TK',
     );
-    // [SS], hosting + isNativeIp=false -> 广播, NF*, 送中 CF拦
+    // [SS], hosting + isNativeIp=false -> 广播, NF*, 送中 (CF拦 omitted from node name)
     expect(geekRes.available[1]?.name).toBe(
-      '🇸🇬 新加坡 01 [赔钱机场] [SS] 0.1x | 广播 GPT Claude NF* 送中 CF拦',
+      '🇸🇬 新加坡 01 [赔钱机场] [SS] 0.1x | 广播 GPT Claude NF* 送中',
     );
     // [WG], lineTags `专线 优化`, 家宽·广播, GPT-API GM, 4 regional/scrape badges incl. TMDB, JP→US drift
     expect(geekRes.available[2]?.name).toBe(

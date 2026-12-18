@@ -85,6 +85,7 @@ export const METACUBEX_RULESET_CATALOG: readonly CatalogRuleSetEntry[] = [
   mcxGeosite('xai', 'xAI Grok (MetaCubeX)', 'ai', 'ai'),
   mcxGeosite('perplexity', 'Perplexity AI (MetaCubeX)', 'ai', 'ai'),
   mcxGeosite('apple-intelligence', 'Apple Intelligence (MetaCubeX)', 'ai', 'ai'),
+  mcxGeosite('cursor', 'Cursor AI (MetaCubeX)', 'ai', 'ai'),
   mcxGeosite('youtube', 'YouTube (MetaCubeX)', 'streaming', 'foreign-media'),
   mcxGeosite('google', 'Google (MetaCubeX)', 'google', 'proxy'),
   mcxGeoip('google', 'Google IP (MetaCubeX)', 'google', 'proxy'),
@@ -98,6 +99,10 @@ export const METACUBEX_RULESET_CATALOG: readonly CatalogRuleSetEntry[] = [
   mcxGeoip('netflix', 'Netflix IP (MetaCubeX)', 'streaming', 'foreign-media'),
   mcxGeosite('disney', 'Disney+ (MetaCubeX)', 'streaming', 'foreign-media'),
   mcxGeosite('github', 'GitHub (MetaCubeX)', 'dev', 'developer'),
+  mcxGeosite('docker', 'Docker (MetaCubeX)', 'dev', 'developer'),
+  mcxGeosite('jetbrains', 'JetBrains (MetaCubeX)', 'dev', 'developer'),
+  mcxGeosite('category-dev', '开发者服务合集 (MetaCubeX)', 'dev', 'developer'),
   mcxGeosite('bilibili', 'Bilibili (MetaCubeX)', 'streaming', 'direct'),
+  mcxGeosite('steam-cn', 'Steam 中国直连 (MetaCubeX)', 'china', 'direct', 'steam@cn'),
   mcxGeosite('steam', 'Steam (MetaCubeX)', 'custom', 'proxy'),
 ];

@@ -7,6 +7,7 @@ import {
   ruleAppliesToPort,
 } from '../../rules/custom-rules';
 import {
+  LEADING_LAN_RULESET_IDS,
   parseExcludedItem,
   resolveEffectiveRulePipeline,
   resolveExcludeBypassTarget,
@@ -16,25 +17,12 @@ import { extractHostFromDnsUrl, isIpv4, isIpv6 } from './dns-listeners';
 import { resolveTargetName } from './proxies-groups';
 
 export function buildRuleProviders(plan: ResolvedCompilePlan): Record<string, unknown> {
-  const { ir, ruleSets } = plan;
+  const { ruleSets } = plan;
 
-  // Include rule-sets referenced by active secondary port bindings even if disabled on the main port
-  const portReferencedIds = new Set<string>();
-  for (const binding of ir.portBindings ?? []) {
-    if (!binding.enabled || binding.routingMode !== 'sub-rules') continue;
-    for (const mapping of binding.ruleMappings ?? []) {
-      for (const id of mapping.ruleSetIds) {
-        portReferencedIds.add(id);
-      }
-    }
-  }
-
-  // 5. Rule providers (skip builtin-final & builtin-geoip-cn)
+  // 5. Rule providers (skip disabled, builtin-final & builtin-geoip-cn)
   const ruleProviders: Record<string, unknown> = {};
   for (const rs of ruleSets) {
-    const usedByPort =
-      portReferencedIds.has(rs.id) || (rs.catalogId ? portReferencedIds.has(rs.catalogId) : false);
-    if (!rs.enabled && !usedByPort) continue;
+    if (!rs.enabled) continue;
     if (rs.catalogId === 'builtin-final' || rs.id === 'builtin-final') continue;
     if (rs.catalogId === 'builtin-geoip-cn' || rs.id === 'builtin-geoip-cn') continue;
     const m = rs.sources.mihomo;
@@ -91,9 +79,14 @@ function emitMihomoRuleSet(
   }
 }
 
+
+
 export function buildRules(plan: ResolvedCompilePlan): string[] {
   const { ir, groups, groupById, ruleSets, customRules, finalTarget, dnsProxyGroupId } = plan;
   const rules: string[] = [];
+  const shouldBlockQuic = ir.clientBase.blockQuic !== false;
+  let quicPendingAfterDoh = false;
+  let quicEmitted = false;
 
   const pipeline = resolveEffectiveRulePipeline({
     ruleSets,
@@ -101,10 +94,21 @@ export function buildRules(plan: ResolvedCompilePlan): string[] {
     ruleOrder: ir.ruleOrder,
   });
 
+  const flushPendingQuic = () => {
+    if (shouldBlockQuic && quicPendingAfterDoh && !quicEmitted) {
+      rules.push('AND,((NETWORK,UDP),(DST-PORT,443)),REJECT-DROP');
+      quicEmitted = true;
+      quicPendingAfterDoh = false;
+    }
+  };
+
   for (const entry of pipeline) {
     if (entry.kind === 'custom') {
       const rule = entry.rule;
       if (!rule.enabled) continue;
+      if (rule.position !== 'top') {
+        flushPendingQuic();
+      }
       if (!ruleAppliesToPort(rule, 'main') || !ruleAppliesToPlatform(rule, plan.platform)) continue;
       const target = resolveTargetName(rule.target, groupById);
       const suffix = rule.noResolve ? ',no-resolve' : '';
@@ -135,11 +139,22 @@ export function buildRules(plan: ResolvedCompilePlan): string[] {
           }
         }
       }
+      quicPendingAfterDoh = true;
       continue;
     }
 
-    emitMihomoRuleSet(entry.ruleSet, plan, rules);
+    const rs = entry.ruleSet;
+    const isLeadingLan =
+      rs.enabled &&
+      (LEADING_LAN_RULESET_IDS.has(rs.id) ||
+        (rs.catalogId ? LEADING_LAN_RULESET_IDS.has(rs.catalogId) : false));
+    if (quicPendingAfterDoh && !isLeadingLan) {
+      flushPendingQuic();
+    }
+    emitMihomoRuleSet(rs, plan, rules);
   }
+
+  flushPendingQuic();
 
   // Final MATCH fallback
   const finalTargetName = resolveTargetName(finalTarget, groupById);

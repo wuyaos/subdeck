@@ -879,6 +879,29 @@ describe('V3 Stage 3: Dual-Runtime Global MCP Server (18 tools)', () => {
       expect(geekCfg.maxRate).toBe(1.5);
       expect(geekCfg.renameStyle).toBe('geek_full');
       expect(geekCfg.stripDeadNodes).toBe(true);
+
+      // MCP subdeck_upsert_output persists blockQuic=false into queryOverrides
+      const upsertOut = await env.callMcp('tools/call', {
+        name: 'subdeck_upsert_output',
+        arguments: {
+          action: 'create',
+          name: 'mcp-no-quic',
+          schemeId: 'builtin-openclash-general',
+          defaultTarget: 'mihomo',
+          blockQuic: false,
+        },
+      });
+      expect((upsertOut.body as { result: { isError?: boolean } }).result.isError).toBeFalsy();
+      const createdProf = (
+        upsertOut.body as {
+          result: {
+            structuredContent: {
+              profile: { queryOverrides: { blockQuic?: boolean } };
+            };
+          };
+        }
+      ).result.structuredContent.profile;
+      expect(createdProf.queryOverrides.blockQuic).toBe(false);
     } finally {
       env.dbRuntime.close?.();
     }

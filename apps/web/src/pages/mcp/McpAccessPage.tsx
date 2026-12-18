@@ -383,10 +383,10 @@ export function McpAccessPage() {
               <div className="flex items-center justify-between gap-3 py-2.5">
                 <div>
                   <div className="text-xs font-medium text-slate-800 dark:text-slate-100">
-                    分流方案与规则写入
+                    策略方案与规则写入
                   </div>
                   <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                    允许修改策略组、规则顺序、单条排除项、多端口与重置内置覆写
+                    允许修改代理分组、规则顺序、单条排除项、多端口与重置内置覆写
                   </div>
                 </div>
                 <V3Switch
@@ -399,7 +399,7 @@ export function McpAccessPage() {
               <div className="flex items-center justify-between gap-3 py-2.5">
                 <div>
                   <div className="text-xs font-medium text-slate-800 dark:text-slate-100">
-                    多端输出与全局运维写入
+                    输出配置与全局运维写入
                   </div>
                   <div className="text-[11px] text-slate-500 dark:text-slate-400">
                     允许新增/更新终端绑定、导入配置与执行快照回滚
@@ -716,7 +716,7 @@ export function McpAccessPage() {
         }
       >
         <p className="text-xs text-slate-600 dark:text-slate-300">
-          将恢复节点池、全局清洗规则、分流方案与终端绑定配置；管理员密码、上游订阅密钥与所有 Token
+          将恢复节点池、全局清洗规则、策略方案与输出配置；管理员密码、上游订阅密钥与所有 Token
           保持不变。
         </p>
       </V3Dialog>

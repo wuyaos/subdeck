@@ -1,5 +1,6 @@
 import type { AppBatchItem, SourceRow } from '@subdeck/db';
 import { parseSubscription, parseSubscriptionName, parseUserinfoHeader } from '@subdeck/engine';
+import { EXCLUDE_REMARKS } from '@subdeck/shared';
 import { decryptAesGcm, encryptAesGcm, generateUuid, sha256Hex } from '@subdeck/shared/crypto';
 import type { SourceSyncResult, SubscriptionUserinfo } from '@subdeck/shared/models';
 import { ApiError } from '../../middleware/error';
@@ -134,6 +135,23 @@ export async function syncSource(
       sourceName: effectiveName,
       prefixTag: source.prefixTag ?? undefined,
     });
+
+    // Guard against silent overwrite when upstream returns HTTP 200 with an HTML challenge,
+    // empty body, error JSON, or maintenance-only info placeholders.
+    if (parsed.nodes.length === 0) {
+      throw new Error(
+        `Upstream returned 0 valid nodes (format: ${parsed.format})${currentSnapshot ? `; preserved previous snapshot (${currentSnapshot.nodeCount} nodes)` : ''}`,
+      );
+    }
+    if (currentSnapshot && currentSnapshot.nodeCount >= 3) {
+      const infoRemarkRe = new RegExp(EXCLUDE_REMARKS.pattern, EXCLUDE_REMARKS.flags);
+      const nonInfoCount = parsed.nodes.filter((n) => !infoRemarkRe.test(n.name)).length;
+      if (nonInfoCount === 0) {
+        throw new Error(
+          `Upstream returned only ${parsed.nodes.length} info/placeholder node(s) with 0 usable proxies; preserved previous snapshot (${currentSnapshot.nodeCount} nodes)`,
+        );
+      }
+    }
 
     const warnings = [...extraWarnings, ...parsed.warnings];
     const unchanged = Boolean(currentSnapshot && currentSnapshot.contentHash === contentHash);

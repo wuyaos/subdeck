@@ -33,7 +33,7 @@ const NAV_ITEMS = [
   { path: '/overview', label: '总览面板', icon: LayoutDashboard },
   { path: '/nodes', label: '节点池', icon: Server },
   { path: '/strategies', label: '策略规则', icon: GitBranch },
-  { path: '/outputs', label: '多端输出', icon: Share2 },
+  { path: '/outputs', label: '输出配置', icon: Share2 },
   { path: '/mcp', label: 'MCP 接入', icon: Cpu },
   { path: '/settings', label: '设置与日志', icon: Settings },
 ] as const;

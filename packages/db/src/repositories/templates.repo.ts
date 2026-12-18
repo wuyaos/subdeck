@@ -11,7 +11,7 @@ export type TemplateUpdate = Partial<TemplateInsert>;
 /** Columns `seedBuiltinTemplates` compares to decide whether a preset drifted. */
 export type BuiltinTemplateSeedRow = Pick<
   TemplateRow,
-  'id' | 'presetKey' | 'irJson' | 'name' | 'description'
+  'id' | 'presetKey' | 'irJson' | 'name' | 'description' | 'overrideIrJson'
 >;
 
 /** Unordered full dump (backup export). */
@@ -80,6 +80,7 @@ export function listBuiltinTemplates(runtime: DbRuntime): Promise<BuiltinTemplat
       irJson: templates.irJson,
       name: templates.name,
       description: templates.description,
+      overrideIrJson: templates.overrideIrJson,
     })
     .from(templates)
     .where(eq(templates.isBuiltin, 1));

@@ -33,6 +33,7 @@ export function applyQueryOverrides(ir: TemplateIRv1, overrides?: QueryOverrides
     clientBase: {
       ...baseIr.clientBase,
       ...(overrides.full !== undefined ? { fullConfig: overrides.full } : {}),
+      ...(overrides.blockQuic !== undefined ? { blockQuic: overrides.blockQuic } : {}),
     },
   };
 }

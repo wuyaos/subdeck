@@ -38,6 +38,7 @@ export function buildTempMihomoProxies(nodes: readonly ProxyNode[]): Record<stri
       allowLan: false,
       unifiedDelay: true,
       tcpConcurrent: true,
+      blockQuic: false,
       singboxTun: false,
       singboxClashApi: false,
     },

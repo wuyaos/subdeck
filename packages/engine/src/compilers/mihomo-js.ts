@@ -45,9 +45,20 @@ function expandRegionCodesToRegex(codes: readonly string[]): string[] {
   return parts;
 }
 
-function buildDynamicProxyGroups(plan: ResolvedCompilePlan): Record<string, unknown>[] {
+interface DynamicGroupRuntimeFilter {
+  maxMultiplier?: number;
+  excludeCnRedirect?: boolean;
+  excludeCfBlocked?: boolean;
+  minSurvivingNodes?: number;
+}
+
+function buildDynamicProxyGroups(plan: ResolvedCompilePlan): {
+  proxyGroups: Record<string, unknown>[];
+  groupFilters: Record<string, DynamicGroupRuntimeFilter>;
+} {
   const { ir, groups, groupById } = plan;
   const out: Record<string, unknown>[] = [];
+  const groupFilters: Record<string, DynamicGroupRuntimeFilter> = {};
 
   for (const group of groups) {
     const spec = group.spec;
@@ -97,7 +108,7 @@ function buildDynamicProxyGroups(plan: ResolvedCompilePlan): Record<string, unkn
           ? '.*'
           : includeFacets.length === 1
             ? includeFacets[0]
-            : includeFacets.map((f) => `(?=.*(?:${f}))`).join('') + '.*';
+            : `${includeFacets.map((f) => `(?=.*(?:${f}))`).join('')}.*`;
 
       const excludeParts: string[] = [];
       if (matcher.rawExcludeRegex) excludeParts.push(matcher.rawExcludeRegex);
@@ -114,6 +125,17 @@ function buildDynamicProxyGroups(plan: ResolvedCompilePlan): Record<string, unkn
       if (exKwPatterns.length > 0) excludeParts.push(exKwPatterns.join('|'));
       if (excludeParts.length > 0) {
         entry['exclude-filter'] = excludeParts.join('|');
+      }
+
+      const rtFilter: DynamicGroupRuntimeFilter = {};
+      if (matcher.maxMultiplier !== undefined) rtFilter.maxMultiplier = matcher.maxMultiplier;
+      if (matcher.excludeCnRedirect) rtFilter.excludeCnRedirect = true;
+      if (matcher.excludeCfBlocked) rtFilter.excludeCfBlocked = true;
+      if (matcher.minSurvivingNodes !== undefined) {
+        rtFilter.minSurvivingNodes = matcher.minSurvivingNodes;
+      }
+      if (Object.keys(rtFilter).length > 0) {
+        groupFilters[group.displayName] = rtFilter;
       }
     } else if (hasNodeMembers && staticProxies.length === 0) {
       entry['include-all'] = true;
@@ -140,7 +162,7 @@ function buildDynamicProxyGroups(plan: ResolvedCompilePlan): Record<string, unkn
     out.push(entry);
   }
 
-  return out;
+  return { proxyGroups: out, groupFilters };
 }
 
 export const mihomoJsCompiler: CompilerPlugin = {
@@ -155,7 +177,7 @@ export const mihomoJsCompiler: CompilerPlugin = {
     const baseCompiled = mihomoCompiler.compile(plan);
     const parsedDoc = (yaml.parse(baseCompiled.content) ?? {}) as Record<string, unknown>;
 
-    const proxyGroups = buildDynamicProxyGroups(plan);
+    const { proxyGroups, groupFilters } = buildDynamicProxyGroups(plan);
     const ruleProviders =
       (parsedDoc['rule-providers'] as Record<string, unknown> | undefined) ?? undefined;
     const rules = (parsedDoc.rules as string[] | undefined) ?? [];
@@ -173,6 +195,7 @@ export const mihomoJsCompiler: CompilerPlugin = {
       'unified-delay',
       'tcp-concurrent',
       'ipv6',
+      'find-process-mode',
       'hosts',
     ]) {
       if (parsedDoc[key] !== undefined) {
@@ -188,11 +211,15 @@ export const mihomoJsCompiler: CompilerPlugin = {
       ? normalizeRenameStyle(plan.cleaningConfig.renameStyle)
       : undefined;
 
+    // Tuple: [alive(0|1), score, badges, exitIp, exitRegion, riskFlags(1=cnRedirect,2=cfBlocked)]
     let healthIndex:
-      | Record<string, [number, number, string[], string | null, string | null]>
+      | Record<string, [number, number, string[], string | null, string | null, number]>
       | undefined;
     if (plan.nodeHealthMap && plan.nodeHealthMap.size > 0) {
-      const idx: Record<string, [number, number, string[], string | null, string | null]> = {};
+      const idx: Record<
+        string,
+        [number, number, string[], string | null, string | null, number]
+      > = {};
       const sourceNodes =
         plan.inputNodes && plan.inputNodes.length > 0 ? plan.inputNodes : plan.nodes;
       for (const node of sourceNodes) {
@@ -222,12 +249,14 @@ export const mihomoJsCompiler: CompilerPlugin = {
                   ...extracted.driftTags,
                 ]
               : [];
+        const riskFlags = (h.cnRedirect ? 1 : 0) | (h.cfStatus === 'blocked' ? 2 : 0);
         idx[key] = [
           h.alive ? 1 : 0,
           score,
           badges,
           h.exitIp?.trim().toLowerCase() || null,
           h.exitRegion?.trim().toUpperCase() || null,
+          riskFlags,
         ];
       }
       if (Object.keys(idx).length > 0) {
@@ -245,6 +274,7 @@ export const mihomoJsCompiler: CompilerPlugin = {
       dns,
       sniffer,
       proxyGroups,
+      ...(Object.keys(groupFilters).length > 0 ? { groupFilters } : {}),
       ruleProviders,
       rules,
       listeners,
@@ -524,6 +554,157 @@ function applyInlineHealth(config, healthIndex, pipeline) {
   });
 }
 
+function compileSafeRegex(pattern) {
+  if (!pattern || typeof pattern !== 'string') return null;
+  // Strip RE2/Go inline flag prefixes such as (?i) or (?-i) unsupported by JS RegExp
+  const normalized = pattern.replace(/\\(\\?[imsU-]+\\)/g, '');
+  try {
+    return new RegExp(normalized, 'i');
+  } catch {
+    return null;
+  }
+}
+
+function rewriteRuleTarget(line, prunedSet, fallbackTarget) {
+  if (typeof line !== 'string' || prunedSet.size === 0) return line;
+  const parts = line.split(',');
+  if (parts.length < 2) return line;
+  const last = parts[parts.length - 1].trim();
+  const targetIdx = last.toLowerCase() === 'no-resolve' ? parts.length - 2 : parts.length - 1;
+  if (targetIdx < 1) return line;
+  const target = parts[targetIdx].trim();
+  if (prunedSet.has(target)) {
+    parts[targetIdx] = fallbackTarget;
+    return parts.join(',');
+  }
+  return line;
+}
+
+function resolveAndPruneGroups(config, rawGroups, groupFilters, healthIndex) {
+  const clientProxies = Array.isArray(config.proxies) ? config.proxies : [];
+  const hasProviders = Boolean(
+    config['proxy-providers'] &&
+      typeof config['proxy-providers'] === 'object' &&
+      Object.keys(config['proxy-providers']).length > 0,
+  );
+  // Keep regex-based include-all groups untouched whenever proxy-providers are present or inline proxies are empty
+  if (hasProviders || clientProxies.length === 0) {
+    return {
+      groups: rawGroups.map((raw) => {
+        const g = Object.assign(
+          {},
+          raw,
+          Array.isArray(raw.proxies) ? { proxies: raw.proxies.slice() } : {},
+        );
+        const meta = groupFilters ? groupFilters[raw.name] : undefined;
+        if (g['include-all'] && meta) {
+          const extraExc = [];
+          if (meta.excludeCnRedirect) extraExc.push('送中');
+          if (meta.excludeCfBlocked) extraExc.push('CF拦');
+          if (extraExc.length > 0) {
+            g['exclude-filter'] = g['exclude-filter']
+              ? g['exclude-filter'] + '|' + extraExc.join('|')
+              : extraExc.join('|');
+          }
+        }
+        return g;
+      }),
+      pruned: new Set(),
+      fallbackTarget: 'DIRECT',
+    };
+  }
+
+  const resolved = rawGroups.map((raw) => {
+    const g = Object.assign({}, raw);
+    const staticMembers = Array.isArray(raw.proxies) ? raw.proxies.slice() : [];
+    if (raw['include-all']) {
+      const incRe = compileSafeRegex(raw.filter);
+      const excRe = compileSafeRegex(raw['exclude-filter']);
+      const meta = groupFilters ? groupFilters[raw.name] : undefined;
+
+      // Base region/keyword regex matches
+      let baseMatches = clientProxies.filter((p) => {
+        const name = String(p && p.name ? p.name : '');
+        if (!name) return false;
+        if (incRe && !incRe.test(name)) return false;
+        if (excRe && excRe.test(name)) return false;
+        return true;
+      });
+
+      let filtered = baseMatches;
+      if (meta) {
+        const applyQuality = (list, useMultiplier, useRisk) =>
+          list.filter((p) => {
+            const name = String(p.name || '');
+            if (useMultiplier && typeof meta.maxMultiplier === 'number') {
+              const mult = detectMultiplier(name) ?? 1;
+              if (mult > meta.maxMultiplier) return false;
+            }
+            if (useRisk) {
+              const entry = healthIndex ? healthIndex[proxyHealthKey(p)] : undefined;
+              const flags = entry && typeof entry[5] === 'number' ? entry[5] : 0;
+              if (meta.excludeCnRedirect && ((flags & 1) !== 0 || name.includes('送中'))) {
+                return false;
+              }
+              if (meta.excludeCfBlocked && ((flags & 2) !== 0 || name.includes('CF拦'))) {
+                return false;
+              }
+            }
+            return true;
+          });
+
+        const strict = applyQuality(baseMatches, true, true);
+        const minNeeded = typeof meta.minSurvivingNodes === 'number' ? meta.minSurvivingNodes : 1;
+        const isStrictLowRate = typeof meta.maxMultiplier === 'number' && meta.maxMultiplier <= 0.5;
+        if (strict.length >= minNeeded || isStrictLowRate) {
+          filtered = strict;
+        } else {
+          // Relax risk flags first, then multiplier cap if still below threshold
+          const noRisk = applyQuality(baseMatches, true, false);
+          filtered = noRisk.length >= minNeeded ? noRisk : baseMatches;
+        }
+      }
+
+      const seen = new Set(staticMembers);
+      for (const p of filtered) {
+        if (!seen.has(p.name)) {
+          seen.add(p.name);
+          staticMembers.push(p.name);
+        }
+      }
+      delete g['include-all'];
+      delete g.filter;
+      delete g['exclude-filter'];
+    }
+    g.proxies = staticMembers;
+    return g;
+  });
+
+  // Bottom-up fixed-point empty-group pruning (prevents Mihomo fatal startup crash on missing regions)
+  const pruned = new Set();
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const g of resolved) {
+      if (pruned.has(g.name)) continue;
+      const next = g.proxies.filter((m) => !pruned.has(m));
+      if (next.length !== g.proxies.length) {
+        g.proxies = next;
+        changed = true;
+      }
+      if (g.proxies.length === 0) {
+        pruned.add(g.name);
+        changed = true;
+      }
+    }
+  }
+
+  const surviving = resolved.filter((g) => !pruned.has(g.name));
+  const fallbackGroup = surviving.find((g) => g.type === 'select') || surviving[0];
+  const fallbackTarget = fallbackGroup ? fallbackGroup.name : 'DIRECT';
+  return { groups: surviving, pruned, fallbackTarget };
+}
+
 function main(config) {
   if (!config || typeof config !== 'object') return config;
 
@@ -548,14 +729,22 @@ function main(config) {
     config.sniffer = SUBDECK_OVERRIDE.sniffer;
   }
 
-  // 2. Proxy groups, rule-providers, and rules
-  config['proxy-groups'] = SUBDECK_OVERRIDE.proxyGroups;
+  // 2. Resolve dynamic groups (multiplier + risk filters) and prune empty groups safely
+  const groupResult = resolveAndPruneGroups(
+    config,
+    SUBDECK_OVERRIDE.proxyGroups || [],
+    SUBDECK_OVERRIDE.groupFilters,
+    SUBDECK_OVERRIDE.healthIndex,
+  );
+  config['proxy-groups'] = groupResult.groups;
   if (SUBDECK_OVERRIDE.ruleProviders) {
     config['rule-providers'] = SUBDECK_OVERRIDE.ruleProviders;
   }
-  config.rules = SUBDECK_OVERRIDE.rules;
+  config.rules = (SUBDECK_OVERRIDE.rules || []).map((line) =>
+    rewriteRuleTarget(line, groupResult.pruned, groupResult.fallbackTarget),
+  );
 
-  // 3. Multi-port listeners & sub-rules (skip conflicting ports)
+  // 3. Multi-port listeners & sub-rules (skip conflicting ports and rewrite pruned targets)
   if (Array.isArray(SUBDECK_OVERRIDE.listeners) && SUBDECK_OVERRIDE.listeners.length > 0) {
     config.listeners = Array.isArray(config.listeners) ? config.listeners : [];
     const usedPorts = new Set();
@@ -568,12 +757,24 @@ function main(config) {
     for (const listener of SUBDECK_OVERRIDE.listeners) {
       if (!listener || typeof listener.port !== 'number' || usedPorts.has(listener.port)) continue;
       usedPorts.add(listener.port);
-      config.listeners.push(listener);
+      const nextListener = Object.assign({}, listener);
+      if (typeof nextListener.proxy === 'string' && groupResult.pruned.has(nextListener.proxy)) {
+        nextListener.proxy = groupResult.fallbackTarget;
+      }
+      config.listeners.push(nextListener);
     }
   }
 
   if (SUBDECK_OVERRIDE.subRules && Object.keys(SUBDECK_OVERRIDE.subRules).length > 0) {
-    config['sub-rules'] = Object.assign({}, config['sub-rules'] || {}, SUBDECK_OVERRIDE.subRules);
+    const rewrittenSubRules = {};
+    for (const [subName, subList] of Object.entries(SUBDECK_OVERRIDE.subRules)) {
+      rewrittenSubRules[subName] = Array.isArray(subList)
+        ? subList.map((line) =>
+            rewriteRuleTarget(line, groupResult.pruned, groupResult.fallbackTarget),
+          )
+        : subList;
+    }
+    config['sub-rules'] = Object.assign({}, config['sub-rules'] || {}, rewrittenSubRules);
   }
 
   return config;

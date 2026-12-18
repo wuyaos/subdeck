@@ -30,14 +30,12 @@ import {
 import { type FormEvent, useEffect, useMemo, useState } from 'react';
 import { useSearch } from 'wouter';
 import { api } from '@/api/client';
-import type { InspectedNodeItemDto } from '@/api/endpoints/v3.api';
 import { invalidateNodePoolQueries, queryKeys } from '@/api/query-keys';
 import { useToast } from '@/components/ui/Toast';
 import {
   PanelCard,
   PanelHead,
   SemanticBadge,
-  type SemanticTone,
   SignalBars,
   V3Button,
   V3Dialog,
@@ -46,6 +44,7 @@ import {
 } from '@/components/v3/Primitives';
 import { useProbeStream } from '@/features/probes/hooks/useProbeStream';
 import { cn, formatBytes } from '@/lib/format';
+import { NodeHealthBadges } from './NodeHealthBadges';
 
 const SOURCE_UA_PRESETS: ReadonlyArray<{ label: string; value: string }> = [
   { label: '全局默认', value: '' },
@@ -145,147 +144,7 @@ function matchesCleaningPreset(cfg: InPlaceCleaningConfig, preset: InPlaceCleani
   );
 }
 
-const ISP_BADGE_META: Record<
-  'residential' | 'business' | 'mobile' | 'hosting',
-  { label: string; tone: SemanticTone }
-> = {
-  residential: { label: '家宽', tone: 'emerald' },
-  business: { label: '商宽', tone: 'sky' },
-  mobile: { label: '移动', tone: 'sky' },
-  hosting: { label: '机房', tone: 'neutral' },
-};
 
-function fraudScoreTone(score: number): SemanticTone {
-  if (score <= 15) return 'emerald';
-  if (score <= 35) return 'neutral';
-  if (score <= 60) return 'amber';
-  return 'rose';
-}
-
-function buildNodeHealthTooltip(node: InspectedNodeItemDto): string | undefined {
-  const health = node.health;
-  if (!health) return node.isManual ? '自建节点（暂无体检数据）' : undefined;
-  const lines: string[] = [];
-  if (health.exitIp) lines.push(`出口 IP: ${health.exitIp}`);
-  if (health.exitRegion) lines.push(`落地地区: ${health.exitRegion}`);
-  if (health.cfRegion || health.cfStatus) {
-    lines.push(`CF: ${health.cfRegion ?? '-'} (${health.cfStatus ?? '-'})`);
-  }
-  if (health.fraudScore != null) lines.push(`欺诈分: ${health.fraudScore}`);
-  if (health.ispType) lines.push(`ISP 类型: ${health.ispType}`);
-  if (health.isNativeIp != null) lines.push(`IP 归属: ${health.isNativeIp ? '原生' : '广播'}`);
-  if (health.cnRedirect) lines.push('Google/YT 疑似送中');
-  const checkEntries = Object.entries(health.checks ?? {});
-  if (checkEntries.length > 0) {
-    lines.push('--- 解锁探测 ---');
-    for (const [id, result] of checkEntries) {
-      const detail = result.detail ? ` (${result.detail})` : '';
-      const region = result.region ? ` [${result.region}]` : '';
-      lines.push(`${id}: ${result.ok ? '✓' : '✗'}${region}${detail}`);
-    }
-  }
-  return lines.length > 0 ? lines.join('\n') : undefined;
-}
-
-function NodeHealthBadges({ node }: { node: InspectedNodeItemDto }) {
-  const health = node.health;
-  const row1: Array<{ key: string; label: string; tone: SemanticTone }> = [];
-  const row2: Array<{ key: string; label: string; tone: SemanticTone }> = [];
-
-  if (node.isManual) {
-    row1.push({ key: 'manual', label: '自建', tone: 'indigo' });
-  }
-  if (health?.ispType) {
-    const meta = ISP_BADGE_META[health.ispType];
-    row1.push({ key: 'isp', label: meta.label, tone: meta.tone });
-  }
-  if (health?.isNativeIp === true) {
-    row1.push({ key: 'native', label: '原生', tone: 'emerald' });
-  } else if (health?.isNativeIp === false) {
-    row1.push({ key: 'broadcast', label: '广播', tone: 'neutral' });
-  }
-  if (health?.fraudScore != null) {
-    row1.push({
-      key: 'fraud',
-      label: `分:${health.fraudScore}`,
-      tone: fraudScoreTone(health.fraudScore),
-    });
-  }
-  if (health?.cnRedirect === true) {
-    row1.push({ key: 'cn', label: '送中', tone: 'rose' });
-  }
-  if (health?.cfStatus === 'blocked') {
-    row1.push({ key: 'cf-blocked', label: 'CF✗', tone: 'rose' });
-  }
-  const declaredRegion = node.region?.trim().toUpperCase();
-  const exitRegion = health?.exitRegion?.trim().toUpperCase();
-  if (declaredRegion && exitRegion && declaredRegion !== exitRegion) {
-    row1.push({ key: 'drift', label: `${declaredRegion}→${exitRegion}`, tone: 'amber' });
-  }
-
-  const checks = health?.checks ?? {};
-  const gptFull = Boolean(checks.openai?.ok && checks.openai?.detail !== 'API only');
-  const gptApi = Boolean(checks.openai?.ok && checks.openai?.detail === 'API only');
-  const claudeOk = Boolean(checks.claude?.ok);
-  const gmOk = Boolean(checks.gemini?.ok);
-  const cpOk = Boolean(checks.copilot?.ok);
-
-  if (gptFull && claudeOk && gmOk) {
-    row2.push({ key: 'ai-all', label: 'AI全', tone: 'violet' });
-  } else {
-    if (gptFull) row2.push({ key: 'gpt', label: 'GPT', tone: 'violet' });
-    if (gptApi) row2.push({ key: 'gpt-api', label: 'GPT-API', tone: 'violet' });
-    if (claudeOk) row2.push({ key: 'claude', label: 'Claude', tone: 'violet' });
-    if (gmOk) row2.push({ key: 'gm', label: 'GM', tone: 'violet' });
-  }
-  if (cpOk) {
-    row2.push({ key: 'cp', label: 'CP', tone: 'violet' });
-  }
-
-  if (checks.netflix?.ok) {
-    row2.push({
-      key: 'nf',
-      label: checks.netflix.detail === 'Originals only' ? 'NF*' : 'NF',
-      tone: 'sky',
-    });
-  }
-  if (checks.disney?.ok) row2.push({ key: 'd+', label: 'D+', tone: 'sky' });
-  if (checks.youtube?.ok) row2.push({ key: 'yt', label: 'YT', tone: 'sky' });
-  if (checks.tiktok?.ok) row2.push({ key: 'tk', label: 'TK', tone: 'sky' });
-  if (checks.bilibili_hmt?.ok || checks.bilibili?.ok) {
-    row2.push({ key: 'bili', label: 'Bili', tone: 'sky' });
-  }
-  if (checks.bahamut?.ok) row2.push({ key: 'baha', label: 'Baha', tone: 'sky' });
-  if (checks.abema?.ok) row2.push({ key: 'abema', label: 'Abema', tone: 'sky' });
-  if (checks.dmm?.ok) row2.push({ key: 'dmm', label: 'DMM', tone: 'sky' });
-
-  if (row1.length === 0 && row2.length === 0) {
-    return <span className="text-[11px] text-slate-400">—</span>;
-  }
-
-  return (
-    <div className="space-y-1" title={buildNodeHealthTooltip(node)}>
-      {row1.length > 0 && (
-        <div className="flex flex-wrap items-center gap-1">
-          {row1.map((b) => (
-            <SemanticBadge key={b.key} tone={b.tone} className="px-1.5 py-0 text-[10px]">
-              {b.label}
-            </SemanticBadge>
-          ))}
-        </div>
-      )}
-      {row2.length > 0 && (
-        <div className="flex flex-wrap items-center gap-1">
-          {row2.map((b) => (
-            <SemanticBadge key={b.key} tone={b.tone} className="px-1.5 py-0 text-[10px]">
-              {b.label}
-            </SemanticBadge>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
 
 export function NodesPoolPage({
   onProbingChange,
@@ -325,6 +184,7 @@ export function NodesPoolPage({
   const [importOpen, setImportOpen] = useState(false);
   const [importMode, setImportMode] = useState<'subscription' | 'manual_uri'>('subscription');
   const [importName, setImportName] = useState('');
+  const [importPrefix, setImportPrefix] = useState('');
   const [importUrl, setImportUrl] = useState('');
   const [importUa, setImportUa] = useState('');
   const [importProxy, setImportProxy] = useState(false);
@@ -411,6 +271,9 @@ export function NodesPoolPage({
     queryFn: () => api.inspectNodes({ status: 'available', limit: 1000 }),
   });
 
+  const isUnfilteredAvailable =
+    !selectedPoolId && !selectedSourceId && statusTab === 'available' && !keyword.trim();
+
   const inspectParams = useMemo(
     () => ({
       ...(selectedPoolId ? { poolId: selectedPoolId } : {}),
@@ -425,7 +288,7 @@ export function NodesPoolPage({
   const inspectQuery = useQuery({
     queryKey: queryKeys.pools.inspect(inspectParams),
     queryFn: () => api.inspectNodes(inspectParams),
-    enabled: statusTab !== 'manual',
+    enabled: statusTab !== 'manual' && !isUnfilteredAvailable,
   });
 
   const toggleSourceMut = useMutation({
@@ -450,6 +313,7 @@ export function NodesPoolPage({
     },
     onSuccess: () => {
       invalidateNodePoolQueries(qc);
+      void qc.invalidateQueries({ queryKey: ['output-live-preview'] });
       setEditingSource(null);
       toast.success('订阅源配置已更新');
     },
@@ -463,7 +327,16 @@ export function NodesPoolPage({
     },
     onSuccess: (res) => {
       invalidateNodePoolQueries(qc);
-      toast.success('订阅同步完成', `${res.nodeCount} 个节点 · HTTP ${res.httpStatus ?? '-'}`);
+      if (res.status === 'fallback') {
+        toast.warn(
+          '订阅拉取失败，已保留旧快照',
+          `继续使用旧快照（${res.nodeCount} 个节点）· ${res.error ?? '请稍后重试'}`,
+        );
+      } else if (res.status === 'error') {
+        toast.error('订阅同步失败', res.error ?? `HTTP ${res.httpStatus ?? '-'}`);
+      } else {
+        toast.success('订阅同步完成', `${res.nodeCount} 个节点 · HTTP ${res.httpStatus ?? '-'}`);
+      }
     },
     onError: (err) => toast.error('同步失败', err instanceof Error ? err.message : String(err)),
     onSettled: () => setSyncingSourceId(null),
@@ -584,6 +457,7 @@ export function NodesPoolPage({
           kind: 'subscription',
           url: importUrl.trim(),
           customUserAgent: importUa.trim() || null,
+          prefixTag: importPrefix.trim() || null,
           enabled: true,
           syncIntervalMin: 360,
           useUpstreamProxy: importProxy,
@@ -601,6 +475,7 @@ export function NodesPoolPage({
       invalidateNodePoolQueries(qc);
       setImportOpen(false);
       setImportName('');
+      setImportPrefix('');
       setImportUrl('');
       setImportUa('');
       setImportProxy(false);
@@ -662,7 +537,10 @@ export function NodesPoolPage({
   const manualNodes = manualNodesQuery.data ?? [];
   const pools = poolsQuery.data ?? [];
   const cleaning = cleaningQuery.data?.config;
-  const inspected = inspectQuery.data;
+  const inspected = isUnfilteredAvailable ? allAvailableQuery.data : inspectQuery.data;
+  const isInspectLoading = isUnfilteredAvailable
+    ? allAvailableQuery.isLoading
+    : inspectQuery.isLoading;
 
   // Compute live available node count & missing-health warning for EVERY pool card
   const poolStatsById = useMemo(() => {
@@ -737,7 +615,7 @@ export function NodesPoolPage({
     setEditManualEnabled(mn.enabled);
   };
 
-  const applyPoolTemplate = (tpl: BuiltinPoolTemplate, openDialog = false) => {
+  const applyPoolTemplate = (tpl: BuiltinPoolTemplate) => {
     setEditingPool(null);
     setPoolName(tpl.spec.name);
     setPoolDesc(tpl.spec.description);
@@ -746,7 +624,6 @@ export function NodesPoolPage({
     setPoolOnlyQuality(tpl.spec.onlyQuality);
     setPoolRegions(tpl.spec.regions.join(', '));
     setPoolExcludeRegions(tpl.spec.excludeRegions.join(', '));
-    if (openDialog) setPoolDialogOpen(true);
   };
 
   const openCreatePool = () => {
@@ -867,6 +744,14 @@ export function NodesPoolPage({
                         <span className="truncate text-xs font-semibold text-slate-900 dark:text-slate-100">
                           {src.name}
                         </span>
+                        {src.prefixTag && (
+                          <span
+                            title={`节点名中的来源简称：[${src.prefixTag}]（点击「编辑订阅源」修改）`}
+                            className="shrink-0 rounded bg-indigo-500/10 px-1 py-0.5 font-mono text-[10px] font-medium text-indigo-600 dark:text-indigo-300"
+                          >
+                            [{src.prefixTag}]
+                          </span>
+                        )}
                       </button>
 
                       <div className="flex shrink-0 items-center gap-1">
@@ -1047,30 +932,9 @@ export function NodesPoolPage({
             })}
 
             {pools.length === 0 && (
-              <div className="space-y-1.5 rounded-lg border border-dashed border-slate-200 bg-slate-50/70 p-2 dark:border-slate-800 dark:bg-slate-950/40">
-                <p className="text-[11px] font-medium text-slate-600 dark:text-slate-300">
-                  推荐节点池模板（一键预填创建）
-                </p>
-                <div className="flex flex-wrap gap-1">
-                  {BUILTIN_POOL_TEMPLATES.map((tpl) => (
-                    <button
-                      key={tpl.id}
-                      type="button"
-                      title={`${tpl.description}\n适用：${tpl.recommendedFor}`}
-                      onClick={() => applyPoolTemplate(tpl, true)}
-                      className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 transition-colors hover:border-indigo-400 hover:bg-indigo-50/60 hover:text-indigo-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:border-indigo-500/60 dark:hover:bg-indigo-950/40 dark:hover:text-indigo-300"
-                    >
-                      <span>{tpl.name}</span>
-                      <span className="rounded bg-indigo-500/10 px-1 text-[10px] text-indigo-600 dark:text-indigo-300">
-                        {tpl.badge}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-                <p className="text-[10px] leading-relaxed text-slate-400 dark:text-slate-500">
-                  {POOL_TIP_TEXT}
-                </p>
-              </div>
+              <p className="px-2 py-1.5 text-[11px] leading-relaxed text-slate-400 dark:text-slate-500">
+                暂无自定义虚拟池，点击右上角「新建池」可从推荐模板快速创建。
+              </p>
             )}
           </div>
         </PanelCard>
@@ -1442,7 +1306,7 @@ export function NodesPoolPage({
                   </tr>
                 </thead>
                 <tbody>
-                  {inspectQuery.isLoading ? (
+                  {isInspectLoading ? (
                     <tr>
                       <td colSpan={4} className="py-8 text-center text-xs text-slate-400">
                         正在加载节点池...
@@ -1547,17 +1411,31 @@ export function NodesPoolPage({
 
           {importMode === 'subscription' ? (
             <>
-              <div className="space-y-1">
-                <label htmlFor="imp-src-name" className="block text-[11px] text-slate-500">
-                  名称（留空自动探测）
-                </label>
-                <input
-                  id="imp-src-name"
-                  className="v3-input w-full"
-                  value={importName}
-                  onChange={(e) => setImportName(e.target.value)}
-                  placeholder="例如：主力机场"
-                />
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <div className="space-y-1">
+                  <label htmlFor="imp-src-name" className="block text-[11px] text-slate-500">
+                    订阅源名称（留空自动探测）
+                  </label>
+                  <input
+                    id="imp-src-name"
+                    className="v3-input w-full"
+                    value={importName}
+                    onChange={(e) => setImportName(e.target.value)}
+                    placeholder="例如：主力机场"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label htmlFor="imp-src-prefix" className="block text-[11px] text-slate-500">
+                    节点展示简称（可选）
+                  </label>
+                  <input
+                    id="imp-src-prefix"
+                    className="v3-input w-full"
+                    value={importPrefix}
+                    onChange={(e) => setImportPrefix(e.target.value)}
+                    placeholder="留空用订阅源名，如：主力"
+                  />
+                </div>
               </div>
               <div className="space-y-1">
                 <label htmlFor="imp-src-url" className="block text-[11px] text-slate-500">
@@ -1707,13 +1585,14 @@ export function NodesPoolPage({
           <div className="grid grid-cols-2 gap-2">
             <div className="space-y-1">
               <label htmlFor="edit-src-prefix" className="block text-[11px] text-slate-500">
-                节点前缀标签（可选）
+                节点展示简称（可选）
               </label>
               <input
                 id="edit-src-prefix"
                 className="v3-input w-full"
                 value={editSrcPrefix}
                 onChange={(e) => setEditSrcPrefix(e.target.value)}
+                placeholder="留空则使用上方订阅源名称"
               />
             </div>
             <div className="space-y-1">
@@ -1730,6 +1609,14 @@ export function NodesPoolPage({
                 onChange={(e) => setEditSrcInterval(Number(e.target.value))}
               />
             </div>
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-1.5 rounded-md border border-slate-200/80 bg-slate-50/80 px-2.5 py-1.5 text-[11px] dark:border-slate-800 dark:bg-slate-900/60">
+            <span className="text-slate-500 dark:text-slate-400">
+              节点名来源标预览（保存后即时生效）
+            </span>
+            <code className="font-mono text-[11px] font-medium text-indigo-700 dark:text-indigo-300">
+              🇺🇸 美国 01 [{editSrcPrefix.trim() || editSrcName.trim() || '来源'}] | AI全
+            </code>
           </div>
           <div className="space-y-1.5">
             <label htmlFor="edit-src-ua" className="block text-[11px] text-slate-500">
@@ -1939,11 +1826,22 @@ export function NodesPoolPage({
       >
         <form onSubmit={handlePoolSubmit} className="space-y-3">
           {!editingPool && (
-            <div className="space-y-1.5 rounded-lg border border-slate-200 bg-slate-50/80 p-2.5 dark:border-slate-800 dark:bg-slate-950/50">
-              <p className="text-[11px] font-medium text-slate-600 dark:text-slate-300">
-                推荐模板（点击一键预填）
-              </p>
-              <div className="flex flex-wrap gap-1.5">
+            <div className="space-y-2 rounded-lg border border-slate-200 bg-slate-50/80 p-2.5 dark:border-slate-800 dark:bg-slate-950/50">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[11px] font-semibold text-slate-700 dark:text-slate-200">
+                  推荐节点池模板（点击一键预填，可再微调）
+                </p>
+                {poolName && (
+                  <button
+                    type="button"
+                    onClick={openCreatePool}
+                    className="cursor-pointer text-[10px] text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                  >
+                    清空重填
+                  </button>
+                )}
+              </div>
+              <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
                 {BUILTIN_POOL_TEMPLATES.map((tpl) => {
                   const selected = poolName === tpl.spec.name;
                   return (
@@ -1951,16 +1849,23 @@ export function NodesPoolPage({
                       key={tpl.id}
                       type="button"
                       title={`${tpl.description}\n适用：${tpl.recommendedFor}`}
-                      onClick={() => applyPoolTemplate(tpl, false)}
+                      onClick={() => applyPoolTemplate(tpl)}
                       className={cn(
-                        'inline-flex cursor-pointer items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium transition-colors',
+                        'flex cursor-pointer flex-col items-start gap-0.5 rounded-md border px-2.5 py-1.5 text-left transition-colors',
                         selected
-                          ? 'border-indigo-500 bg-indigo-500/12 text-indigo-700 dark:text-indigo-300'
-                          : 'border-slate-200 bg-white text-slate-700 hover:border-indigo-400 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200',
+                          ? 'border-indigo-500 bg-indigo-500/10 text-indigo-700 dark:text-indigo-300'
+                          : 'border-slate-200 bg-white text-slate-700 hover:border-indigo-400 hover:bg-indigo-50/40 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:border-indigo-500/60',
                       )}
                     >
-                      <span>{tpl.name}</span>
-                      <span className="text-[10px] opacity-70">{tpl.badge}</span>
+                      <div className="flex w-full items-center justify-between gap-1.5">
+                        <span className="text-[11px] font-semibold">{tpl.name}</span>
+                        <span className="shrink-0 rounded bg-indigo-500/10 px-1 py-0.5 text-[10px] font-medium text-indigo-600 dark:text-indigo-300">
+                          {tpl.badge}
+                        </span>
+                      </div>
+                      <span className="line-clamp-1 text-[10px] text-slate-500 dark:text-slate-400">
+                        {tpl.recommendedFor}
+                      </span>
                     </button>
                   );
                 })}

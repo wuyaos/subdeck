@@ -34,8 +34,16 @@ proxies:
 async function createAuthedTestEnv() {
   const dbRuntime = createLocalDbRuntime({ dbPath: ':memory:', autoMigrate: true });
   await seedBuiltinTemplates(dbRuntime);
-  const fetchFn: typeof fetch = async () =>
-    new Response(SAMPLE_SUB_YAML, { status: 200, headers: { 'Content-Type': 'text/yaml' } });
+  const fetchFn: typeof fetch = async (input) => {
+    const urlStr = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    const body = urlStr.includes('airport2')
+      ? SAMPLE_SUB_YAML.replaceAll('hk1.example.com', 'hk2.example.com').replaceAll(
+          'jp1.example.com',
+          'jp2.example.com',
+        )
+      : SAMPLE_SUB_YAML;
+    return new Response(body, { status: 200, headers: { 'Content-Type': 'text/yaml' } });
+  };
   const app = createApp({
     dbRuntime,
     appSecret: 'test-stage2-app-secret-0123456789abcdef',
@@ -171,6 +179,23 @@ describe('V3 Stage 2: orthogonal APIs, builtin overrides, ETag, pull log throttl
       const profAfter = await app.request(`/api/profiles/${profile.id}`, { headers });
       const profAfterBody = (await profAfter.json()) as ProfileDetailDto;
       expect(profAfterBody.poolId).toBeNull();
+
+      // Even after detaching pool (poolId = null), /sub/:token continues using global cleaning_config
+      const subDetached1 = await app.request(`/sub/${profile.token}`, {
+        headers: { 'User-Agent': 'clash-verge/2.0' },
+      });
+      expect(subDetached1.status).toBe(200);
+      const detachedEtag1 = subDetached1.headers.get('etag') ?? '';
+      await app.request('/api/settings/cleaning', {
+        method: 'PATCH',
+        headers,
+        body: JSON.stringify({ stripInfoNodes: true }),
+      });
+      const subDetached2 = await app.request(`/sub/${profile.token}`, {
+        headers: { 'User-Agent': 'clash-verge/2.0', 'If-None-Match': detachedEtag1 },
+      });
+      expect(subDetached2.status).toBe(200);
+      expect(subDetached2.headers.get('etag')).not.toBe(detachedEtag1);
     } finally {
       dbRuntime.close?.();
     }
@@ -385,8 +410,8 @@ describe('V3 Stage 2: orthogonal APIs, builtin overrides, ETag, pull log throttl
       });
       expect(subRes.status).toBe(200);
       const yaml = await subRes.text();
-      expect(yaml).toContain('HK 01');
-      expect(yaml).toContain('JP 01');
+      expect(yaml).toContain('🇭🇰 香港 01');
+      expect(yaml).toContain('🇯🇵 日本 01');
     } finally {
       dbRuntime.close?.();
     }
@@ -939,6 +964,80 @@ proxies:
       const singleYaml = await singleRes.text();
       expect(singleYaml).toContain('port: 17890');
       expect(singleYaml).not.toContain('port: 27890');
+
+      // ?block_quic=0 disables QUIC blocking and varies ETag
+      expect(baseYaml).toContain('AND,((NETWORK,UDP),(DST-PORT,443)),REJECT-DROP');
+      const noQuicRes = await app.request(`/sub/${prof.token}?target=mihomo&block_quic=0`);
+      expect(noQuicRes.status).toBe(200);
+      const noQuicYaml = await noQuicRes.text();
+      expect(noQuicYaml).not.toContain('DST-PORT,443');
+      expect(noQuicRes.headers.get('etag')).not.toBe(baseEtag);
+    } finally {
+      dbRuntime.close?.();
+    }
+  });
+
+  it('reflects prefixTag updates and clearing immediately in /sub/:token output and ETag', async () => {
+    const { app, dbRuntime, headers } = await createAuthedTestEnv();
+    try {
+      const srcRes = await app.request('/api/sources', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          name: 'OrigAirport',
+          prefixTag: 'ShortTag',
+          kind: 'subscription',
+          url: 'https://airport.example.com/sub',
+          syncNow: true,
+        }),
+      });
+      expect(srcRes.status).toBe(201);
+      const src = (await srcRes.json()) as { id: string };
+
+      // Add a second source so autoHideSingleSource shows [sourceLabel] on multi-source pools
+      const src2Res = await app.request('/api/sources', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          name: 'SecondAirport',
+          kind: 'subscription',
+          url: 'https://airport2.example.com/sub',
+          syncNow: true,
+        }),
+      });
+      expect(src2Res.status).toBe(201);
+
+      const profRes = await app.request('/api/profiles', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          name: 'PrefixTag Test',
+          templateId: 'builtin-openclash-general',
+          defaultTarget: 'mihomo',
+        }),
+      });
+      expect(profRes.status).toBe(201);
+      const prof = (await profRes.json()) as ProfileDetailDto;
+
+      const withTagRes = await app.request(`/sub/${prof.token}?target=mihomo`);
+      const withTagYaml = await withTagRes.text();
+      const withTagEtag = withTagRes.headers.get('etag');
+      expect(withTagYaml).toContain('[ShortTag]');
+
+      // Clear prefixTag back to empty string -> falls back to source name and rotates ETag
+      const patchRes = await app.request(`/api/sources/${src.id}`, {
+        method: 'PATCH',
+        headers,
+        body: JSON.stringify({ prefixTag: '' }),
+      });
+      expect(patchRes.status).toBe(200);
+
+      const clearedRes = await app.request(`/sub/${prof.token}?target=mihomo`);
+      const clearedYaml = await clearedRes.text();
+      const clearedEtag = clearedRes.headers.get('etag');
+      expect(clearedYaml).not.toContain('[ShortTag]');
+      expect(clearedYaml).toContain('[OrigAirport]');
+      expect(clearedEtag).not.toBe(withTagEtag);
     } finally {
       dbRuntime.close?.();
     }

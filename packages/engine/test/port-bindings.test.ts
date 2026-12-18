@@ -10,7 +10,13 @@ import {
 } from '@subdeck/shared';
 import { describe, expect, it } from 'vitest';
 import yaml from 'yaml';
-import { compileTemplate, extractUpstreamQualityTags } from '../src';
+import {
+  compileRulesFlat,
+  compileTemplate,
+  extractUpstreamQualityTags,
+  resolveTemplateGraph,
+  simulateRoute,
+} from '../src';
 
 const SAMPLE_NODES: ProxyNode[] = [
   {
@@ -51,7 +57,7 @@ describe('Multi-Port Routing (portBindings) compilation', () => {
           bypassLanAndCn: true,
           ruleMappings: [
             {
-              ruleSetIds: ['oc-ai', '10ium-ai'],
+              ruleSetIds: ['oc-ai', 'mcx-category-ai-chat-not-cn'],
               target: { kind: 'group' as const, groupId: 'ai' },
             },
           ],
@@ -92,7 +98,8 @@ describe('Multi-Port Routing (portBindings) compilation', () => {
     const subRules = (parsed['sub-rules'] as Record<string, string[]>)['sub-port-ai'] ?? [];
     expect(subRules[0]).toContain('DIRECT');
     expect(subRules).toContain('RULE-SET,oc-ai,AI,no-resolve');
-    expect(subRules).toContain('RULE-SET,10ium-ai,AI,no-resolve');
+    expect(subRules).toContain('RULE-SET,mcx-category-ai-chat-not-cn,AI,no-resolve');
+    expect(subRules).toContain('DOMAIN-SUFFIX,bing.com.cn,DIRECT');
     expect(subRules[subRules.length - 1]).toBe('MATCH,节点选择');
 
     expect(result.diagnostics.some((d) => d.code === 'PORT_BINDING_CONFLICT')).toBe(true);
@@ -267,7 +274,8 @@ describe('Multi-Port Routing (portBindings) compilation', () => {
     expect(listeners[0]?.rule).toBe('sub-port-ai');
     expect(String(listeners[1]?.proxy)).toContain('27890纯代理');
     const subRules = (doc['sub-rules'] as Record<string, string[]>)['sub-port-ai'] ?? [];
-    expect(subRules.some((r) => r.includes('bm7-google') && r.includes('17890-AI'))).toBe(true);
+    expect(subRules.some((r) => r.includes('vpsdance-google-ai') && r.includes('17890-AI'))).toBe(true);
+    expect(subRules.some((r) => r.includes('bm7-google') && r.includes('17890-AI'))).toBe(false);
     expect(subRules[subRules.length - 1]).toContain('17890-代理');
   });
 
@@ -454,7 +462,7 @@ describe('Multi-Port Routing (portBindings) compilation', () => {
         r.inbound.includes('in-port-ai') &&
         r.outbound?.includes('17890-AI'),
     );
-    expect(aiRule?.rule_set).toContain('acl-ai');
+    expect(aiRule?.rule_set).toContain('oc-ai');
     const aiUsOutbound = ocSbDoc.outbounds.find((o) => o.tag === 'AI-美国自动');
     expect(aiUsOutbound?.type).toBe('urltest');
     expect(aiUsOutbound?.tolerance).toBeGreaterThanOrEqual(500);
@@ -541,5 +549,447 @@ describe('Multi-Port Routing (portBindings) compilation', () => {
     expect(okTags.checks.claude?.ok).toBe(true);
     expect(okTags.checks.gemini?.ok).toBe(true);
     expect(okTags.checks.netflix?.ok).toBe(true);
+  });
+
+  it('applies OpenClash AI adaptations: binary AI ruleset, oc-ai exclusions, 4-region AI fallback, QUIC toggle, and DNS/TLS sniffer hardening', () => {
+    const aiNodes: ProxyNode[] = [
+      ...SAMPLE_NODES,
+      {
+        id: 'n-tw',
+        name: '🇹🇼 台湾 01 | 原生家宽 AI全',
+        protocol: 'trojan',
+        server: 'tw.example.com',
+        port: 443,
+        password: 'pw-tw',
+        meta: { sourceId: 's1', sourceName: 'SubA', isManual: false },
+      },
+      {
+        id: 'n-sg',
+        name: '🇸🇬 新加坡 01 | AI全',
+        protocol: 'trojan',
+        server: 'sg.example.com',
+        port: 443,
+        password: 'pw-sg',
+        meta: { sourceId: 's1', sourceName: 'SubA', isManual: false },
+      },
+      {
+        id: 'n-us-low',
+        name: '🇺🇸 美国 02 0.2x | AI全',
+        protocol: 'trojan',
+        server: 'us-low.example.com',
+        port: 443,
+        password: 'pw-us-low',
+        meta: { sourceId: 's1', sourceName: 'SubA', isManual: false },
+      },
+    ];
+
+    const compiledDefault = compileTemplate({
+      target: 'mihomo',
+      mode: 'preview',
+      ir: OPENCLASH_GENERAL_TEMPLATE_IR,
+      nodes: aiNodes,
+      queryOverrides: { multiPortPack: 'ai-scraper-dual' },
+    });
+    const doc = yaml.parse(compiledDefault.content) as {
+      dns: {
+        'direct-nameserver'?: string[];
+        'nameserver-policy'?: Record<string, string[]>;
+      };
+      sniffer: {
+        sniff: { TLS?: { 'override-destination'?: boolean } };
+      };
+      'proxy-groups': Array<{
+        name: string;
+        type: string;
+        url?: string;
+        interval?: number;
+        'max-failed-times'?: number;
+        proxies?: string[];
+      }>;
+      rules: string[];
+      'sub-rules': Record<string, string[]>;
+    };
+
+    // 1. DNS + TLS sniffer hardening (and no YAML anchors that break OpenClash Ruby YAML loaders)
+    expect(compiledDefault.content).not.toMatch(/(?:&|\*)a\d+/);
+    expect(doc.dns['direct-nameserver']).toBeDefined();
+    expect(doc.dns['nameserver-policy']?.['geosite:category-ai-!cn']).toBeDefined();
+    expect(doc.sniffer.sniff.TLS?.['override-destination']).toBe(true);
+
+    // 2. Four-region AI fallback groups with Cloudflare 204 health check (180s / 2 fails)
+    for (const groupName of ['AI-美国自动', 'AI-日本自动', 'AI-台湾自动', 'AI-狮城自动']) {
+      const grp = doc['proxy-groups'].find((g) => g.name === groupName);
+      expect(grp?.type).toBe('fallback');
+      expect(grp?.url).toBe('https://cp.cloudflare.com/generate_204');
+      expect(grp?.interval).toBe(180);
+      expect(grp?.['max-failed-times']).toBe(2);
+    }
+
+    // 3. Binary AI ruleset + oc-ai exclusions (bing.com.cn -> DIRECT, api.github.com -> 开发 / 17890-代理)
+    const idxLan = doc.rules.indexOf('RULE-SET,acl-lan,全球直连,no-resolve');
+    const idxQuic = doc.rules.indexOf('AND,((NETWORK,UDP),(DST-PORT,443)),REJECT-DROP');
+    const idxBing = doc.rules.indexOf('DOMAIN-SUFFIX,bing.com.cn,DIRECT');
+    const idxOcAi = doc.rules.indexOf('RULE-SET,oc-ai,AI,no-resolve');
+    expect(idxLan).toBeGreaterThanOrEqual(0);
+    expect(idxQuic).toBeGreaterThan(idxLan);
+    expect(idxBing).toBeGreaterThanOrEqual(0);
+    expect(idxBing).toBeLessThan(idxOcAi);
+    expect(doc.rules).toContain('DOMAIN,api.github.com,开发');
+    expect(doc.rules).toContain('RULE-SET,mcx-category-ai-chat-not-cn,AI,no-resolve');
+    expect(doc.rules).not.toContain('RULE-SET,10ium-ai,AI,no-resolve');
+
+    const sub17890 = doc['sub-rules']['sub-port-ai'] ?? [];
+    expect(sub17890).toContain('AND,((NETWORK,UDP),(DST-PORT,443)),REJECT-DROP');
+    expect(sub17890).toContain('DOMAIN-SUFFIX,bing.com.cn,DIRECT');
+    expect(sub17890).toContain('DOMAIN,api.github.com,🎯 17890-代理');
+    expect(sub17890).toContain('RULE-SET,mcx-category-ai-chat-not-cn,🎯 17890-AI,no-resolve');
+
+    // 4. QUIC blocking can be disabled via queryOverrides.blockQuic = false (Mihomo + Sing-box)
+    const compiledNoQuic = compileTemplate({
+      target: 'mihomo',
+      mode: 'preview',
+      ir: OPENCLASH_GENERAL_TEMPLATE_IR,
+      nodes: aiNodes,
+      queryOverrides: { multiPortPack: 'ai-scraper-dual', blockQuic: false },
+    });
+    const noQuicDoc = yaml.parse(compiledNoQuic.content) as {
+      rules: string[];
+      'sub-rules': Record<string, string[]>;
+    };
+    expect(noQuicDoc.rules).not.toContain('AND,((NETWORK,UDP),(DST-PORT,443)),REJECT-DROP');
+    expect(noQuicDoc['sub-rules']['sub-port-ai']).not.toContain(
+      'AND,((NETWORK,UDP),(DST-PORT,443)),REJECT-DROP',
+    );
+
+    const sbDefault = JSON.parse(
+      compileTemplate({
+        target: 'singbox',
+        mode: 'preview',
+        ir: OPENCLASH_GENERAL_TEMPLATE_IR,
+        nodes: aiNodes,
+        queryOverrides: { multiPortPack: 'ai-scraper-dual' },
+      }).content,
+    ) as {
+      dns: { rules: Array<Record<string, unknown>> };
+      route: { rules: Array<Record<string, unknown>> };
+    };
+    expect(
+      sbDefault.dns.rules.some(
+        (r) => Array.isArray(r.rule_set) && r.rule_set.includes('geosite-category-ai-!cn'),
+      ),
+    ).toBe(true);
+    expect(sbDefault.route.rules.some((r) => r.protocol === 'quic' && r.action === 'reject')).toBe(
+      true,
+    );
+    expect(
+      sbDefault.route.rules.some(
+        (r) =>
+          Array.isArray(r.inbound) &&
+          r.inbound.includes('in-port-ai') &&
+          Array.isArray(r.domain_suffix) &&
+          r.domain_suffix.includes('bing.com.cn') &&
+          r.outbound === 'direct',
+      ),
+    ).toBe(true);
+
+    const sbNoQuic = JSON.parse(
+      compileTemplate({
+        target: 'singbox',
+        mode: 'preview',
+        ir: OPENCLASH_GENERAL_TEMPLATE_IR,
+        nodes: aiNodes,
+        queryOverrides: { blockQuic: false },
+      }).content,
+    ) as { route: { rules: Array<Record<string, unknown>> } };
+    expect(sbNoQuic.route.rules.some((r) => r.protocol === 'quic')).toBe(false);
+
+    // 5. Shadowrocket (.conf) aligns AI fallback healthCheck, .mrs AI text fallback, and QUIC toggle
+    const srDefault = compileTemplate({
+      target: 'shadowrocket-conf',
+      mode: 'preview',
+      ir: OPENCLASH_GENERAL_TEMPLATE_IR,
+      nodes: aiNodes,
+    });
+    expect(srDefault.content).toContain(
+      'AI-台湾自动 = fallback,',
+    );
+    expect(srDefault.content).toContain(
+      'url=https://cp.cloudflare.com/generate_204, interval=180',
+    );
+    expect(srDefault.content).toContain('RULE-SET,https://ruleset.skk.moe/Clash/non_ip/ai.txt,AI');
+    expect(srDefault.content).toContain('AND,((PROTOCOL,UDP),(DEST-PORT,443)),REJECT-NO-DROP');
+    expect(srDefault.diagnostics.some((d) => d.code === 'CAPABILITY_DOWNGRADE')).toBe(false);
+
+    const srNoQuic = compileTemplate({
+      target: 'shadowrocket-conf',
+      mode: 'preview',
+      ir: OPENCLASH_GENERAL_TEMPLATE_IR,
+      nodes: aiNodes,
+      queryOverrides: { blockQuic: false },
+    });
+    expect(srNoQuic.content).not.toContain('AND,((PROTOCOL,UDP),(DEST-PORT,443)),REJECT-NO-DROP');
+
+    // 6. Surge aligns fallback type, AI healthCheck, and QUIC toggle
+    const surgeDefault = compileTemplate({
+      target: 'surge',
+      mode: 'preview',
+      ir: OPENCLASH_GENERAL_TEMPLATE_IR,
+      nodes: aiNodes,
+    });
+    expect(surgeDefault.content).toContain('AI-台湾自动 = fallback,');
+    expect(surgeDefault.content).toContain(
+      'url=https://cp.cloudflare.com/generate_204, interval=180',
+    );
+    expect(surgeDefault.content).toContain('AND,((PROTOCOL,UDP),(DEST-PORT,443)),REJECT-NO-DROP');
+
+    const surgeNoQuic = compileTemplate({
+      target: 'surge',
+      mode: 'preview',
+      ir: OPENCLASH_GENERAL_TEMPLATE_IR,
+      nodes: aiNodes,
+      queryOverrides: { blockQuic: false },
+    });
+    expect(surgeNoQuic.content).not.toContain(
+      'AND,((PROTOCOL,UDP),(DEST-PORT,443)),REJECT-NO-DROP',
+    );
+
+    // 7. mihomo-js runtime sandbox: enforces low-rate <=0.5x, excludes 送中/2x/3x, prunes empty missing-region groups, and preserves find-process-mode on router
+    const jsRouterOut = compileTemplate({
+      target: 'mihomo-js',
+      mode: 'preview',
+      ir: OPENCLASH_GENERAL_TEMPLATE_IR,
+      nodes: aiNodes,
+      queryOverrides: { platform: 'router', multiPortPack: 'ai-scraper-dual' },
+    });
+    const runJs = new Function(`${jsRouterOut.content}
+return main;`)() as (
+      cfg: Record<string, unknown>,
+    ) => {
+      'find-process-mode'?: string;
+      'proxy-groups': Array<{ name: string; proxies?: string[]; 'include-all'?: boolean }>;
+      rules: string[];
+      'sub-rules'?: Record<string, string[]>;
+    };
+
+    // Mock third-party subscription with NO TW/SG nodes, a 0.2x low-rate node, a 2x node, and a 送中 US node
+    const jsResult = runJs({
+      proxies: [
+        { name: '🇺🇸 美国 01 0.2x | AI全', type: 'vless', server: 'u1.test', port: 443 },
+        { name: '🇺🇸 美国 02 1x | AI全', type: 'vless', server: 'u2.test', port: 443 },
+        { name: '🇺🇸 美国 03 2x | AI全', type: 'vless', server: 'u3.test', port: 443 },
+        { name: '🇺🇸 美国 04 | 送中', type: 'vless', server: 'u4.test', port: 443 },
+        { name: '🇯🇵 日本 01 | AI全', type: 'vless', server: 'j1.test', port: 443 },
+      ],
+    });
+    expect(jsResult['find-process-mode']).toBe('off');
+
+    // Every emitted group must be non-empty (TW/SG/HK groups pruned cleanly instead of crashing Mihomo)
+    for (const g of jsResult['proxy-groups']) {
+      expect(g.proxies && g.proxies.length > 0).toBe(true);
+    }
+    const groupNames = new Set(jsResult['proxy-groups'].map((g) => g.name));
+    expect(groupNames.has('AI-美国自动')).toBe(true);
+    expect(groupNames.has('AI-日本自动')).toBe(true);
+    expect(groupNames.has('AI-台湾自动')).toBe(false);
+    expect(groupNames.has('AI-狮城自动')).toBe(false);
+
+    // AI group must not contain pruned group refs or 送中 nodes
+    const jsAi = jsResult['proxy-groups'].find((g) => g.name === 'AI');
+    expect(jsAi?.proxies).not.toContain('AI-台湾自动');
+    expect(jsAi?.proxies).not.toContain('🇺🇸 美国 04 | 送中');
+
+    // AI-美国自动 excludes 送中
+    const jsAiUs = jsResult['proxy-groups'].find((g) => g.name === 'AI-美国自动');
+    expect(jsAiUs?.proxies).not.toContain('🇺🇸 美国 04 | 送中');
+
+    // 低倍省流 ONLY includes <=0.5x nodes (excludes 1x and 2x!)
+    const jsLowRate = jsResult['proxy-groups'].find((g) => g.name === '低倍省流');
+    expect(jsLowRate?.proxies).toEqual(['🇺🇸 美国 01 0.2x | AI全']);
+
+    // 美国自动 (<=1.5x, minSurvivingNodes=2) excludes 2x node since >=2 <=1.5x nodes exist
+    const jsAutoUs = jsResult['proxy-groups'].find((g) => g.name === '美国自动');
+    expect(jsAutoUs?.proxies).not.toContain('🇺🇸 美国 03 2x | AI全');
+
+    // Subscription with NO low-rate nodes prunes 低倍省流 cleanly (never stuffs 1x/2x nodes into it)
+    const jsNoLowRate = runJs({
+      proxies: [
+        { name: '🇯🇵 日本 01 1x | AI全', type: 'vless', server: 'j1.test', port: 443 },
+        { name: '🇯🇵 日本 02 2x | AI全', type: 'vless', server: 'j2.test', port: 443 },
+      ],
+    });
+    expect(jsNoLowRate['proxy-groups'].some((g) => g.name === '低倍省流')).toBe(false);
+    for (const g of jsNoLowRate['proxy-groups']) {
+      expect(g.proxies && g.proxies.length > 0).toBe(true);
+    }
+
+    // Hybrid proxies + proxy-providers keeps include-all intact (does NOT strip provider nodes)
+    // and appends 送中/CF拦 to exclude-filter for provider passthrough
+    const jsHybrid = runJs({
+      proxies: [{ name: '🇯🇵 自建 01', type: 'vless', server: 'self.test', port: 443 }],
+      'proxy-providers': { sub: { type: 'http', url: 'https://example.com' } },
+    });
+    const hybridAiUs = jsHybrid['proxy-groups'].find((g) => g.name === 'AI-美国自动') as
+      | { 'include-all'?: boolean; 'exclude-filter'?: string }
+      | undefined;
+    expect(hybridAiUs?.['include-all']).toBe(true);
+    expect(hybridAiUs?.['exclude-filter']).toContain('送中');
+
+    // Graceful risk relaxation in mihomo-js: when all US nodes carry 送中, AI-美国自动 relaxes instead of pruning to empty
+    const jsRelaxed = runJs({
+      proxies: [
+        { name: '🇺🇸 美国 01 | 送中', type: 'vless', server: 'u1.test', port: 443 },
+        { name: '🇺🇸 美国 02 | 送中', type: 'vless', server: 'u2.test', port: 443 },
+      ],
+    });
+    const relaxedAiUs = jsRelaxed['proxy-groups'].find((g) => g.name === 'AI-美国自动');
+    expect(relaxedAiUs?.proxies).toEqual(['🇺🇸 美国 01 | 送中', '🇺🇸 美国 02 | 送中']);
+
+    // RE2 (?i) prefix in rawRegex still works in mihomo-js compileSafeRegex
+    const re2Ir = structuredClone(OPENCLASH_GENERAL_TEMPLATE_IR);
+    const re2Grp = re2Ir.groups.find((g) => g.id === 'ai-us');
+    const re2Dyn = re2Grp?.members.find((m) => m.kind === 'dynamic');
+    if (re2Dyn && re2Dyn.kind === 'dynamic') {
+      re2Dyn.matcher.rawRegex = '(?i)special-us';
+    }
+    const re2Js = compileTemplate({
+      target: 'mihomo-js',
+      mode: 'preview',
+      ir: re2Ir,
+      nodes: [
+        ...aiNodes,
+        {
+          id: 'n-special',
+          name: '🇺🇸 special-us 01',
+          protocol: 'vless',
+          server: 'sp.test',
+          port: 443,
+          uuid: '55555555-5555-5555-5555-555555555555',
+        },
+      ],
+    });
+    const runRe2Js = new Function(`${re2Js.content}
+return main;`)() as (
+      cfg: Record<string, unknown>,
+    ) => { 'proxy-groups': Array<{ name: string; proxies?: string[] }> };
+    const re2Out = runRe2Js({
+      proxies: [
+        { name: '🇺🇸 special-us 01', type: 'vless', server: 'sp.test', port: 443 },
+        { name: '🇺🇸 other-us 02', type: 'vless', server: 'ot.test', port: 443 },
+      ],
+    });
+    const re2AiUs = re2Out['proxy-groups'].find((g) => g.name === 'AI-美国自动');
+    expect(re2AiUs?.proxies).toEqual(['🇺🇸 special-us 01']);
+  });
+
+  it('keeps inline IP/CIDR no-resolve valid across shadowrocket-conf and rules-flat, aligns QUIC order & disabled rulesets across compilers/simulator', () => {
+    const ir = structuredClone(OPENCLASH_GENERAL_TEMPLATE_IR);
+    // Add an inline custom ruleset with IP-CIDR + no-resolve
+    ir.ruleSets.unshift({
+      id: 'custom-inline-cidr',
+      name: '内联内网测试',
+      category: 'custom',
+      enabled: true,
+      target: { kind: 'group', groupId: 'proxy' },
+      noResolve: true,
+      useLiveConverter: false,
+      sources: {
+        inlineRules: ['IP-CIDR,10.20.0.0/16,no-resolve', 'DOMAIN-SUFFIX,corp.example.com'],
+      },
+    });
+    // Disable vpsdance-windsurf to verify secondary ports skip disabled rulesets everywhere
+    const wsRs = ir.ruleSets.find((r) => r.id === 'vpsdance-windsurf');
+    if (wsRs) wsRs.enabled = false;
+
+    // 1. shadowrocket-conf & rules-flat relocate ,no-resolve AFTER target
+    const srOut = compileTemplate({
+      target: 'shadowrocket-conf',
+      mode: 'preview',
+      ir,
+      nodes: SAMPLE_NODES,
+    });
+    expect(srOut.content).toContain('IP-CIDR,10.20.0.0/16,节点选择,no-resolve');
+    expect(srOut.content).not.toContain('10.20.0.0/16,no-resolve,节点选择');
+
+    const flatPlan = resolveTemplateGraph({ ir, nodes: SAMPLE_NODES, mode: 'preview' });
+    const flatOn = compileRulesFlat(flatPlan);
+    expect(flatOn.text).toContain('IP-CIDR,10.20.0.0/16,节点选择,no-resolve');
+    expect(flatOn.text).not.toContain('10.20.0.0/16,no-resolve,节点选择');
+    expect(flatOn.text).toContain('AND,((NETWORK,UDP),(DST-PORT,443)),REJECT-DROP');
+
+    const flatOffPlan = resolveTemplateGraph({
+      ir,
+      nodes: SAMPLE_NODES,
+      mode: 'preview',
+      queryOverrides: { blockQuic: false },
+    });
+    expect(compileRulesFlat(flatOffPlan).text).not.toContain('DST-PORT,443');
+
+    // 2. Sing-box places blockQuic AFTER top custom rules (so top rules can override QUIC)
+    const sbDoc = JSON.parse(
+      compileTemplate({
+        target: 'singbox',
+        mode: 'preview',
+        ir,
+        nodes: SAMPLE_NODES,
+        queryOverrides: { multiPortPack: 'ai-scraper-dual' },
+      }).content,
+    ) as { route: { rules: Array<Record<string, unknown>> } };
+    const idxGithub = sbDoc.route.rules.findIndex(
+      (r) => !r.inbound && Array.isArray(r.domain) && r.domain.includes('api.github.com'),
+    );
+    const idxQuic = sbDoc.route.rules.findIndex((r) => !r.inbound && r.protocol === 'quic');
+    expect(idxGithub).toBeGreaterThanOrEqual(0);
+    expect(idxQuic).toBeGreaterThan(idxGithub);
+
+    // 3. Disabled rulesets are omitted from secondary port 17890 in Mihomo, Sing-box, and ClientView
+    const mihomoDual = compileTemplate({
+      target: 'mihomo',
+      mode: 'preview',
+      ir,
+      nodes: SAMPLE_NODES,
+      queryOverrides: { multiPortPack: 'ai-scraper-dual' },
+    });
+    const mhDoc = yaml.parse(mihomoDual.content) as {
+      'rule-providers': Record<string, unknown>;
+      'sub-rules': Record<string, string[]>;
+    };
+    expect(mhDoc['rule-providers']['vpsdance-windsurf']).toBeUndefined();
+    expect(
+      (mhDoc['sub-rules']['sub-port-ai'] ?? []).some((l) => l.includes('vpsdance-windsurf')),
+    ).toBe(false);
+    const cv17890 = mihomoDual.clientView.ports.find((p) => p.port === 17890);
+    expect(cv17890?.rules.some((r) => r.detail?.includes('vpsdance-windsurf'))).toBe(false);
+    expect(cv17890?.rules.some((r) => r.detail?.includes('oc-ai') && r.detail?.includes('排除 1'))).toBe(
+      true,
+    );
+
+    // 4. simulateRoute on port 17890 respects oc-ai excludedItems (bing.com.cn -> DIRECT) and skips disabled rulesets
+    const dualIr = resolveTemplateGraph({
+      ir,
+      nodes: SAMPLE_NODES,
+      mode: 'preview',
+      queryOverrides: { multiPortPack: 'ai-scraper-dual' },
+    }).ir;
+    const simBing = simulateRoute({
+      ir: dualIr,
+      input: 'www.bing.com.cn',
+      portId: 'ai',
+      ruleSetContents: {
+        'oc-ai': 'DOMAIN-SUFFIX,bing.com.cn\nDOMAIN-SUFFIX,openai.com',
+        'vpsdance-windsurf': 'DOMAIN-SUFFIX,windsurf.com',
+      },
+    });
+    expect(simBing.matchSource).toBe('ruleset-exclude');
+    expect(simBing.targetId).toBe('DIRECT');
+
+    const simDisabled = simulateRoute({
+      ir: dualIr,
+      input: 'app.windsurf.com',
+      portId: 'ai',
+      ruleSetContents: {
+        'vpsdance-windsurf': 'DOMAIN-SUFFIX,windsurf.com',
+      },
+    });
+    expect(simDisabled.ruleSetId).not.toBe('vpsdance-windsurf');
   });
 });

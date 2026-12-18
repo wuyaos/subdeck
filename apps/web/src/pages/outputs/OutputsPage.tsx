@@ -15,8 +15,11 @@ import {
   ChevronUp,
   Copy,
   Download,
+  FileCode2,
   KeyRound,
+  LayoutGrid,
   MoreHorizontal,
+  Network,
   Pencil,
   Play,
   Plus,
@@ -30,6 +33,7 @@ import { useLocation, useRoute } from 'wouter';
 import { api } from '@/api/client';
 import { queryKeys } from '@/api/query-keys';
 import { useToast } from '@/components/ui/Toast';
+import { ClientViewPreview } from '@/components/v3/ClientViewPreview';
 import { V3CodeViewer } from '@/components/v3/CodeViewer';
 import {
   PanelCard,
@@ -103,6 +107,7 @@ export function OutputsPage() {
   const [previewTarget, setPreviewTarget] = useState<TargetFormat>('mihomo');
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [copiedUrl, setCopiedUrl] = useState(false);
+  const [previewMode, setPreviewMode] = useState<'groups' | 'ports' | 'source'>('groups');
 
   const [createOpen, setCreateOpen] = useState(false);
   const [newName, setNewName] = useState('');
@@ -207,6 +212,7 @@ export function OutputsPage() {
       if (!activeProfile) throw new Error('No active profile');
       return api.previewTemplate(activeProfile.templateId, {
         poolId: activeProfile.poolId ?? null,
+        useGlobalCleaning: true,
         sourceIds: effectivePreviewSourceIds,
         includeAllManualNodes: activeProfile.includeAllManualNodes,
         manualNodeIds: activeProfile.manualNodeIds,
@@ -297,13 +303,13 @@ export function OutputsPage() {
       void qc.invalidateQueries({ queryKey: ['profile-detail', activeProfileId] });
     },
     onError: (err) =>
-      toast.error('更新输出终端失败', err instanceof Error ? err.message : String(err)),
+      toast.error('更新输出配置失败', err instanceof Error ? err.message : String(err)),
   });
 
   const createMut = useMutation({
     mutationFn: () => {
       const tplId = newTemplateId || templates[0]?.id;
-      if (!tplId) throw new Error('请先选择分流方案');
+      if (!tplId) throw new Error('请先选择策略方案');
       return api.createProfile({
         name: newName.trim() || '新终端订阅',
         description: newDesc.trim(),
@@ -328,7 +334,7 @@ export function OutputsPage() {
       setNewDesc('');
       setNewMultiPortPack('');
       setLocation(`/outputs/${created.id}`);
-      toast.success('已创建输出终端', created.name);
+      toast.success('已创建输出配置', created.name);
     },
     onError: (err) => toast.error('创建失败', err instanceof Error ? err.message : String(err)),
   });
@@ -350,7 +356,7 @@ export function OutputsPage() {
       setDeleteConfirmOpen(false);
       void qc.invalidateQueries({ queryKey: queryKeys.profiles.all() });
       setLocation('/outputs');
-      toast.success('已删除输出终端');
+      toast.success('已删除输出配置');
     },
     onError: (err) => toast.error('删除失败', err instanceof Error ? err.message : String(err)),
   });
@@ -396,7 +402,7 @@ export function OutputsPage() {
       {/* Left column: Output profiles list */}
       <PanelCard className="h-fit">
         <PanelHead
-          title="输出终端"
+          title="输出配置"
           count={profiles.length}
           actions={
             <V3Button
@@ -463,7 +469,7 @@ export function OutputsPage() {
 
           {profiles.length === 0 && (
             <div className="px-3 py-10 text-center text-xs text-slate-400 dark:text-slate-500">
-              {profilesQuery.isLoading ? '正在加载终端列表...' : '还没有输出终端，点击右上角新增。'}
+              {profilesQuery.isLoading ? '正在加载输出配置...' : '还没有输出配置，点击右上角新增。'}
             </div>
           )}
         </div>
@@ -473,7 +479,7 @@ export function OutputsPage() {
       <div className="min-w-0 space-y-3">
         {!activeProfile ? (
           <PanelCard className="p-8 text-center text-xs text-slate-400 dark:text-slate-500">
-            请从左侧选择或新建一个多端输出配置。
+            请从左侧选择或新建一个输出配置。
           </PanelCard>
         ) : (
           <>
@@ -520,7 +526,7 @@ export function OutputsPage() {
                     <V3Switch
                       checked={activeProfile.enabled}
                       onCheckedChange={(checked) => updateMut.mutate({ enabled: checked })}
-                      ariaLabel="启用此订阅终端"
+                      ariaLabel="启用此输出配置"
                     />
 
                     <V3Dropdown
@@ -587,7 +593,7 @@ export function OutputsPage() {
                       htmlFor="output-pool-select"
                       className="mb-1 block text-[11px] font-medium text-slate-500 dark:text-slate-400"
                     >
-                      绑定虚拟节点池（Layer 2）
+                      节点池
                     </label>
                     <select
                       id="output-pool-select"
@@ -595,7 +601,7 @@ export function OutputsPage() {
                       onChange={(e) => updateMut.mutate({ poolId: e.target.value || null })}
                       className="v3-select h-8 w-full text-xs"
                     >
-                      <option value="">全部启用源（传统兼容模式）</option>
+                      <option value="">全部洗后可用池（全部启用源 · 全局清洗）</option>
                       {pools.map((pool) => (
                         <option key={pool.id} value={pool.id}>
                           {pool.name}
@@ -610,7 +616,7 @@ export function OutputsPage() {
                       htmlFor="output-scheme-select"
                       className="mb-1 block text-[11px] font-medium text-slate-500 dark:text-slate-400"
                     >
-                      绑定分流方案（Layer 3）
+                      策略方案
                     </label>
                     <select
                       id="output-scheme-select"
@@ -631,7 +637,7 @@ export function OutputsPage() {
                       htmlFor="output-platform-select"
                       className="mb-1 block text-[11px] font-medium text-slate-500 dark:text-slate-400"
                     >
-                      终端设备平台
+                      目标平台
                     </label>
                     <select
                       id="output-platform-select"
@@ -653,7 +659,7 @@ export function OutputsPage() {
                       htmlFor="output-multiport-pack-select"
                       className="mb-1 block text-[11px] font-medium text-slate-500 dark:text-slate-400"
                     >
-                      多端口正交套件
+                      多端口套件
                     </label>
                     <select
                       id="output-multiport-pack-select"
@@ -737,7 +743,7 @@ export function OutputsPage() {
                     {previewQuery.data?.stats && (
                       <span className="text-[11px] text-slate-500 dark:text-slate-400">
                         节点 {previewQuery.data.stats.survivingNodeCount}/
-                        {previewQuery.data.stats.inputNodeCount} · 策略组{' '}
+                        {previewQuery.data.stats.inputNodeCount} · 代理分组{' '}
                         {previewQuery.data.stats.emittedGroupCount} · 规则集{' '}
                         {previewQuery.data.stats.ruleSetCount}
                       </span>
@@ -853,6 +859,13 @@ export function OutputsPage() {
 
                     <div className="flex flex-col justify-center gap-2">
                       <V3Switch
+                        label="阻断 QUIC (防 AI 断流)"
+                        checked={activeProfile.queryOverrides.blockQuic ?? true}
+                        onCheckedChange={(checked) =>
+                          patchQueryOverrides({ blockQuic: checked })
+                        }
+                      />
+                      <V3Switch
                         label="拉取时自动同步上游"
                         checked={activeProfile.autoSyncOnFetch}
                         onCheckedChange={(checked) =>
@@ -880,14 +893,127 @@ export function OutputsPage() {
               </div>
             </PanelCard>
 
-            {/* Live Compiled Source Viewer */}
-            <V3CodeViewer
-              label={`${formatLabel(previewTarget)} 实时编译预览`}
-              content={previewQuery.data?.content ?? ''}
-              filename={`${activeProfile.name}.${formatExt(previewTarget)}`}
-              loading={previewQuery.isFetching}
-              maxHeightClass="max-h-[480px]"
-            />
+            {/* Live Preview Panel: Flat 3-Tab Switcher (Groups | Per-Port Rules | Source) */}
+            <PanelCard>
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 bg-slate-50/60 px-3 py-2 dark:border-slate-800/80 dark:bg-slate-900/40">
+                <div
+                  role="tablist"
+                  aria-label="输出配置预览模式"
+                  className="inline-flex flex-wrap items-center gap-1 rounded-lg border border-slate-200/80 bg-white/90 p-0.5 dark:border-slate-800 dark:bg-slate-950/70"
+                >
+                  <button
+                    role="tab"
+                    aria-selected={previewMode === 'groups'}
+                    type="button"
+                    onClick={() => setPreviewMode('groups')}
+                    className={cn(
+                      'inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors',
+                      previewMode === 'groups'
+                        ? 'bg-indigo-600 text-white shadow-xs dark:bg-indigo-500'
+                        : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-slate-100',
+                    )}
+                  >
+                    <LayoutGrid className="h-3.5 w-3.5" />
+                    <span>
+                      代理分组
+                      {previewQuery.data?.clientView
+                        ? ` (${previewQuery.data.clientView.groups.length})`
+                        : ''}
+                    </span>
+                  </button>
+                  <button
+                    role="tab"
+                    aria-selected={previewMode === 'ports'}
+                    type="button"
+                    onClick={() => setPreviewMode('ports')}
+                    className={cn(
+                      'inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors',
+                      previewMode === 'ports'
+                        ? 'bg-indigo-600 text-white shadow-xs dark:bg-indigo-500'
+                        : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-slate-100',
+                    )}
+                  >
+                    <Network className="h-3.5 w-3.5" />
+                    <span>
+                      分端口规则
+                      {previewQuery.data?.clientView?.ports?.length
+                        ? ` (${previewQuery.data.clientView.ports.length})`
+                        : ''}
+                    </span>
+                  </button>
+                  <button
+                    role="tab"
+                    aria-selected={previewMode === 'source'}
+                    type="button"
+                    onClick={() => setPreviewMode('source')}
+                    className={cn(
+                      'inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors',
+                      previewMode === 'source'
+                        ? 'bg-indigo-600 text-white shadow-xs dark:bg-indigo-500'
+                        : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-slate-100',
+                    )}
+                  >
+                    <FileCode2 className="h-3.5 w-3.5" />
+                    <span>配置文件源码</span>
+                  </button>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <SemanticBadge tone="sky">{formatLabel(previewTarget)}</SemanticBadge>
+                  {previewQuery.data?.cleaningSource && (
+                    <SemanticBadge tone="neutral">
+                      {previewQuery.data.cleaningSource === 'global' ? '全局清洗' : '方案内建清洗'}
+                    </SemanticBadge>
+                  )}
+                  {activeProfile.queryOverrides.multiPortEnabled !== false &&
+                    activeProfile.queryOverrides.multiPortPack &&
+                    activeProfile.queryOverrides.multiPortPack !== 'none' &&
+                    renderMultiPortPackBadge(activeProfile.queryOverrides.multiPortPack)}
+                </div>
+              </div>
+
+              {previewMode !== 'source' ? (
+                <div className="p-3">
+                  {previewQuery.data?.clientView &&
+                  previewQuery.data.clientView.groups.length === 0 &&
+                  (previewTarget === 'base64' || previewTarget === 'shadowrocket') ? (
+                    <div className="flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-slate-200 py-8 text-center text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
+                      <p>
+                        当前目标格式（{formatLabel(previewTarget)}）为纯节点订阅列表，不包含代理分组结构。
+                      </p>
+                      <V3Button
+                        size="xs"
+                        variant="secondary"
+                        onClick={() => setPreviewMode('source')}
+                      >
+                        <FileCode2 className="h-3 w-3" />
+                        <span>查看纯节点源码</span>
+                      </V3Button>
+                    </div>
+                  ) : (
+                    <ClientViewPreview
+                      key={activeProfile.id}
+                      clientView={previewQuery.data?.clientView}
+                      loading={previewQuery.isFetching}
+                      activeTab={previewMode}
+                      onTabChange={(next) => setPreviewMode(next)}
+                      hideInternalTabs
+                      emptyText="暂无可预览的代理分组，请检查节点池或策略方案。"
+                    />
+                  )}
+                </div>
+              ) : (
+                <div className="p-2">
+                  <V3CodeViewer
+                    label={`${formatLabel(previewTarget)} 实时编译源码`}
+                    content={previewQuery.data?.content ?? ''}
+                    filename={`${activeProfile.name}.${formatExt(previewTarget)}`}
+                    loading={previewQuery.isFetching}
+                    maxHeightClass="max-h-[520px]"
+                  />
+                </div>
+              )}
+            </PanelCard>
           </>
         )}
       </div>
@@ -896,8 +1022,8 @@ export function OutputsPage() {
       <V3Dialog
         open={createOpen}
         onOpenChange={setCreateOpen}
-        title="新增多端输出终端"
-        description="正交绑定虚拟节点池与分流方案，独立分配订阅 Token。"
+        title="新增输出配置"
+        description="组合绑定节点池、策略方案与多端口套件，独立分配订阅 Token。"
         footer={
           <>
             <V3Button size="sm" onClick={() => setCreateOpen(false)}>
@@ -950,7 +1076,7 @@ export function OutputsPage() {
                 onChange={(e) => setNewPoolId(e.target.value)}
                 className="v3-select h-8 w-full text-xs"
               >
-                <option value="">全部启用源（传统模式）</option>
+                <option value="">全部洗后可用池（全部启用源 · 全局清洗）</option>
                 {pools.map((pool) => (
                   <option key={pool.id} value={pool.id}>
                     {pool.name}
@@ -960,7 +1086,7 @@ export function OutputsPage() {
             </div>
             <div>
               <label htmlFor="new-prof-tpl" className="mb-1 block text-xs font-medium">
-                绑定分流方案
+                策略方案
               </label>
               <select
                 id="new-prof-tpl"
@@ -1219,8 +1345,8 @@ export function OutputsPage() {
       <V3Dialog
         open={deleteConfirmOpen}
         onOpenChange={setDeleteConfirmOpen}
-        title="确认删除输出终端？"
-        description="删除后该订阅链接将永久失效，不影响节点池与分流方案。"
+        title="确认删除输出配置？"
+        description="删除后该订阅链接将永久失效，不影响节点池与策略方案。"
         footer={
           <>
             <V3Button size="sm" onClick={() => setDeleteConfirmOpen(false)}>
@@ -1238,7 +1364,7 @@ export function OutputsPage() {
         }
       >
         <p className="text-xs text-slate-600 dark:text-slate-300">
-          将删除输出终端「{activeProfile?.name}」。
+          将删除输出配置「{activeProfile?.name}」。
         </p>
       </V3Dialog>
     </div>

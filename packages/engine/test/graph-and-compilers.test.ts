@@ -315,7 +315,7 @@ describe('Graph Resolution, DAG, Threshold Folding, Chain Cloning & Compilers', 
     expect(doc.route.rules.some((r) => r.action === 'reject')).toBe(true);
     expect(
       doc.route.rule_set.some(
-        (rs) => rs.url === 'https://sub.example.com/ruleset/acl-ban-program-ad.json',
+        (rs) => rs.url === 'https://sub.example.com/ruleset/oc-ai.json',
       ),
     ).toBe(true);
     expect(res.diagnostics.some((d) => d.code === 'SINGBOX_GROUP_TYPE_DEGRADED')).toBe(true);

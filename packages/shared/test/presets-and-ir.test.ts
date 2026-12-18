@@ -23,6 +23,7 @@ import {
   OPENCLASH_MULTIPORT_TEMPLATE_IR,
   OPENCLASH_ROUTER_MULTIPORT_TEMPLATE_IR,
   OPENCLASH_ROUTER_TEMPLATE_IR,
+  RETIRED_BUILTIN_MIGRATIONS,
   OPENCLASH_RULESET_CATALOG,
   ProxyNodeSchema,
   pickQureIcon,
@@ -90,57 +91,79 @@ function assertGroupIdIntegrity(ir: TemplateIRv1) {
 }
 
 describe('TemplateIRv1 Built-in Presets & Group ID Integrity', () => {
-  it('validates all 10 built-in presets against TemplateIRv1Schema', () => {
-    expect(BUILTIN_TEMPLATES).toHaveLength(10);
+  it('validates all 7 built-in presets against TemplateIRv1Schema and retired migration targets', () => {
+    expect(BUILTIN_TEMPLATES).toHaveLength(7);
+    const activeIds = new Set(BUILTIN_TEMPLATES.map((p) => p.id));
     for (const preset of BUILTIN_TEMPLATES) {
       const parsed = TemplateIRv1Schema.parse(preset.ir);
       expect(parsed.schemaVersion).toBe(1);
     }
+    for (const [retiredId, rule] of Object.entries(RETIRED_BUILTIN_MIGRATIONS)) {
+      expect(activeIds.has(retiredId)).toBe(false);
+      expect(activeIds.has(rule.targetTemplateId)).toBe(true);
+    }
   });
 
-  it('matches exact group & ruleset counts across all 10 built-in presets', () => {
-    expect(OPENCLASH_GENERAL_TEMPLATE_IR.groups).toHaveLength(31);
-    expect(OPENCLASH_GENERAL_TEMPLATE_IR.ruleSets).toHaveLength(46);
+  it('matches exact group & ruleset counts across built-in and legacy-exported presets', () => {
+    expect(OPENCLASH_GENERAL_TEMPLATE_IR.groups).toHaveLength(33);
+    expect(OPENCLASH_GENERAL_TEMPLATE_IR.ruleSets).toHaveLength(42);
 
-    expect(OPENCLASH_ROUTER_TEMPLATE_IR.groups).toHaveLength(30);
-    expect(OPENCLASH_ROUTER_TEMPLATE_IR.ruleSets).toHaveLength(40);
+    expect(OPENCLASH_ROUTER_TEMPLATE_IR.groups).toHaveLength(32);
+    expect(OPENCLASH_ROUTER_TEMPLATE_IR.ruleSets).toHaveLength(39);
 
-    expect(OPENCLASH_APP_PROXY_TEMPLATE_IR.groups).toHaveLength(30);
-    expect(OPENCLASH_APP_PROXY_TEMPLATE_IR.ruleSets).toHaveLength(38);
+    expect(OPENCLASH_APP_PROXY_TEMPLATE_IR.groups).toHaveLength(32);
+    expect(OPENCLASH_APP_PROXY_TEMPLATE_IR.ruleSets).toHaveLength(37);
 
-    expect(OPENCLASH_MULTIPORT_TEMPLATE_IR.groups).toHaveLength(36);
-    expect(OPENCLASH_MULTIPORT_TEMPLATE_IR.ruleSets).toHaveLength(46);
+    expect(OPENCLASH_MULTIPORT_TEMPLATE_IR.groups).toHaveLength(38);
+    expect(OPENCLASH_MULTIPORT_TEMPLATE_IR.ruleSets).toHaveLength(42);
     expect(OPENCLASH_MULTIPORT_TEMPLATE_IR.portBindings).toHaveLength(2);
 
-    expect(OPENCLASH_ROUTER_MULTIPORT_TEMPLATE_IR.groups).toHaveLength(35);
-    expect(OPENCLASH_ROUTER_MULTIPORT_TEMPLATE_IR.ruleSets).toHaveLength(40);
+    expect(OPENCLASH_ROUTER_MULTIPORT_TEMPLATE_IR.groups).toHaveLength(37);
+    expect(OPENCLASH_ROUTER_MULTIPORT_TEMPLATE_IR.ruleSets).toHaveLength(39);
     expect(OPENCLASH_ROUTER_MULTIPORT_TEMPLATE_IR.portBindings).toHaveLength(2);
 
-    expect(YOUKO_STANDARD_TEMPLATE_IR.groups).toHaveLength(12);
+    expect(YOUKO_STANDARD_TEMPLATE_IR.groups).toHaveLength(14);
     expect(YOUKO_STANDARD_TEMPLATE_IR.ruleSets).toHaveLength(YOUKO_RULESET_CATALOG.length);
     expect(YOUKO_STANDARD_TEMPLATE_IR.customRules).toHaveLength(25);
 
-    expect(METACUBEX_MODERN_TEMPLATE_IR.groups).toHaveLength(21);
-    expect(METACUBEX_MODERN_TEMPLATE_IR.ruleSets).toHaveLength(29);
+    expect(METACUBEX_MODERN_TEMPLATE_IR.groups).toHaveLength(23);
+    expect(METACUBEX_MODERN_TEMPLATE_IR.ruleSets).toHaveLength(33);
 
-    expect(DUSTINWIN_BINARY_TEMPLATE_IR.groups).toHaveLength(18);
-    expect(DUSTINWIN_BINARY_TEMPLATE_IR.ruleSets).toHaveLength(12);
+    expect(DUSTINWIN_BINARY_TEMPLATE_IR.groups).toHaveLength(21);
+    expect(DUSTINWIN_BINARY_TEMPLATE_IR.ruleSets).toHaveLength(14);
 
-    expect(SUKKA_MINIMAL_TEMPLATE_IR.groups).toHaveLength(18);
-    expect(SUKKA_MINIMAL_TEMPLATE_IR.ruleSets).toHaveLength(12);
+    expect(SUKKA_MINIMAL_TEMPLATE_IR.groups).toHaveLength(21);
+    expect(SUKKA_MINIMAL_TEMPLATE_IR.ruleSets).toHaveLength(13);
 
     expect(BLANK_TEMPLATE_IR.groups).toHaveLength(1);
     expect(BLANK_TEMPLATE_IR.ruleSets).toHaveLength(0);
+
+    // Key ordering & anti-split-brain invariants
+    const ocLanIdx = OPENCLASH_GENERAL_TEMPLATE_IR.ruleSets.findIndex((r) => r.id === 'acl-lan');
+    const ocFbIdx = OPENCLASH_GENERAL_TEMPLATE_IR.ruleSets.findIndex((r) => r.id === 'bm7-facebook');
+    expect(ocLanIdx).toBeGreaterThanOrEqual(0);
+    expect(ocLanIdx).toBeLessThan(ocFbIdx);
+
+    const mcxIds = METACUBEX_MODERN_TEMPLATE_IR.ruleSets.map((r) => r.id);
+    expect(mcxIds).not.toContain('mcx-geolocation-cn');
+    expect(mcxIds.indexOf('mcx-steam-cn')).toBeGreaterThanOrEqual(0);
+    expect(mcxIds.indexOf('mcx-steam-cn')).toBeLessThan(mcxIds.indexOf('mcx-steam'));
+
+    const dwIds = DUSTINWIN_BINARY_TEMPLATE_IR.ruleSets.map((r) => r.id);
+    expect(dwIds.indexOf('mcx-telegram')).toBeGreaterThanOrEqual(0);
+    expect(dwIds.indexOf('mcx-telegram')).toBeLessThan(dwIds.indexOf('dw-telegramip'));
   });
 
-  it('enforces unified 5-tier ordering and ai-us/ai-jp fallback + qualitySort', () => {
-    const core13 = [
+  it('enforces unified 5-tier ordering and 4-region AI fallback + qualitySort', () => {
+    const core15 = [
       'proxy',
       'auto',
       'manual-1',
       'ai',
       'ai-us',
       'ai-jp',
+      'ai-tw',
+      'ai-sg',
       'auto-hk',
       'auto-tw',
       'auto-sg',
@@ -160,7 +183,7 @@ describe('TemplateIRv1 Built-in Presets & Group ID Integrity', () => {
       DUSTINWIN_BINARY_TEMPLATE_IR,
       SUKKA_MINIMAL_TEMPLATE_IR,
     ]) {
-      expect(preset.groups.slice(0, core13.length).map((g) => g.id)).toEqual(core13);
+      expect(preset.groups.slice(0, core15.length).map((g) => g.id)).toEqual(core15);
     }
 
     // Tier 5 port groups sit at the very bottom on multiport presets
@@ -177,10 +200,10 @@ describe('TemplateIRv1 Built-in Presets & Group ID Integrity', () => {
       ]);
     }
 
-    // ai-us & ai-jp use fallback + qualitySort across all 9 non-blank presets (incl. Youko)
+    // ai-us / ai-jp / ai-tw / ai-sg use fallback + qualitySort across all non-blank presets (incl. Youko)
     for (const entry of BUILTIN_TEMPLATES) {
       if (entry.presetKey === 'blank') continue;
-      for (const aiGroupId of ['ai-us', 'ai-jp']) {
+      for (const aiGroupId of ['ai-us', 'ai-jp', 'ai-tw', 'ai-sg']) {
         const g = entry.ir.groups.find((item) => item.id === aiGroupId);
         expect(g?.type).toBe('fallback');
         expect(g?.qualitySort).toEqual({
@@ -189,18 +212,21 @@ describe('TemplateIRv1 Built-in Presets & Group ID Integrity', () => {
           preferredChecks: ['openai', 'claude', 'gemini'],
         });
         expect(g?.healthCheck).toEqual({
-          intervalSec: 600,
+          url: 'https://cp.cloudflare.com/generate_204',
+          intervalSec: 180,
           timeoutMs: 5000,
-          maxFailedTimes: 3,
+          maxFailedTimes: 2,
         });
       }
     }
 
-    // Youko my-ai wires ai-us -> ai-jp -> compliant AI matcher
+    // Youko my-ai wires ai-us -> ai-jp -> ai-tw -> ai-sg -> compliant AI matcher
     const myAi = YOUKO_STANDARD_TEMPLATE_IR.groups.find((g) => g.id === 'my-ai');
     expect(myAi?.members[0]).toEqual({ kind: 'group', groupId: 'ai-us' });
     expect(myAi?.members[1]).toEqual({ kind: 'group', groupId: 'ai-jp' });
-    expect(myAi?.members[2]?.kind).toBe('dynamic');
+    expect(myAi?.members[2]).toEqual({ kind: 'group', groupId: 'ai-tw' });
+    expect(myAi?.members[3]).toEqual({ kind: 'group', groupId: 'ai-sg' });
+    expect(myAi?.members[4]?.kind).toBe('dynamic');
 
     // OpenClash pt-proxy prioritizes low-rate -> proxy; manual-2 & auto-cn stay hidden for compat
     const ptProxy = OPENCLASH_GENERAL_TEMPLATE_IR.groups.find((g) => g.id === 'pt-proxy');
@@ -218,11 +244,10 @@ describe('TemplateIRv1 Built-in Presets & Group ID Integrity', () => {
     expect(ai?.sources.singbox).toBeUndefined();
     const ids = [
       'oc-ai',
-      'acl-ai',
+      'mcx-category-ai-chat-not-cn',
       'vpsdance-google-ai',
       'vpsdance-cursor',
       'vpsdance-windsurf',
-      '10ium-ai',
     ];
     for (const preset of [
       OPENCLASH_GENERAL_TEMPLATE_IR,
@@ -234,6 +259,21 @@ describe('TemplateIRv1 Built-in Presets & Group ID Integrity', () => {
         ids,
       );
       expect(preset.ruleSets[start + ids.length]?.id).toBe('oc-developer');
+      const ocAi = preset.ruleSets.find((ruleSet) => ruleSet.id === 'oc-ai');
+      expect(ocAi?.excludedItems).toContain('DOMAIN-SUFFIX,bing.com.cn');
+      expect(
+        preset.customRules.some(
+          (r) =>
+            r.type === 'DOMAIN' &&
+            r.value === 'api.github.com' &&
+            r.target.kind === 'group' &&
+            r.target.groupId === 'developer',
+        ),
+      ).toBe(true);
+      const mcxAi = preset.ruleSets.find((ruleSet) => ruleSet.id === 'mcx-category-ai-chat-not-cn');
+      expect(mcxAi?.target).toEqual({ kind: 'group', groupId: 'ai' });
+      expect(mcxAi?.sources.mihomo).toMatchObject({ behavior: 'domain', format: 'mrs' });
+      expect(mcxAi?.sources.singbox).toMatchObject({ format: 'binary' });
       for (const id of ids.slice(2)) {
         const entry = preset.ruleSets.find((ruleSet) => ruleSet.id === id);
         expect(entry?.target).toEqual({ kind: 'group', groupId: 'ai' });
@@ -334,10 +374,18 @@ describe('Orthogonal Multi-Port Pack Composer (applyMultiPortPack)', () => {
       (m) => m.target.kind === 'group' && m.target.groupId === 'port-17890-ai',
     );
     expect(mcxAiMapping?.ruleSetIds).toContain('mcx-openai');
+    expect(mcxAiMapping?.ruleSetIds).toContain('mcx-cursor');
     expect(mcxAiMapping?.ruleSetIds).toContain('mcx-xai');
+    const mcxDevMapping = mcxDual.portBindings[0]?.ruleMappings.find(
+      (m) => m.target.kind === 'group' && m.target.groupId === 'port-17890-proxy',
+    );
+    expect(mcxDevMapping?.ruleSetIds).toContain('mcx-github');
+    expect(mcxDevMapping?.ruleSetIds).toContain('mcx-docker');
+    expect(mcxDevMapping?.ruleSetIds).toContain('mcx-jetbrains');
     expect(
       mcxDual.portBindings[0]?.ruleMappings.some((m) => m.ruleSetIds.includes('oc-scraper-jp')),
     ).toBe(false);
+    expect(mcxDual.groups.some((g) => g.id.includes('scraper'))).toBe(false);
   });
 });
 

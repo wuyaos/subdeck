@@ -422,6 +422,7 @@ export const MCP_TOOL_CATALOG: readonly McpToolSpec[] = [
         defaultPlatform: { type: 'string' },
         dnsMode: { type: 'string', enum: ['fake-ip', 'redir-host'] },
         ipv6: { type: 'boolean' },
+        blockQuic: { type: 'boolean' },
         multiPortEnabled: { type: 'boolean' },
         multiPortPack: { type: 'string', enum: ['none', 'ai-scraper-dual', 'ai-isolated-single'] },
         enabled: { type: 'boolean' },

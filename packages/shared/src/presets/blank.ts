@@ -3,8 +3,8 @@ import type { TemplateIRv1 } from '../ir/schema';
 
 export const BLANK_TEMPLATE_IR: TemplateIRv1 = createDefaultTemplateIR({
   meta: {
-    name: '空白模板',
-    description: '不包含任何预设策略组与规则集，从零开始构建自定义分流拓扑。',
+    name: '空白策略方案',
+    description: '不包含任何预设代理分组与规则集，从零开始构建自定义策略方案。',
     author: 'SubDeck',
     tags: ['blank', 'custom'],
     presetOrigin: 'blank',

@@ -16,7 +16,7 @@ export interface ExtractedHealthBadges {
   aiBadges: string[];
   /** Streaming / regional / scrape badges (`NF`/`NF*`, `D+`, `YT`, `TK`, `Bili`, `Baha`, `Abema`, `DMM`, `X`, `TMDB`, etc.) */
   streamBadges: string[];
-  /** Risk warning tags (`送中`, `CF拦`) */
+  /** Risk warning tags (`送中`; CF block stays in Web UI badge & quality filters, not node names) */
   riskTags: string[];
   /** Region / CF PoP drift tags (e.g. `HK→US`) */
   driftTags: string[];
@@ -99,7 +99,7 @@ function normalizeStreamBadge(id: string, rawBadge: string): string {
  * - `{IP属性}`: residential / business / mobile / hosting + native/broadcast
  * - Scheme A `{AI徽章}`: pure ASCII + Chinese (no `⁺` superscript), aggregating `GPT + Claude + GM` -> `AI全`
  * - Streaming/regional badges: included only in `geek_full` (up to 4) or `legacy_clean`
- * - Risk tags (`送中`, `CF拦`) and drift tags (`HK→US`)
+ * - Risk tags (`送中`) and drift tags (`HK→US`)
  */
 export function extractHealthBadges(
   health: NodeHealthDto | undefined,
@@ -199,12 +199,9 @@ export function extractHealthBadges(
     }
   }
 
-  // 4. Risk tags
+  // 4. Risk tags (keep 送中 in node name; CF拦 stays in UI badges & excludeCfBlocked filter)
   if (health.cnRedirect === true) {
     riskTags.push('送中');
-  }
-  if (health.cfStatus === 'blocked') {
-    riskTags.push('CF拦');
   }
 
   // 5. Region / CF drift tags (omitted in ai_focused)

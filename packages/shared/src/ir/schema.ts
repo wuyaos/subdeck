@@ -70,6 +70,7 @@ export const ClientBaseSchema = z.object({
   allowLan: z.boolean().default(true),
   unifiedDelay: z.boolean().default(true),
   tcpConcurrent: z.boolean().default(true),
+  blockQuic: z.boolean().default(true),
   singboxTun: z.boolean().default(true),
   singboxClashApi: z.boolean().default(true),
 });

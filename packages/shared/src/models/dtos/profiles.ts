@@ -69,6 +69,7 @@ export const QueryOverridesSchema = z.object({
   ruleMirror: RuleMirrorSchema.optional(),
   platform: PlatformFilterSchema.optional(),
   dnsMode: z.enum(['fake-ip', 'redir-host']).optional(),
+  blockQuic: z.boolean().optional(),
   multiPortEnabled: z.boolean().optional(),
   multiPortPack: MultiPortPackIdSchema.optional(),
 });
@@ -251,6 +252,29 @@ export const ClientViewPrunedGroupSchema = z.object({
 });
 export type ClientViewPrunedGroup = z.infer<typeof ClientViewPrunedGroupSchema>;
 
+export const ClientViewPortRuleSchema = z.object({
+  id: z.string(),
+  kind: z.enum(['bypass', 'ruleset', 'custom', 'fallback']),
+  label: z.string(),
+  detail: z.string().optional(),
+  targetName: z.string(),
+  targetGroupId: z.string().nullable().optional(),
+});
+export type ClientViewPortRule = z.infer<typeof ClientViewPortRuleSchema>;
+
+export const ClientViewPortSchema = z.object({
+  id: z.string(),
+  port: z.number().int().min(1).max(65535),
+  name: z.string(),
+  protocol: z.string(),
+  routingMode: z.enum(['main-rules', 'sub-rules', 'direct-proxy']),
+  bypassLanAndCn: z.boolean().default(false),
+  defaultTargetName: z.string(),
+  defaultTargetGroupId: z.string().nullable().optional(),
+  rules: z.array(ClientViewPortRuleSchema),
+});
+export type ClientViewPort = z.infer<typeof ClientViewPortSchema>;
+
 export const ClientViewSnapshotSchema = z.object({
   target: TargetFormatSchema,
   groups: z.array(ClientViewGroupSchema),
@@ -258,5 +282,6 @@ export const ClientViewSnapshotSchema = z.object({
   finalTargetName: z.string(),
   survivingNodeCount: z.number().int().nonnegative(),
   rejectedRuleCount: z.number().int().nonnegative().default(0),
+  ports: z.array(ClientViewPortSchema).default([]),
 });
 export type ClientViewSnapshot = z.infer<typeof ClientViewSnapshotSchema>;

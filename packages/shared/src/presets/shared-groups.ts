@@ -4,6 +4,7 @@ import { qureIconUrl } from './icon-map';
 export const AI_RESTRICTED_REGIONS: readonly string[] = ['HK', 'MO', 'CN', 'RU', 'BY', 'KP', 'IR'];
 export const HIGH_RATE_EXCLUDE_KEYWORDS: readonly string[] = ['高倍', '家宽', '住宅', '3x', '5x'];
 export const AI_PREFERRED_CHECKS: readonly string[] = ['openai', 'claude', 'gemini'];
+export const AI_HEALTH_CHECK_URL = 'https://cp.cloudflare.com/generate_204';
 
 export function createNodeMatcher(partial: Partial<NodeMatcher>): NodeMatcher {
   return {
@@ -117,6 +118,8 @@ export function buildTier1CoreGroups(): ProxyGroupSpec[] {
       members: [
         groupRef('ai-us'),
         groupRef('ai-jp'),
+        groupRef('ai-tw'),
+        groupRef('ai-sg'),
         { kind: 'dynamic', matcher: { ...AI_COMPLIANT_MATCHER } },
       ],
       dialer: null,
@@ -133,7 +136,7 @@ export function buildTier1CoreGroups(): ProxyGroupSpec[] {
 }
 
 /**
- * Tier 2: Regional AI auto groups (`ai-us`, `ai-jp`) using `fallback` + `qualitySort`.
+ * Tier 2: Regional AI auto groups (`ai-us`, `ai-jp`, `ai-tw`, `ai-sg`) using `fallback` + `qualitySort`.
  */
 export function buildTier2AiAutoGroups(): ProxyGroupSpec[] {
   const buildRegionalAiFallback = (params: {
@@ -173,9 +176,10 @@ export function buildTier2AiAutoGroups(): ProxyGroupSpec[] {
       preferredChecks: [...AI_QUALITY_SORT.preferredChecks],
     },
     healthCheck: {
-      intervalSec: 600,
+      url: AI_HEALTH_CHECK_URL,
+      intervalSec: 180,
       timeoutMs: 5000,
-      maxFailedTimes: 3,
+      maxFailedTimes: 2,
     },
   });
 
@@ -191,6 +195,18 @@ export function buildTier2AiAutoGroups(): ProxyGroupSpec[] {
       name: 'AI-日本自动',
       region: 'JP',
       iconFile: 'Japan.png',
+    }),
+    buildRegionalAiFallback({
+      id: 'ai-tw',
+      name: 'AI-台湾自动',
+      region: 'TW',
+      iconFile: 'Taiwan.png',
+    }),
+    buildRegionalAiFallback({
+      id: 'ai-sg',
+      name: 'AI-狮城自动',
+      region: 'SG',
+      iconFile: 'Singapore.png',
     }),
   ];
 }

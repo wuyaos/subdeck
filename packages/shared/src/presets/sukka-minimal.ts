@@ -1,7 +1,11 @@
 import { createDefaultTemplateIR } from '../ir/defaults';
 import type { ProxyGroupSpec, RuleSetBinding, TemplateIRv1 } from '../ir/schema';
 import { qureIconUrl } from './icon-map';
-import { SUKKA_RULESET_CATALOG, toRuleSetBinding } from './ruleset-catalog';
+import {
+  RULESET_CATALOG_BY_ID,
+  SUKKA_RULESET_CATALOG,
+  toRuleSetBinding,
+} from './ruleset-catalog';
 import {
   buildCoreTier1To3Groups,
   CORE_BUSINESS_FALLBACK_MEMBERS,
@@ -12,9 +16,26 @@ import {
 function buildSukkaTier4Groups(): ProxyGroupSpec[] {
   return [
     {
+      id: 'developer',
+      name: '开发',
+      plainName: '开发',
+      type: 'select',
+      icon: qureIconUrl('GitHub.png'),
+      hidden: false,
+      members: [
+        groupRef('proxy'),
+        ...CORE_BUSINESS_FALLBACK_MEMBERS,
+        { kind: 'builtin', target: 'DIRECT' },
+      ],
+      dialer: null,
+      foldWhenWeak: false,
+      isFoldableRegionGroup: false,
+      isFallbackOtherGroup: false,
+    },
+    {
       id: 'foreign-media',
-      name: '国际流媒体',
-      plainName: '国际流媒体',
+      name: '国外媒体',
+      plainName: '国外媒体',
       type: 'select',
       icon: qureIconUrl('ForeignMedia.png'),
       hidden: false,
@@ -101,15 +122,24 @@ function buildSukkaTier4Groups(): ProxyGroupSpec[] {
   ];
 }
 
-const SUKKA_RULE_SETS: RuleSetBinding[] = SUKKA_RULESET_CATALOG.map((entry) =>
-  toRuleSetBinding(entry),
-);
+const SUKKA_GITHUB_ENTRY = RULESET_CATALOG_BY_ID.get('mcx-github');
+if (!SUKKA_GITHUB_ENTRY) {
+  throw new Error('Missing catalog entry: mcx-github');
+}
+
+const SUKKA_RULE_SETS: RuleSetBinding[] = SUKKA_RULESET_CATALOG.flatMap((entry) => {
+  const binding = toRuleSetBinding(entry);
+  if (entry.id === 'skk-ai') {
+    return [binding, toRuleSetBinding(SUKKA_GITHUB_ENTRY)];
+  }
+  return [binding];
+});
 
 export const SUKKA_MINIMAL_TEMPLATE_IR: TemplateIRv1 = createDefaultTemplateIR({
   meta: {
     name: 'Sukka 极简高质版',
     description:
-      '基于 ruleset.skk.moe 精选规则集（五层策略架构 / 18 策略组 / 12 条高净度分流规则，附 MetaCubeX .srs 近似源兼容 sing-box）。',
+      '基于 ruleset.skk.moe 精选规则集（五层策略架构 / 21 策略组 / 13 条高净度分流规则，含四区 AI 故障转移、独立开发组与 sing-box 近似源）。',
     author: 'Sukka',
     tags: ['sukka', 'minimal', 'high-quality', 'anti-leak-dns'],
     presetOrigin: 'sukka-minimal',

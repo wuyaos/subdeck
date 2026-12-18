@@ -132,16 +132,19 @@ const DOT_CLASSES: Record<SemanticTone, string> = {
 export function SemanticBadge({
   tone = 'neutral',
   dot = false,
+  title,
   className,
   children,
 }: {
   tone?: SemanticTone;
   dot?: boolean;
+  title?: string;
   className?: string;
   children: ReactNode;
 }) {
   return (
     <span
+      title={title}
       className={cn(
         'inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded border px-1.5 py-0.5 text-[11px] font-medium leading-tight',
         TONE_CLASSES[tone],

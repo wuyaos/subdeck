@@ -14,6 +14,12 @@ export const OPENCLASH_RULESET_PART_3: readonly CatalogRuleSetEntry[] = [
     defaultTargetGroupId: 'ai',
     noResolve: true,
     useLiveConverter: true,
+    singboxApprox: {
+      url: `${MCX_SING}/geosite/category-ai-!cn.srs`,
+      format: 'binary',
+      updateInterval: '24h',
+      note: '近似映射 MetaCubeX category-ai-!cn.srs',
+    },
     sources: {
       mihomo: {
         url: `${OC_RAW}/rules/ai.list`,
@@ -58,6 +64,12 @@ export const OPENCLASH_RULESET_PART_3: readonly CatalogRuleSetEntry[] = [
     defaultTargetGroupId: 'ai',
     noResolve: true,
     useLiveConverter: true,
+    singboxApprox: {
+      url: `${MCX_SING}/geosite/google-gemini.srs`,
+      format: 'binary',
+      updateInterval: '24h',
+      note: '近似映射 MetaCubeX google-gemini.srs',
+    },
     sources: {
       mihomo: {
         url: 'https://raw.githubusercontent.com/VPSDance/ai-proxy-rules/main/rules/clash/google-ai.yaml',
@@ -77,6 +89,12 @@ export const OPENCLASH_RULESET_PART_3: readonly CatalogRuleSetEntry[] = [
     defaultTargetGroupId: 'ai',
     noResolve: true,
     useLiveConverter: true,
+    singboxApprox: {
+      url: `${MCX_SING}/geosite/cursor.srs`,
+      format: 'binary',
+      updateInterval: '24h',
+      note: '近似映射 MetaCubeX cursor.srs',
+    },
     sources: {
       mihomo: {
         url: 'https://raw.githubusercontent.com/VPSDance/ai-proxy-rules/main/rules/clash/cursor.yaml',

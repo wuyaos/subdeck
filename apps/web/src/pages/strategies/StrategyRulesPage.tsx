@@ -3,7 +3,6 @@ import {
   CustomRuleTypeSchema,
   createDefaultTemplateIR,
   type DevicePlatform,
-  type PortBinding,
   type ProxyGroupSpec,
   type RelayGroupSpec,
   type TargetFormat,
@@ -16,14 +15,20 @@ import {
   ArrowDown,
   ArrowRight,
   ArrowUp,
+  BookOpen,
   ChevronDown,
+  ChevronRight,
   ChevronUp,
+  FileCode2,
   GitCompare,
+  Layers,
+  LayoutGrid,
   Pencil,
   Play,
-  Plus,
   Save,
+  Search,
   ShieldCheck,
+  SlidersHorizontal,
   Trash2,
   X,
 } from 'lucide-react';
@@ -32,6 +37,7 @@ import { useLocation, useSearch } from 'wouter';
 import { api } from '@/api/client';
 import { queryKeys } from '@/api/query-keys';
 import { useToast } from '@/components/ui/Toast';
+import { ClientViewPreview } from '@/components/v3/ClientViewPreview';
 import { V3CodeViewer } from '@/components/v3/CodeViewer';
 import {
   PanelCard,
@@ -43,10 +49,101 @@ import {
   V3Switch,
 } from '@/components/v3/Primitives';
 import { cn } from '@/lib/format';
+import { AddCustomRuleDialog, AddCustomRuleSetDialog } from './CustomRuleDialogs';
+import { PortBindingsPanel } from './PortBindingsPanel';
 import { buildUnifiedRuleItems, reorderVisibleRuleEntries } from './rule-order-helpers';
 
 type StrategyViewMode = 'edit' | 'client' | 'summary' | 'catalog';
 type SummaryFormat = 'mihomo' | 'singbox' | 'mihomo-js' | 'rules-flat';
+
+type GroupTierKey = 'core' | 'ai' | 'region' | 'service' | 'multiport';
+
+interface GroupTierMeta {
+  key: GroupTierKey;
+  label: string;
+  badgeTone: 'indigo' | 'violet' | 'sky' | 'emerald' | 'amber';
+}
+
+const GROUP_TIERS: readonly GroupTierMeta[] = [
+  { key: 'core', label: '核心入口', badgeTone: 'indigo' },
+  { key: 'ai', label: 'AI 专用', badgeTone: 'violet' },
+  { key: 'region', label: '地区自动', badgeTone: 'sky' },
+  { key: 'service', label: '业务分流', badgeTone: 'emerald' },
+  { key: 'multiport', label: '多端口', badgeTone: 'amber' },
+];
+
+const QUICK_SIM_DOMAINS = [
+  { label: 'ChatGPT', value: 'api.openai.com' },
+  { label: 'Claude', value: 'claude.ai' },
+  { label: 'Gemini', value: 'generativelanguage.googleapis.com' },
+  { label: 'GitHub', value: 'github.com' },
+  { label: '微信', value: 'wx.qq.com' },
+] as const;
+
+function classifyPolicyGroupTier(grp: ProxyGroupSpec): GroupTierKey {
+  const hay = `${grp.id} ${grp.name}`.toLowerCase();
+  if (/17890|27890|multiport|port[-_]|端口|爬虫|开发端口/.test(hay)) {
+    return 'multiport';
+  }
+  if (
+    /\bai\b|openai|chatgpt|claude|gemini|copilot|perplexity|cursor|grok|人工智能|(?:^|[-_\s])ai(?:[-_\s]|$)|ai(?=[\u4e00-\u9fa5])|(?<=[\u4e00-\u9fa5])ai/i.test(
+      hay,
+    )
+  ) {
+    return 'ai';
+  }
+  const dyn = grp.members.find((m) => m.kind === 'dynamic');
+  const matcher = dyn && dyn.kind === 'dynamic' ? dyn.matcher : undefined;
+  if (
+    (matcher?.regions.length ?? 0) > 0 ||
+    /香港|台湾|日本|新加坡|美国|韩国|英国|德国|欧洲|北美|狮城|其他地区|其他测速|中国自动|region[-_]|auto[-_](hk|tw|jp|sg|us|kr|uk|de|eu|other|cn)/.test(
+      hay,
+    )
+  ) {
+    return 'region';
+  }
+  if (
+    /^(grp[-_])?(proxy|select|auto|manual|fallback|final|default|direct|low[-_]?mult|all[-_]?nodes)$/.test(
+      grp.id.toLowerCase(),
+    ) ||
+    /节点选择|自动选择|手动选择|手动切换|故障转移|漏网之鱼|final兜底|默认代理|低倍省流|全部节点|全球直连|主力/.test(
+      grp.name.toLowerCase(),
+    )
+  ) {
+    return 'core';
+  }
+  return 'service';
+}
+
+function hasAdvancedQualityFilter(grp: ProxyGroupSpec): boolean {
+  const dyn = grp.members.find((m) => m.kind === 'dynamic');
+  const matcher = dyn && dyn.kind === 'dynamic' ? dyn.matcher : undefined;
+  return Boolean(
+    matcher?.maxMultiplier != null ||
+      matcher?.excludeCnRedirect ||
+      matcher?.excludeCfBlocked ||
+      matcher?.maxFraudScore != null ||
+      (matcher?.ispTypes?.length ?? 0) > 0 ||
+      (matcher?.requireChecks?.length ?? 0) > 0 ||
+      (matcher?.requireAnyCheck?.length ?? 0) > 0 ||
+      grp.qualitySort?.enabled,
+  );
+}
+
+function shortGroupTypeLabel(type: ProxyGroupSpec['type']): string {
+  switch (type) {
+    case 'select':
+      return '手动';
+    case 'url-test':
+      return '测速';
+    case 'fallback':
+      return '容灾';
+    case 'load-balance':
+      return '均衡';
+    default:
+      return type;
+  }
+}
 
 const SIM_PRESETS = [
   {
@@ -180,6 +277,8 @@ export function StrategyRulesPage({
   // Sub-view 1 states
   const [portsExpanded, setPortsExpanded] = useState(false);
   const [filterGroupId, setFilterGroupId] = useState<string | null>(null);
+  const [ruleSearch, setRuleSearch] = useState('');
+  const [collapsedTiers, setCollapsedTiers] = useState<Record<string, boolean>>({});
   const [expandedRuleKey, setExpandedRuleKey] = useState<string | null>(null);
   const [excludeDraftByRs, setExcludeDraftByRs] = useState<Record<string, string>>({});
 
@@ -189,7 +288,6 @@ export function StrategyRulesPage({
 
   // Preview states
   const [clientPreviewTarget, setClientPreviewTarget] = useState<'mihomo' | 'singbox'>('mihomo');
-  const [selectedClientChoice, setSelectedClientChoice] = useState<Record<string, string>>({});
   const [summaryFormat, setSummaryFormat] = useState<SummaryFormat>('mihomo');
   const [catalogSearch, setCatalogSearch] = useState('');
 
@@ -226,13 +324,9 @@ export function StrategyRulesPage({
   const [relayDialerGroupId, setRelayDialerGroupId] = useState('');
   const [relayLandingNodeId, setRelayLandingNodeId] = useState('');
   const [diffOpen, setDiffOpen] = useState(false);
-  const [newMappingRsId, setNewMappingRsId] = useState('');
-  const [newMappingTargetRaw, setNewMappingTargetRaw] = useState('builtin:DIRECT');
 
   const [addCustomRuleOpen, setAddCustomRuleOpen] = useState(false);
-  const [customType, setCustomType] = useState<CustomRule['type']>('DOMAIN-SUFFIX');
-  const [customValue, setCustomValue] = useState('');
-  const [customTargetRaw, setCustomTargetRaw] = useState('builtin:DIRECT');
+  const [addCustomRuleSetOpen, setAddCustomRuleSetOpen] = useState(false);
 
   const templatesQuery = useQuery({
     queryKey: queryKeys.templates.all(),
@@ -266,10 +360,18 @@ export function StrategyRulesPage({
 
   useEffect(() => {
     if (detailQuery.data) {
-      setDraftIr(structuredClone(detailQuery.data.ir));
+      const nextIr = structuredClone(detailQuery.data.ir);
+      setDraftIr(nextIr);
       setDirty(false);
       setFilterGroupId(null);
       setExpandedRuleKey(null);
+      // For large schemes (>12 groups), keep Core & AI expanded and fold secondary tiers by default
+      // so the rule order table & port tester remain immediately visible above the fold.
+      setCollapsedTiers(
+        nextIr.groups.length > 12
+          ? { region: true, service: true, multiport: true }
+          : {},
+      );
     }
   }, [detailQuery.data]);
 
@@ -354,7 +456,7 @@ export function StrategyRulesPage({
       void qc.setQueryData(queryKeys.templates.detail(updated.id), updated);
       setDirty(false);
       toast.success(
-        updated.isBuiltin ? '已保存内置方案微调（override_ir_json）' : '分流方案已保存',
+        updated.isBuiltin ? '已保存内置方案覆写' : '策略方案已保存',
       );
     },
     onError: (err) => toast.error('保存失败', err instanceof Error ? err.message : String(err)),
@@ -394,7 +496,7 @@ export function StrategyRulesPage({
 
   const createBlankMut = useMutation({
     mutationFn: async () => {
-      const name = newSchemeName.trim() || '新建分流方案';
+      const name = newSchemeName.trim() || '新建策略方案';
       const blankIr = createDefaultTemplateIR({
         meta: { name, description: '', tags: [], presetOrigin: 'custom' },
       });
@@ -405,7 +507,7 @@ export function StrategyRulesPage({
       setNewSchemeOpen(false);
       setNewSchemeName('');
       setLocation(`/strategies/${created.id}`);
-      toast.success('已新建分流方案');
+      toast.success('已新建策略方案');
     },
     onError: (err) => toast.error('新建失败', err instanceof Error ? err.message : String(err)),
   });
@@ -417,7 +519,7 @@ export function StrategyRulesPage({
       setImportOpen(false);
       setImportText('');
       setLocation(`/strategies/${created.id}`);
-      toast.success('已导入分流方案', created.name);
+      toast.success('已导入策略方案', created.name);
     },
     onError: (err) => toast.error('导入失败', err instanceof Error ? err.message : String(err)),
   });
@@ -450,13 +552,42 @@ export function StrategyRulesPage({
 
   const unifiedRules = useMemo(() => (ir ? buildUnifiedRuleItems(ir) : []), [ir]);
 
+  const tieredGroups = useMemo(() => {
+    if (!ir) return [];
+    const buckets: Record<GroupTierKey, ProxyGroupSpec[]> = {
+      core: [],
+      ai: [],
+      region: [],
+      service: [],
+      multiport: [],
+    };
+    for (const grp of ir.groups) {
+      buckets[classifyPolicyGroupTier(grp)].push(grp);
+    }
+    return GROUP_TIERS.map((meta) => ({
+      ...meta,
+      groups: buckets[meta.key],
+    })).filter((tier) => tier.groups.length > 0);
+  }, [ir]);
+
   const visibleRules = useMemo(() => {
-    if (!filterGroupId) return unifiedRules;
+    const q = ruleSearch.trim().toLowerCase();
     return unifiedRules.filter((item) => {
       const tgt = item.kind === 'custom' ? item.rule.target : item.ruleSet.target;
-      return tgt.kind === 'group' && tgt.groupId === filterGroupId;
+      if (filterGroupId && !(tgt.kind === 'group' && tgt.groupId === filterGroupId)) {
+        return false;
+      }
+      if (!q) return true;
+      const label = item.kind === 'custom' ? item.rule.value : item.ruleSet.name;
+      const kindText = item.kind === 'custom' ? item.rule.type : item.ruleSet.id;
+      const targetName = targetDisplayLabel(tgt, ir?.groups ?? []);
+      return (
+        label.toLowerCase().includes(q) ||
+        kindText.toLowerCase().includes(q) ||
+        targetName.toLowerCase().includes(q)
+      );
     });
-  }, [unifiedRules, filterGroupId]);
+  }, [unifiedRules, filterGroupId, ruleSearch, ir?.groups]);
 
   const visibleRuleKeys = useMemo(
     () => visibleRules.map((r) => `${r.kind}:${r.id}`),
@@ -848,28 +979,7 @@ export function StrategyRulesPage({
     resetGroupFormState();
   };
 
-  const handleAddCustomRuleSubmit = (e: FormEvent) => {
-    e.preventDefault();
-    if (!ir || !customValue.trim()) return;
-    const id = `cr-${Date.now().toString(36)}`;
-    const newRule: CustomRule = {
-      id,
-      enabled: true,
-      position: 'top',
-      type: customType,
-      value: customValue.trim(),
-      target: decodeTargetRef(customTargetRaw),
-    };
-    updateIr((prev) => ({
-      ...prev,
-      customRules: [newRule, ...prev.customRules],
-      ...(prev.ruleOrder && prev.ruleOrder.length > 0
-        ? { ruleOrder: [{ kind: 'custom', id }, ...prev.ruleOrder] }
-        : {}),
-    }));
-    setAddCustomRuleOpen(false);
-    setCustomValue('');
-  };
+
 
   const handleBindCatalogEntry = (entry: CatalogRuleSetEntry) => {
     if (!ir) return;
@@ -901,32 +1011,7 @@ export function StrategyRulesPage({
     toast.success(`已加入「${entry.name}」，点击保存生效`);
   };
 
-  const toggleOrEnsurePort = (portNum: number, defaultName: string) => {
-    if (!ir) return;
-    updateIr((prev) => {
-      const existing = (prev.portBindings ?? []).find((b) => b.port === portNum);
-      if (existing) {
-        return {
-          ...prev,
-          portBindings: (prev.portBindings ?? []).map((b) =>
-            b.port === portNum ? { ...b, enabled: !b.enabled } : b,
-          ),
-        };
-      }
-      const created: PortBinding = {
-        id: `port-${portNum}`,
-        name: defaultName,
-        port: portNum,
-        protocol: 'mixed',
-        enabled: true,
-        routingMode: portNum === 27890 ? 'direct-proxy' : 'sub-rules',
-        target: prev.finalTarget,
-        bypassLanAndCn: portNum !== 27890,
-        ruleMappings: [],
-      };
-      return { ...prev, portBindings: [...(prev.portBindings ?? []), created] };
-    });
-  };
+
 
   const targetOptions = useMemo(() => {
     if (!ir) return [] as Array<{ value: string; label: string }>;
@@ -950,15 +1035,14 @@ export function StrategyRulesPage({
     );
   }, [catalogQuery.data, catalogSearch]);
 
-  const port17890 = (ir?.portBindings ?? []).find((b) => b.port === 17890);
-  const port27890 = (ir?.portBindings ?? []).find((b) => b.port === 27890);
+
 
   return (
     <div className="v3-master-detail">
       {/* Left Master Column: Routing Schemes */}
       <PanelCard>
         <PanelHead
-          title="分流方案"
+          title="策略方案"
           count={schemes.length}
           right={
             <V3Dropdown
@@ -1020,7 +1104,7 @@ export function StrategyRulesPage({
       <div className="v3-detail-container space-y-3">
         <PanelCard>
           <PanelHead
-            title={viewMode === 'catalog' ? '规则集仓库' : (activeDetail?.name ?? '选择分流方案')}
+            title={viewMode === 'catalog' ? '规则集仓库' : (activeDetail?.name ?? '选择策略方案')}
             leftExtra={
               viewMode !== 'catalog' && activeDetail ? (
                 <div className="flex items-center gap-1.5">
@@ -1042,18 +1126,6 @@ export function StrategyRulesPage({
             }
             right={
               <div className="flex flex-wrap items-center gap-1.5">
-                <select
-                  aria-label="切换策略视图"
-                  className="v3-select"
-                  value={viewMode}
-                  onChange={(e) => setViewMode(e.target.value as StrategyViewMode)}
-                >
-                  <option value="edit">分流编排</option>
-                  <option value="client">客户端分组预览</option>
-                  <option value="summary">汇总文件预览</option>
-                  <option value="catalog">规则集仓库</option>
-                </select>
-
                 {activeDetail && (
                   <V3Dropdown
                     label="操作"
@@ -1113,6 +1185,54 @@ export function StrategyRulesPage({
               </div>
             }
           />
+
+          {/* Segmented View Tab Bar */}
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 bg-slate-50/60 px-3 py-2 dark:border-slate-800/80 dark:bg-slate-900/40">
+            <div
+              role="tablist"
+              aria-label="策略视图切换"
+              className="inline-flex flex-wrap items-center gap-1 rounded-lg border border-slate-200/80 bg-white/90 p-0.5 dark:border-slate-800 dark:bg-slate-950/70"
+            >
+              {(
+                [
+                  { id: 'edit', label: '分流编排', icon: Layers },
+                  { id: 'client', label: '客户端分组预览', icon: LayoutGrid },
+                  { id: 'summary', label: '汇总文件预览', icon: FileCode2 },
+                  { id: 'catalog', label: '规则集仓库', icon: BookOpen },
+                ] as const
+              ).map((tab) => {
+                const Icon = tab.icon;
+                const active = viewMode === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    role="tab"
+                    aria-selected={active}
+                    type="button"
+                    onClick={() => setViewMode(tab.id)}
+                    className={cn(
+                      'inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors',
+                      active
+                        ? 'bg-indigo-600 text-white shadow-xs dark:bg-indigo-500'
+                        : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-slate-100',
+                    )}
+                  >
+                    <Icon className="h-3.5 w-3.5" />
+                    <span>{tab.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+            {ir && viewMode === 'edit' && (
+              <div className="flex items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+                <span>{ir.groups.length} 代理分组</span>
+                <span>·</span>
+                <span>{ir.ruleSets.length} 规则集</span>
+                <span>·</span>
+                <span>{ir.customRules.length} 自定义规则</span>
+              </div>
+            )}
+          </div>
 
           {/* View 4: Ruleset Catalog */}
           {viewMode === 'catalog' && (
@@ -1210,60 +1330,10 @@ export function StrategyRulesPage({
                 )}
               </div>
 
-              {clientPreviewQuery.isLoading ? (
-                <p className="py-8 text-center text-xs text-slate-400">正在模拟客户端分组视图...</p>
-              ) : (
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                  {(clientPreviewQuery.data?.clientView?.groups ?? []).map((grp) => {
-                    const currentChoice =
-                      selectedClientChoice[grp.id] ?? grp.members[0]?.label ?? '';
-                    return (
-                      <div
-                        key={grp.id}
-                        className="rounded-lg border border-slate-200 p-2.5 dark:border-slate-800"
-                      >
-                        <div className="flex items-center justify-between gap-1.5">
-                          <span className="truncate text-xs font-semibold">{grp.displayName}</span>
-                          <SemanticBadge tone={grp.type === 'select' ? 'indigo' : 'sky'}>
-                            {grp.type}
-                          </SemanticBadge>
-                        </div>
-                        <div className="mt-2 flex flex-wrap gap-1">
-                          {grp.members.slice(0, 8).map((m) => {
-                            const selected = grp.type === 'select' && currentChoice === m.label;
-                            return (
-                              <button
-                                key={`${grp.id}-${m.kind}-${m.label}`}
-                                type="button"
-                                onClick={() =>
-                                  grp.type === 'select' &&
-                                  setSelectedClientChoice((prev) => ({
-                                    ...prev,
-                                    [grp.id]: m.label,
-                                  }))
-                                }
-                                className={cn(
-                                  'rounded border px-1.5 py-0.5 text-[11px]',
-                                  selected
-                                    ? 'border-indigo-500 bg-indigo-500/12 font-medium text-indigo-700 dark:text-indigo-300'
-                                    : 'border-slate-200 text-slate-600 dark:border-slate-700 dark:text-slate-300',
-                                )}
-                              >
-                                {m.label}
-                              </button>
-                            );
-                          })}
-                          {grp.members.length > 8 && (
-                            <span className="text-[10px] text-slate-400">
-                              +{grp.members.length - 8} 项
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
+              <ClientViewPreview
+                clientView={clientPreviewQuery.data?.clientView}
+                loading={clientPreviewQuery.isLoading || clientPreviewQuery.isFetching}
+              />
             </div>
           )}
 
@@ -1309,260 +1379,18 @@ export function StrategyRulesPage({
           {/* View 1: Strategy Orchestration */}
           {viewMode === 'edit' && ir && (
             <div className="space-y-3 p-3">
-              {/* 1. Collapsible Multi-Port Summary Strip */}
-              <div className="rounded-lg border border-slate-200 bg-slate-50/70 dark:border-slate-800 dark:bg-slate-950/40">
-                <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
-                  <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                    <SemanticBadge tone="indigo">
-                      7890 → {targetDisplayLabel(ir.finalTarget, ir.groups)}
-                    </SemanticBadge>
-                    <SemanticBadge tone={port17890?.enabled ? 'violet' : 'neutral'}>
-                      17890{' '}
-                      {port17890?.enabled
-                        ? targetDisplayLabel(port17890.target, ir.groups)
-                        : '关闭'}
-                    </SemanticBadge>
-                    <SemanticBadge tone={port27890?.enabled ? 'emerald' : 'neutral'}>
-                      27890{' '}
-                      {port27890?.enabled
-                        ? targetDisplayLabel(port27890.target, ir.groups)
-                        : '关闭'}
-                    </SemanticBadge>
-                  </div>
-                  <V3Button variant="ghost" size="xs" onClick={() => setPortsExpanded((v) => !v)}>
-                    <span>端口配置</span>
-                    {portsExpanded ? (
-                      <ChevronUp className="h-3 w-3" />
-                    ) : (
-                      <ChevronDown className="h-3 w-3" />
-                    )}
-                  </V3Button>
-                </div>
-
-                {portsExpanded && (
-                  <div className="grid grid-cols-1 gap-2 border-t border-slate-200 p-3 md:grid-cols-3 dark:border-slate-800">
-                    <div className="space-y-1.5 rounded-lg border border-slate-200 bg-white p-2.5 dark:border-slate-800 dark:bg-slate-900">
-                      <div className="flex items-center justify-between">
-                        <span className="font-mono text-xs font-semibold">7890 主入口</span>
-                        <SemanticBadge tone="emerald">常驻</SemanticBadge>
-                      </div>
-                      <label htmlFor="port-7890-final" className="block text-[11px] text-slate-500">
-                        兜底目标 (FINAL / MATCH)
-                      </label>
-                      <select
-                        id="port-7890-final"
-                        className="v3-select w-full"
-                        value={encodeTargetRef(ir.finalTarget)}
-                        onChange={(e) =>
-                          updateIr((prev) => ({
-                            ...prev,
-                            finalTarget: decodeTargetRef(e.target.value),
-                          }))
-                        }
-                      >
-                        {targetOptions.map((o) => (
-                          <option key={o.value} value={o.value}>
-                            {o.label}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-
-                    <div className="space-y-1.5 rounded-lg border border-slate-200 bg-white p-2.5 dark:border-slate-800 dark:bg-slate-900">
-                      <div className="flex items-center justify-between">
-                        <span className="font-mono text-xs font-semibold">17890 AI / 开发口</span>
-                        <V3Switch
-                          checked={Boolean(port17890?.enabled)}
-                          ariaLabel="启停 17890 端口"
-                          onCheckedChange={() => toggleOrEnsurePort(17890, 'AI / 开发专口')}
-                        />
-                      </div>
-                      {port17890 && (
-                        <>
-                          <select
-                            aria-label="17890 默认目标"
-                            className="v3-select w-full"
-                            value={encodeTargetRef(port17890.target)}
-                            onChange={(e) =>
-                              updateIr((prev) => ({
-                                ...prev,
-                                portBindings: (prev.portBindings ?? []).map((b) =>
-                                  b.port === 17890
-                                    ? { ...b, target: decodeTargetRef(e.target.value) }
-                                    : b,
-                                ),
-                              }))
-                            }
-                          >
-                            {targetOptions.map((o) => (
-                              <option key={o.value} value={o.value}>
-                                {o.label}
-                              </option>
-                            ))}
-                          </select>
-                          <div className="space-y-1.5 border-t border-slate-100 pt-1.5 dark:border-slate-800">
-                            <p className="text-[10px] font-medium text-slate-500">
-                              细分规则映射 ({port17890.ruleMappings.length})
-                            </p>
-                            {port17890.ruleMappings.map((mp, mpIdx) => (
-                              <div
-                                key={`${mp.ruleSetIds.join(',')}-${encodeTargetRef(mp.target)}`}
-                                className="flex items-center gap-1 text-[11px]"
-                              >
-                                <span className="min-w-0 flex-1 truncate font-mono text-[10px] text-slate-600 dark:text-slate-300">
-                                  {mp.ruleSetIds.join(', ')}
-                                </span>
-                                <select
-                                  aria-label="17890 子规则目标"
-                                  className="v3-select h-6 text-[10px]"
-                                  value={encodeTargetRef(mp.target)}
-                                  onChange={(e) =>
-                                    updateIr((prev) => ({
-                                      ...prev,
-                                      portBindings: (prev.portBindings ?? []).map((b) =>
-                                        b.port === 17890
-                                          ? {
-                                              ...b,
-                                              ruleMappings: b.ruleMappings.map((item, idx) =>
-                                                idx === mpIdx
-                                                  ? {
-                                                      ...item,
-                                                      target: decodeTargetRef(e.target.value),
-                                                    }
-                                                  : item,
-                                              ),
-                                            }
-                                          : b,
-                                      ),
-                                    }))
-                                  }
-                                >
-                                  {targetOptions.map((o) => (
-                                    <option key={o.value} value={o.value}>
-                                      {o.label}
-                                    </option>
-                                  ))}
-                                </select>
-                                <button
-                                  type="button"
-                                  aria-label="移除细分映射"
-                                  onClick={() =>
-                                    updateIr((prev) => ({
-                                      ...prev,
-                                      portBindings: (prev.portBindings ?? []).map((b) =>
-                                        b.port === 17890
-                                          ? {
-                                              ...b,
-                                              ruleMappings: b.ruleMappings.filter(
-                                                (_, idx) => idx !== mpIdx,
-                                              ),
-                                            }
-                                          : b,
-                                      ),
-                                    }))
-                                  }
-                                  className="cursor-pointer text-slate-400 hover:text-rose-600"
-                                >
-                                  <X className="h-3 w-3" />
-                                </button>
-                              </div>
-                            ))}
-                            <div className="flex items-center gap-1 pt-0.5">
-                              <select
-                                aria-label="选择要映射的规则集"
-                                className="v3-select h-6 min-w-0 flex-1 text-[10px]"
-                                value={newMappingRsId}
-                                onChange={(e) => setNewMappingRsId(e.target.value)}
-                              >
-                                <option value="">+ 选择规则集...</option>
-                                {ir.ruleSets.map((rs) => (
-                                  <option key={rs.id} value={rs.id}>
-                                    {rs.name} ({rs.id})
-                                  </option>
-                                ))}
-                              </select>
-                              <select
-                                aria-label="新增细分映射目标"
-                                className="v3-select h-6 text-[10px]"
-                                value={newMappingTargetRaw}
-                                onChange={(e) => setNewMappingTargetRaw(e.target.value)}
-                              >
-                                {targetOptions.map((o) => (
-                                  <option key={o.value} value={o.value}>
-                                    {o.label}
-                                  </option>
-                                ))}
-                              </select>
-                              <V3Button
-                                size="xs"
-                                variant="secondary"
-                                disabled={!newMappingRsId}
-                                onClick={() => {
-                                  if (!newMappingRsId) return;
-                                  updateIr((prev) => ({
-                                    ...prev,
-                                    portBindings: (prev.portBindings ?? []).map((b) =>
-                                      b.port === 17890
-                                        ? {
-                                            ...b,
-                                            ruleMappings: [
-                                              ...b.ruleMappings,
-                                              {
-                                                ruleSetIds: [newMappingRsId],
-                                                target: decodeTargetRef(newMappingTargetRaw),
-                                              },
-                                            ],
-                                          }
-                                        : b,
-                                    ),
-                                  }));
-                                  setNewMappingRsId('');
-                                }}
-                              >
-                                添加
-                              </V3Button>
-                            </div>
-                          </div>
-                        </>
-                      )}
-                    </div>
-
-                    <div className="space-y-1.5 rounded-lg border border-slate-200 bg-white p-2.5 dark:border-slate-800 dark:bg-slate-900">
-                      <div className="flex items-center justify-between">
-                        <span className="font-mono text-xs font-semibold">27890 全局纯代口</span>
-                        <V3Switch
-                          checked={Boolean(port27890?.enabled)}
-                          ariaLabel="启停 27890 端口"
-                          onCheckedChange={() => toggleOrEnsurePort(27890, '全局纯代口')}
-                        />
-                      </div>
-                      {port27890 && (
-                        <select
-                          aria-label="27890 转发目标"
-                          className="v3-select w-full"
-                          value={encodeTargetRef(port27890.target)}
-                          onChange={(e) =>
-                            updateIr((prev) => ({
-                              ...prev,
-                              portBindings: (prev.portBindings ?? []).map((b) =>
-                                b.port === 27890
-                                  ? { ...b, target: decodeTargetRef(e.target.value) }
-                                  : b,
-                              ),
-                            }))
-                          }
-                        >
-                          {targetOptions.map((o) => (
-                            <option key={o.value} value={o.value}>
-                              {o.label}
-                            </option>
-                          ))}
-                        </select>
-                      )}
-                    </div>
-                  </div>
-                )}
-              </div>
+              {/* 1. Visual Custom Multi-Port & Rule Binding Panel */}
+              <PortBindingsPanel
+                ir={ir}
+                targetOptions={targetOptions}
+                expanded={portsExpanded}
+                onToggleExpanded={() => setPortsExpanded((v) => !v)}
+                onUpdateIr={updateIr}
+                onSelectSimPort={(portId) => {
+                  setSimPortId(portId);
+                  toast.info('已切换至该端口进行右侧命中测试');
+                }}
+              />
 
               {/* 2. Proxy Groups & Two-Hop Relay Groups */}
               <div className="space-y-2">
@@ -1584,6 +1412,27 @@ export function StrategyRulesPage({
                       </button>
                     )}
                   </div>
+                  <div className="flex items-center gap-1.5">
+                    {tieredGroups.length > 2 && (
+                      <V3Button
+                        variant="ghost"
+                        size="xs"
+                        onClick={() => {
+                          const anyCollapsed = tieredGroups.some((t) =>
+                            Boolean(collapsedTiers[t.key]),
+                          );
+                          setCollapsedTiers(
+                            anyCollapsed
+                              ? {}
+                              : { region: true, service: true, multiport: true },
+                          );
+                        }}
+                      >
+                        {tieredGroups.some((t) => Boolean(collapsedTiers[t.key]))
+                          ? '全部展开'
+                          : '仅看核心与 AI'}
+                      </V3Button>
+                    )}
                   <V3Dropdown
                     label="+ 添加分组"
                     size="xs"
@@ -1610,82 +1459,158 @@ export function StrategyRulesPage({
                       },
                     ]}
                   />
+                  </div>
                 </div>
 
-                <div className="flex flex-wrap gap-1.5">
-                  {ir.groups.map((grp) => {
-                    const active = filterGroupId === grp.id;
+                <div className="space-y-1.5 rounded-lg border border-slate-200/80 bg-slate-50/40 p-2 dark:border-slate-800/80 dark:bg-slate-950/30">
+                  {tieredGroups.map((tier) => {
+                    const isCollapsed = Boolean(collapsedTiers[tier.key]);
                     return (
                       <div
-                        key={grp.id}
-                        className={cn(
-                          'inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-xs transition-colors',
-                          active
-                            ? 'border-indigo-500 bg-indigo-500/10 text-indigo-700 dark:text-indigo-300'
-                            : 'border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900',
-                        )}
+                        key={tier.key}
+                        className="rounded-md border border-slate-200/70 bg-white/80 px-2.5 py-1.5 dark:border-slate-800/70 dark:bg-slate-900/60"
                       >
                         <button
                           type="button"
                           onClick={() =>
-                            setFilterGroupId((cur) => (cur === grp.id ? null : grp.id))
+                            setCollapsedTiers((prev) => ({
+                              ...prev,
+                              [tier.key]: !prev[tier.key],
+                            }))
                           }
-                          className="cursor-pointer font-medium"
+                          className="flex w-full cursor-pointer items-center justify-between gap-2 text-left"
                         >
-                          {grp.name}
+                          <div className="flex items-center gap-1.5">
+                            {isCollapsed ? (
+                              <ChevronRight className="h-3.5 w-3.5 text-slate-400" />
+                            ) : (
+                              <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
+                            )}
+                            <SemanticBadge tone={tier.badgeTone}>{tier.label}</SemanticBadge>
+                            <span className="font-mono text-[10px] text-slate-400">
+                              {tier.groups.length} 组
+                            </span>
+                          </div>
+                          {isCollapsed && (
+                            <span className="truncate text-[10px] text-slate-400">
+                              {tier.groups
+                                .slice(0, 4)
+                                .map((g) => g.name)
+                                .join(' · ')}
+                              {tier.groups.length > 4 ? ' …' : ''}
+                            </span>
+                          )}
                         </button>
-                        <span className="font-mono text-[10px] text-slate-400">{grp.type}</span>
-                        <button
-                          type="button"
-                          aria-label={`编辑分组 ${grp.name}`}
-                          onClick={() => openEditGroup(grp)}
-                          className="cursor-pointer text-slate-400 hover:text-indigo-600"
-                        >
-                          <Pencil className="h-2.5 w-2.5" />
-                        </button>
-                        <button
-                          type="button"
-                          aria-label={`删除分组 ${grp.name}`}
-                          onClick={() => handleSafeDeleteGroup(grp.id, grp.name)}
-                          className="cursor-pointer text-slate-400 hover:text-rose-600"
-                        >
-                          <X className="h-3 w-3" />
-                        </button>
+
+                        {!isCollapsed && (
+                          <div className="mt-1.5 flex flex-wrap gap-1.5">
+                            {tier.groups.map((grp) => {
+                              const active = filterGroupId === grp.id;
+                              const hasAdv = hasAdvancedQualityFilter(grp);
+                              return (
+                                <div
+                                  key={grp.id}
+                                  className={cn(
+                                    'group inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-xs transition-colors',
+                                    active
+                                      ? 'border-indigo-500 bg-indigo-500/12 text-indigo-700 ring-1 ring-indigo-500/30 dark:text-indigo-300'
+                                      : 'border-slate-200/90 bg-slate-50/70 hover:border-slate-300 hover:bg-white dark:border-slate-700/80 dark:bg-slate-900/90 dark:hover:border-slate-600',
+                                  )}
+                                >
+                                  <button
+                                    type="button"
+                                    title="点击按此分组筛选下方规则"
+                                    onClick={() =>
+                                      setFilterGroupId((cur) => (cur === grp.id ? null : grp.id))
+                                    }
+                                    className="cursor-pointer font-medium"
+                                  >
+                                    {grp.name}
+                                  </button>
+                                  <span
+                                    title={`策略类型：${grp.type}`}
+                                    className="rounded bg-slate-200/70 px-1 py-0.25 text-[9px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300"
+                                  >
+                                    {shortGroupTypeLabel(grp.type)}
+                                  </span>
+                                  {hasAdv && (
+                                    <span
+                                      title="已启用高级质量筛选或排序"
+                                      className="inline-flex text-indigo-500 dark:text-indigo-400"
+                                    >
+                                      <SlidersHorizontal className="h-2.5 w-2.5" />
+                                    </span>
+                                  )}
+                                  <button
+                                    type="button"
+                                    aria-label={`编辑分组 ${grp.name}`}
+                                    onClick={() => openEditGroup(grp)}
+                                    className="ml-0.5 cursor-pointer text-slate-400 hover:text-indigo-600"
+                                  >
+                                    <Pencil className="h-2.5 w-2.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    aria-label={`删除分组 ${grp.name}`}
+                                    onClick={() => handleSafeDeleteGroup(grp.id, grp.name)}
+                                    className="cursor-pointer text-slate-400 hover:text-rose-600"
+                                  >
+                                    <X className="h-3 w-3" />
+                                  </button>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
                       </div>
                     );
                   })}
 
-                  {(ir.relayGroups ?? []).map((rg) => (
-                    <div
-                      key={rg.id}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-violet-500/35 bg-violet-500/10 px-2 py-1 text-xs text-violet-700 dark:text-violet-300"
-                    >
-                      <span className="font-semibold">{rg.name}</span>
-                      <ArrowRight className="h-3 w-3 opacity-70" />
-                      <span className="text-[11px]">两跳链式</span>
-                      <button
-                        type="button"
-                        aria-label={`编辑链式代理组 ${rg.name}`}
-                        onClick={() => openEditRelay(rg)}
-                        className="cursor-pointer opacity-70 hover:text-indigo-600"
-                      >
-                        <Pencil className="h-2.5 w-2.5" />
-                      </button>
-                      <button
-                        type="button"
-                        aria-label={`删除链式代理组 ${rg.name}`}
-                        onClick={() =>
-                          updateIr((prev) => ({
-                            ...prev,
-                            relayGroups: (prev.relayGroups ?? []).filter((r) => r.id !== rg.id),
-                          }))
-                        }
-                        className="cursor-pointer opacity-70 hover:text-rose-600"
-                      >
-                        <X className="h-3 w-3" />
-                      </button>
+                  {(ir.relayGroups?.length ?? 0) > 0 && (
+                    <div className="rounded-md border border-violet-200/70 bg-violet-50/40 px-2.5 py-1.5 dark:border-violet-900/50 dark:bg-violet-950/20">
+                      <div className="flex items-center gap-1.5">
+                        <SemanticBadge tone="violet">两跳链式</SemanticBadge>
+                        <span className="font-mono text-[10px] text-slate-400">
+                          {ir.relayGroups?.length ?? 0} 组
+                        </span>
+                      </div>
+                      <div className="mt-1.5 flex flex-wrap gap-1.5">
+                        {(ir.relayGroups ?? []).map((rg) => (
+                          <div
+                            key={rg.id}
+                            className="inline-flex items-center gap-1.5 rounded-md border border-violet-500/35 bg-violet-500/10 px-2 py-0.5 text-xs text-violet-700 dark:text-violet-300"
+                          >
+                            <span className="font-semibold">{rg.name}</span>
+                            <ArrowRight className="h-3 w-3 opacity-70" />
+                            <span className="text-[10px]">两跳链式</span>
+                            <button
+                              type="button"
+                              aria-label={`编辑链式代理组 ${rg.name}`}
+                              onClick={() => openEditRelay(rg)}
+                              className="cursor-pointer opacity-70 hover:text-indigo-600"
+                            >
+                              <Pencil className="h-2.5 w-2.5" />
+                            </button>
+                            <button
+                              type="button"
+                              aria-label={`删除链式代理组 ${rg.name}`}
+                              onClick={() =>
+                                updateIr((prev) => ({
+                                  ...prev,
+                                  relayGroups: (prev.relayGroups ?? []).filter(
+                                    (r) => r.id !== rg.id,
+                                  ),
+                                }))
+                              }
+                              className="cursor-pointer opacity-70 hover:text-rose-600"
+                            >
+                              <X className="h-3 w-3" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
                     </div>
-                  ))}
+                  )}
                 </div>
               </div>
 
@@ -1698,18 +1623,31 @@ export function StrategyRulesPage({
                       <span className="text-xs font-semibold">分流规则顺序</span>
                       <SemanticBadge tone="neutral">{visibleRules.length}</SemanticBadge>
                     </div>
-                    <div className="flex items-center gap-1">
-                      <V3Button
-                        variant="secondary"
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <div className="relative">
+                        <Search className="pointer-events-none absolute top-1/2 left-2 h-3 w-3 -translate-y-1/2 text-slate-400" />
+                        <input
+                          type="search"
+                          value={ruleSearch}
+                          onChange={(e) => setRuleSearch(e.target.value)}
+                          placeholder="筛选规则..."
+                          className="v3-input h-6 w-32 pl-6 text-[11px] sm:w-40"
+                        />
+                      </div>
+                      <V3Dropdown
+                        label="+ 新增规则"
                         size="xs"
-                        onClick={() => {
-                          setCustomTargetRaw(targetOptions[0]?.value ?? 'builtin:DIRECT');
-                          setAddCustomRuleOpen(true);
-                        }}
-                      >
-                        <Plus className="h-3 w-3" />
-                        <span>自定义规则</span>
-                      </V3Button>
+                        items={[
+                          {
+                            label: '自定义规则（单条 / 批量粘贴）',
+                            onSelect: () => setAddCustomRuleOpen(true),
+                          },
+                          {
+                            label: '自定义规则集（内联包 / 远程 URL）',
+                            onSelect: () => setAddCustomRuleSetOpen(true),
+                          },
+                        ]}
+                      />
                     </div>
                   </div>
 
@@ -1723,7 +1661,13 @@ export function StrategyRulesPage({
                         item.kind === 'custom' ? item.rule.target : item.ruleSet.target;
 
                       return (
-                        <div key={key} className="px-2.5 py-2">
+                        <div
+                          key={key}
+                          className={cn(
+                            'px-2.5 py-1.5 transition-colors hover:bg-slate-50/70 dark:hover:bg-slate-900/40',
+                            !enabled && 'opacity-55',
+                          )}
+                        >
                           <div className="flex items-center justify-between gap-2">
                             <button
                               type="button"
@@ -1732,18 +1676,48 @@ export function StrategyRulesPage({
                               }
                               className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 text-left"
                             >
+                              {expanded ? (
+                                <ChevronDown className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                              ) : (
+                                <ChevronRight className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                              )}
                               <SemanticBadge tone={item.kind === 'custom' ? 'violet' : 'sky'}>
                                 {item.kind === 'custom' ? item.rule.type : '规则集'}
                               </SemanticBadge>
-                              <span className="truncate text-xs font-medium text-slate-900 dark:text-slate-100">
+                              <span
+                                className={cn(
+                                  'truncate text-xs font-medium text-slate-900 dark:text-slate-100',
+                                  !enabled && 'line-through',
+                                )}
+                              >
                                 {item.kind === 'custom' ? item.rule.value : item.ruleSet.name}
                               </span>
+                              {item.kind === 'ruleset' &&
+                                (item.ruleSet.sources.inlineRules?.length ?? 0) > 0 && (
+                                  <SemanticBadge tone="emerald">
+                                    内联 {item.ruleSet.sources.inlineRules?.length}
+                                  </SemanticBadge>
+                                )}
                               {item.kind === 'ruleset' &&
                                 (item.ruleSet.excludedItems?.length ?? 0) > 0 && (
                                   <SemanticBadge tone="amber">
                                     排除 {item.ruleSet.excludedItems?.length}
                                   </SemanticBadge>
                                 )}
+                              {item.kind === 'custom' && (item.rule.ports?.length ?? 0) > 0 && (
+                                <SemanticBadge tone="indigo">
+                                  {item.rule.ports?.length === 1
+                                    ? item.rule.ports[0] === 'main'
+                                      ? '仅 7890'
+                                      : `仅 :${(ir.portBindings ?? []).find((b) => b.id === item.rule.ports?.[0])?.port ?? item.rule.ports[0]}`
+                                    : `${item.rule.ports?.length} 端口`}
+                                </SemanticBadge>
+                              )}
+                              {item.kind === 'custom' && item.rule.comment && (
+                                <span className="hidden truncate text-[10px] text-slate-400 sm:inline">
+                                  · {item.rule.comment}
+                                </span>
+                              )}
                             </button>
 
                             <div className="flex shrink-0 items-center gap-1.5">
@@ -1967,6 +1941,38 @@ export function StrategyRulesPage({
                                       }}
                                     />
                                   </div>
+                                  {item.ruleSet.sources.inlineRules && (
+                                    <div className="space-y-1 border-t border-slate-200/70 pt-2 dark:border-slate-800">
+                                      <span className="text-[11px] font-medium text-slate-600 dark:text-slate-300">
+                                        内联规则内容（每行一条，支持 Clash 语法）
+                                      </span>
+                                      <textarea
+                                        rows={4}
+                                        className="w-full rounded border border-slate-200 bg-white p-2 font-mono text-[11px] outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-900"
+                                        value={item.ruleSet.sources.inlineRules.join('\n')}
+                                        onChange={(e) => {
+                                          const lines = e.target.value
+                                            .split(/\r?\n/)
+                                            .map((l) => l.trim())
+                                            .filter(Boolean);
+                                          updateIr((prev) => ({
+                                            ...prev,
+                                            ruleSets: prev.ruleSets.map((rs) =>
+                                              rs.id === item.id
+                                                ? {
+                                                    ...rs,
+                                                    sources: {
+                                                      ...rs.sources,
+                                                      inlineRules: lines,
+                                                    },
+                                                  }
+                                                : rs,
+                                            ),
+                                          }));
+                                        }}
+                                      />
+                                    </div>
+                                  )}
                                 </div>
                               ) : (
                                 <div className="space-y-2">
@@ -2003,6 +2009,93 @@ export function StrategyRulesPage({
                                         }))
                                       }
                                     />
+                                  </div>
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <select
+                                      aria-label="自定义规则生效位置"
+                                      className="v3-select h-6 text-[10px]"
+                                      value={item.rule.position}
+                                      onChange={(e) =>
+                                        updateIr((prev) => ({
+                                          ...prev,
+                                          customRules: prev.customRules.map((r) =>
+                                            r.id === item.id
+                                              ? {
+                                                  ...r,
+                                                  position: e.target.value as CustomRule['position'],
+                                                }
+                                              : r,
+                                          ),
+                                        }))
+                                      }
+                                    >
+                                      <option value="top">置顶优先 (top)</option>
+                                      <option value="before-final">兜底前 (before-final)</option>
+                                    </select>
+                                    <input
+                                      aria-label="自定义规则备注"
+                                      className="v3-input h-6 min-w-[120px] flex-1 text-[11px]"
+                                      value={item.rule.comment ?? ''}
+                                      placeholder="备注（可选）..."
+                                      onChange={(e) =>
+                                        updateIr((prev) => ({
+                                          ...prev,
+                                          customRules: prev.customRules.map((r) =>
+                                            r.id === item.id
+                                              ? {
+                                                  ...r,
+                                                  comment: e.target.value.trim() || undefined,
+                                                }
+                                              : r,
+                                          ),
+                                        }))
+                                      }
+                                    />
+                                  </div>
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    <span className="text-[11px] text-slate-500">生效端口：</span>
+                                    {[
+                                      { id: 'main', label: '7890 主口' },
+                                      ...(ir.portBindings ?? []).map((b) => ({
+                                        id: b.id,
+                                        label: `:${b.port} ${b.name}`,
+                                      })),
+                                    ].map((portOpt) => {
+                                      const active = (item.rule.ports ?? []).includes(portOpt.id);
+                                      return (
+                                        <button
+                                          key={portOpt.id}
+                                          type="button"
+                                          onClick={() =>
+                                            updateIr((prev) => ({
+                                              ...prev,
+                                              customRules: prev.customRules.map((r) => {
+                                                if (r.id !== item.id) return r;
+                                                const cur = r.ports ?? [];
+                                                const next = active
+                                                  ? cur.filter((x) => x !== portOpt.id)
+                                                  : [...cur, portOpt.id];
+                                                return {
+                                                  ...r,
+                                                  ports: next.length > 0 ? next : undefined,
+                                                };
+                                              }),
+                                            }))
+                                          }
+                                          className={cn(
+                                            'cursor-pointer rounded border px-1.5 py-0.5 text-[10px]',
+                                            active
+                                              ? 'border-indigo-500 bg-indigo-500/12 text-indigo-700 dark:text-indigo-300'
+                                              : 'border-slate-200 text-slate-500 dark:border-slate-700',
+                                          )}
+                                        >
+                                          {portOpt.label}
+                                        </button>
+                                      );
+                                    })}
+                                    {(item.rule.ports?.length ?? 0) === 0 && (
+                                      <span className="text-[10px] text-slate-400">全端口生效</span>
+                                    )}
                                   </div>
                                   <div className="flex flex-wrap items-center justify-between gap-2">
                                     <div className="flex flex-wrap items-center gap-1.5">
@@ -2091,26 +2184,6 @@ export function StrategyRulesPage({
                   </div>
 
                   <div className="space-y-2.5 p-3">
-                    <select
-                      aria-label="选择场景预设测试目标"
-                      className="v3-select w-full"
-                      value=""
-                      onChange={(e) => {
-                        if (e.target.value) setSimInput(e.target.value);
-                      }}
-                    >
-                      <option value="">选择常用场景测试目标...</option>
-                      {SIM_PRESETS.map((grp) => (
-                        <optgroup key={grp.group} label={grp.group}>
-                          {grp.items.map((it) => (
-                            <option key={it.value} value={it.value}>
-                              {it.label}
-                            </option>
-                          ))}
-                        </optgroup>
-                      ))}
-                    </select>
-
                     <div className="flex gap-1.5">
                       <input
                         className="v3-input flex-1 font-mono"
@@ -2130,6 +2203,43 @@ export function StrategyRulesPage({
                         <Play className="h-3 w-3" />
                         <span>测试</span>
                       </V3Button>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1">
+                      {QUICK_SIM_DOMAINS.map((item) => (
+                        <button
+                          key={item.value}
+                          type="button"
+                          onClick={() => setSimInput(item.value)}
+                          className={cn(
+                            'cursor-pointer rounded border px-1.5 py-0.5 text-[10px] font-medium transition-colors',
+                            simInput === item.value
+                              ? 'border-indigo-500/60 bg-indigo-500/10 text-indigo-700 dark:text-indigo-300'
+                              : 'border-slate-200 bg-slate-50 text-slate-600 hover:border-slate-300 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300',
+                          )}
+                        >
+                          {item.label}
+                        </button>
+                      ))}
+                      <select
+                        aria-label="选择场景预设测试目标"
+                        className="v3-select h-6 text-[10px]"
+                        value=""
+                        onChange={(e) => {
+                          if (e.target.value) setSimInput(e.target.value);
+                        }}
+                      >
+                        <option value="">更多预设...</option>
+                        {SIM_PRESETS.map((grp) => (
+                          <optgroup key={grp.group} label={grp.group}>
+                            {grp.items.map((it) => (
+                              <option key={it.value} value={it.value}>
+                                {it.label}
+                              </option>
+                            ))}
+                          </optgroup>
+                        ))}
+                      </select>
                     </div>
 
                     {simMut.data && (
@@ -2171,7 +2281,7 @@ export function StrategyRulesPage({
       </div>
 
       {/* Dialog: New Blank Scheme */}
-      <V3Dialog open={newSchemeOpen} onOpenChange={setNewSchemeOpen} title="新建空白分流方案">
+      <V3Dialog open={newSchemeOpen} onOpenChange={setNewSchemeOpen} title="新建空白策略方案">
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -2201,7 +2311,7 @@ export function StrategyRulesPage({
       <V3Dialog
         open={importOpen}
         onOpenChange={setImportOpen}
-        title="导入分流方案 (v3 JSON / YAML)"
+        title="导入策略方案 (v3 JSON / YAML)"
       >
         <form
           onSubmit={(e) => {
@@ -2241,10 +2351,10 @@ export function StrategyRulesPage({
           editingGroupId
             ? addGroupKind === 'relay'
               ? '编辑两跳链式代理组'
-              : '编辑策略分组'
+              : '编辑代理分组'
             : addGroupKind === 'relay'
               ? '新建两跳链式代理组'
-              : '新建策略分组'
+              : '新建代理分组'
         }
       >
         <form onSubmit={handleAddGroupSubmit} className="space-y-3">
@@ -2781,68 +2891,49 @@ export function StrategyRulesPage({
         </form>
       </V3Dialog>
 
-      {/* Dialog: Add Custom Rule */}
-      <V3Dialog open={addCustomRuleOpen} onOpenChange={setAddCustomRuleOpen} title="新增自定义规则">
-        <form onSubmit={handleAddCustomRuleSubmit} className="space-y-3">
-          <div className="grid grid-cols-2 gap-2">
-            <div className="space-y-1">
-              <label htmlFor="cr-type" className="block text-[11px] text-slate-500">
-                规则类型
-              </label>
-              <select
-                id="cr-type"
-                className="v3-select w-full font-mono"
-                value={customType}
-                onChange={(e) => setCustomType(e.target.value as CustomRule['type'])}
-              >
-                {CustomRuleTypeSchema.options.map((t) => (
-                  <option key={t} value={t}>
-                    {t}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="space-y-1">
-              <label htmlFor="cr-target" className="block text-[11px] text-slate-500">
-                分流目标
-              </label>
-              <select
-                id="cr-target"
-                className="v3-select w-full"
-                value={customTargetRaw}
-                onChange={(e) => setCustomTargetRaw(e.target.value)}
-              >
-                {targetOptions.map((o) => (
-                  <option key={o.value} value={o.value}>
-                    {o.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-          <div className="space-y-1">
-            <label htmlFor="cr-val" className="block text-[11px] text-slate-500">
-              匹配值
-            </label>
-            <input
-              id="cr-val"
-              required
-              className="v3-input w-full font-mono"
-              value={customValue}
-              onChange={(e) => setCustomValue(e.target.value)}
-              placeholder="例如：example.com 或 10.0.0.0/8"
-            />
-          </div>
-          <div className="flex justify-end gap-2 pt-2">
-            <V3Button variant="secondary" onClick={() => setAddCustomRuleOpen(false)}>
-              取消
-            </V3Button>
-            <V3Button type="submit" variant="primary">
-              添加规则
-            </V3Button>
-          </div>
-        </form>
-      </V3Dialog>
+      {/* Dialog: Add Custom Rule (Single / Batch + Port Scope + Position + Comment) */}
+      <AddCustomRuleDialog
+        open={addCustomRuleOpen}
+        onOpenChange={setAddCustomRuleOpen}
+        ir={ir}
+        targetOptions={targetOptions}
+        onAddRules={(newRules) => {
+          const topRules = newRules.filter((r) => r.position === 'top');
+          const bottomRules = newRules.filter((r) => r.position !== 'top');
+          updateIr((prev) => ({
+            ...prev,
+            customRules: [...topRules, ...prev.customRules, ...bottomRules],
+            ...(prev.ruleOrder && prev.ruleOrder.length > 0
+              ? {
+                  ruleOrder: [
+                    ...topRules.map((r) => ({ kind: 'custom' as const, id: r.id })),
+                    ...prev.ruleOrder,
+                    ...bottomRules.map((r) => ({ kind: 'custom' as const, id: r.id })),
+                  ],
+                }
+              : {}),
+          }));
+          toast.success(`已添加 ${newRules.length} 条自定义规则，点击保存生效`);
+        }}
+      />
+
+      {/* Dialog: Add Custom RuleSet (Inline Rules Pack / Remote URL) */}
+      <AddCustomRuleSetDialog
+        open={addCustomRuleSetOpen}
+        onOpenChange={setAddCustomRuleSetOpen}
+        ir={ir}
+        targetOptions={targetOptions}
+        onAddRuleSet={(newRuleSet) => {
+          updateIr((prev) => ({
+            ...prev,
+            ruleSets: [newRuleSet, ...prev.ruleSets],
+            ...(prev.ruleOrder && prev.ruleOrder.length > 0
+              ? { ruleOrder: [{ kind: 'ruleset', id: newRuleSet.id }, ...prev.ruleOrder] }
+              : {}),
+          }));
+          toast.success(`已加入自定义规则集「${newRuleSet.name}」，点击保存生效`);
+        }}
+      />
 
       {/* Dialog: Built-in Official Baseline vs User Override Diff */}
       <V3Dialog
@@ -2881,7 +2972,7 @@ export function StrategyRulesPage({
             <div className="grid gap-2 sm:grid-cols-2">
               <div className="rounded-lg border border-slate-200 p-2.5 dark:border-slate-800">
                 <p className="mb-1.5 font-semibold text-sky-700 dark:text-sky-300">官方基线</p>
-                <p>策略组：{activeDetail.officialIr.groups.length} 个</p>
+                <p>代理分组：{activeDetail.officialIr.groups.length} 个</p>
                 <p>规则集：{activeDetail.officialIr.ruleSets.length} 条</p>
                 <p>自定义规则：{activeDetail.officialIr.customRules.length} 条</p>
                 <p>
@@ -2891,7 +2982,7 @@ export function StrategyRulesPage({
               </div>
               <div className="rounded-lg border border-amber-500/40 bg-amber-500/5 p-2.5">
                 <p className="mb-1.5 font-semibold text-amber-700 dark:text-amber-300">当前微调</p>
-                <p>策略组：{ir.groups.length} 个</p>
+                <p>代理分组：{ir.groups.length} 个</p>
                 <p>规则集：{ir.ruleSets.length} 条</p>
                 <p>自定义规则：{ir.customRules.length} 条</p>
                 <p>启用多端口：{(ir.portBindings ?? []).filter((b) => b.enabled).length} 个</p>

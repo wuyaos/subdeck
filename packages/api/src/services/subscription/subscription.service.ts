@@ -100,6 +100,7 @@ export async function handleSubRequest(c: Context<AppHonoEnv>, deps: AppDeps): P
 
   const baseOverrides = parseJsonObject<QueryOverrides>(profile.queryOverridesJson, {});
   const ipv6Param = parseBoolQuery(c.req.query('ipv6'));
+  const blockQuicParam = parseBoolQuery(c.req.query('block_quic'));
   const thresholdParam = parseIntQuery(c.req.query('threshold'));
   const groupEmojiParam = parseBoolQuery(c.req.query('groupemoji'));
   const fullParam = parseBoolQuery(c.req.query('full'));
@@ -120,6 +121,7 @@ export async function handleSubRequest(c: Context<AppHonoEnv>, deps: AppDeps): P
   const mergedOverrides: QueryOverrides = {
     ...baseOverrides,
     ...(ipv6Param !== undefined ? { ipv6: ipv6Param } : {}),
+    ...(blockQuicParam !== undefined ? { blockQuic: blockQuicParam } : {}),
     ...(thresholdParam !== undefined ? { threshold: thresholdParam } : {}),
     ...(groupEmojiParam !== undefined ? { groupEmoji: groupEmojiParam } : {}),
     ...(fullParam !== undefined ? { full: fullParam } : {}),
@@ -130,9 +132,10 @@ export async function handleSubRequest(c: Context<AppHonoEnv>, deps: AppDeps): P
 
   const isDownload = parseBoolQuery(c.req.query('download')) === true;
   const pool = profile.poolId ? await store.pools.getNodePoolById(profile.poolId) : undefined;
-  let cleaningConfig: InPlaceCleaningConfig | undefined;
-  let cleaningConfigUpdatedAt: number | null = null;
-  const cleaningSource: 'global' | 'template' = pool ? 'global' : 'template';
+  const cleaningMeta = await store.settings.getCleaningConfigWithMeta();
+  const cleaningConfig: InPlaceCleaningConfig = cleaningMeta.config;
+  const cleaningConfigUpdatedAt: number | null = cleaningMeta.updatedAt;
+  const cleaningSource: 'global' = 'global';
 
   let sourceIds: string[];
   let includeAllManualNodes: boolean;
@@ -146,13 +149,10 @@ export async function handleSubRequest(c: Context<AppHonoEnv>, deps: AppDeps): P
         : (await store.sources.listEnabledSourceIds()).map((row) => row.id);
     includeAllManualNodes = pool.includeAllManualNodes === 1;
     manualNodeIds = parseJsonArray<string>(pool.manualNodeIdsJson);
-    const cleaningMeta = await store.settings.getCleaningConfigWithMeta();
-    cleaningConfig = cleaningMeta.config;
-    cleaningConfigUpdatedAt = cleaningMeta.updatedAt;
   } else {
     const ownSourceIds = parseJsonArray<string>(profile.sourceIdsJson);
-    // V3 default "all enabled sources" compatibility: when poolId is null and no explicit
-    // sourceIds were pinned on the profile, gather all enabled sources (matching preview & MCP).
+    // V3 unified global cleaning: when poolId is null ("all enabled sources"), gather all enabled
+    // sources (or pinned ownSourceIds) and apply global cleaning_config consistently with /nodes.
     sourceIds =
       ownSourceIds.length > 0
         ? ownSourceIds
@@ -201,6 +201,7 @@ export async function handleSubRequest(c: Context<AppHonoEnv>, deps: AppDeps): P
     rev: template.revision,
     tplUpdated: template.updatedAt,
     snaps: gathered.snapshotHashes,
+    sourceLabels: gathered.sourceLabels,
     manualMax: gathered.manualMaxUpdatedAt,
     healthMax: healthMaxCheckedAt,
     healthSize: nodeHealthMap.size,

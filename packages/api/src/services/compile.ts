@@ -8,6 +8,8 @@ export interface GatheredNodesResult {
   nodes: ProxyNode[];
   sourceRows: Array<typeof sources.$inferSelect>;
   snapshotHashes: string[];
+  /** Per-source display metadata (`id:name:prefixTag`) so renaming or clearing prefixTag invalidates ETags. */
+  sourceLabels: string[];
   manualMaxUpdatedAt: number;
   diagnostics: Diagnostic[];
 }
@@ -23,6 +25,7 @@ export async function gatherNodesForCompile(
   const nodes: ProxyNode[] = [];
   const diagnostics: Diagnostic[] = [];
   const snapshotHashes: string[] = [];
+  const sourceLabels: string[] = [];
   let sourceRows: Array<typeof sources.$inferSelect> = [];
 
   if (options.sourceIds.length > 0) {
@@ -51,6 +54,7 @@ export async function gatherNodesForCompile(
         const snap = snapBySource.get(src.id);
         if (!snap) continue;
         snapshotHashes.push(`${src.id}:${snap.contentHash}`);
+        sourceLabels.push(`${src.id}:${src.name}:${src.prefixTag ?? ''}`);
 
         if (src.lastStatus === 'fallback') {
           diagnostics.push({
@@ -71,7 +75,7 @@ export async function gatherNodesForCompile(
             meta: {
               sourceId: src.id,
               sourceName: src.name,
-              prefixTag: src.prefixTag ?? node.meta?.prefixTag,
+              prefixTag: src.prefixTag?.trim() || undefined,
               isManual: false,
               detectedRegion: node.meta?.detectedRegion,
               detectedMultiplier: node.meta?.detectedMultiplier,
@@ -125,6 +129,7 @@ export async function gatherNodesForCompile(
     nodes,
     sourceRows,
     snapshotHashes,
+    sourceLabels,
     manualMaxUpdatedAt,
     diagnostics,
   };

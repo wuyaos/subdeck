@@ -403,6 +403,7 @@ describe('@subdeck/db repositories', () => {
         'id',
         'irJson',
         'name',
+        'overrideIrJson',
         'presetKey',
       ]);
       expect(builtins[0]).toMatchObject({

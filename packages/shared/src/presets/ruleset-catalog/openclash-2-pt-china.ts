@@ -1,26 +1,69 @@
 import { ACL_RAW, BM7_RAW, MCX_SING, OC_RAW } from './sources';
 import type { CatalogRuleSetEntry } from './types';
 
-/** OpenClash 规则集目录分片 2/6（原 OPENCLASH_RULESET_CATALOG 第 6–12 项）。分片保持原顺序，由 index.ts 按序拼接，禁止重排。 */
+/** OpenClash 规则集目录分片 2/6：局域网直连、放行白名单与自定义直连置前，避免被前置代理规则误匹配。 */
 export const OPENCLASH_RULESET_PART_2: readonly CatalogRuleSetEntry[] = [
   {
-    id: 'bm7-facebook',
-    name: 'blackmatrix7 Facebook',
-    description: 'Facebook 及旗下域名前置代理规则',
-    origin: 'blackmatrix7',
+    id: 'acl-lan',
+    name: 'ACL4SSR LocalAreaNetwork',
+    description: '局域网与保留网段直连规则',
+    origin: 'acl4ssr',
     collection: 'openclash',
-    category: 'social',
-    defaultTargetGroupId: 'proxy',
+    category: 'china',
+    defaultTargetGroupId: 'direct',
     noResolve: true,
     useLiveConverter: false,
     sources: {
       mihomo: {
-        url: `${BM7_RAW}/Facebook/Facebook.list`,
+        url: `${ACL_RAW}/LocalAreaNetwork.list`,
         behavior: 'classical',
         format: 'text',
         intervalSec: 86400,
       },
-      singbox: { url: `${MCX_SING}/geosite/facebook.srs`, format: 'binary', updateInterval: '24h' },
+      singbox: { url: `${MCX_SING}/geosite/private.srs`, format: 'binary', updateInterval: '24h' },
+    },
+  },
+  {
+    id: 'acl-unban',
+    name: 'ACL4SSR UnBan',
+    description: 'ACL4SSR 常见误杀域名放行直连',
+    origin: 'acl4ssr',
+    collection: 'openclash',
+    category: 'china',
+    defaultTargetGroupId: 'direct',
+    noResolve: true,
+    useLiveConverter: true,
+    sources: {
+      mihomo: {
+        url: `${ACL_RAW}/UnBan.list`,
+        behavior: 'classical',
+        format: 'text',
+        intervalSec: 86400,
+      },
+    },
+  },
+  {
+    id: 'oc-custom-direct',
+    name: 'OpenClash 自定义直连',
+    description: 'OpenClash-Rules 本地进程与自定义直连规则',
+    origin: 'openclash-rules',
+    collection: 'openclash',
+    category: 'china',
+    defaultTargetGroupId: 'direct',
+    noResolve: true,
+    useLiveConverter: false,
+    sources: {
+      mihomo: {
+        url: `${OC_RAW}/rules/custom-direct.list`,
+        behavior: 'classical',
+        format: 'text',
+        intervalSec: 86400,
+      },
+      singbox: {
+        url: `${OC_RAW}/sing-box/rule-set/custom-direct.json`,
+        format: 'source',
+        updateInterval: '24h',
+      },
     },
   },
   {
@@ -97,66 +140,23 @@ export const OPENCLASH_RULESET_PART_2: readonly CatalogRuleSetEntry[] = [
     },
   },
   {
-    id: 'oc-custom-direct',
-    name: 'OpenClash 自定义直连',
-    description: 'OpenClash-Rules 本地进程与自定义直连规则',
-    origin: 'openclash-rules',
+    id: 'bm7-facebook',
+    name: 'blackmatrix7 Facebook',
+    description: 'Facebook 及旗下域名前置代理规则',
+    origin: 'blackmatrix7',
     collection: 'openclash',
-    category: 'china',
-    defaultTargetGroupId: 'direct',
+    category: 'social',
+    defaultTargetGroupId: 'proxy',
     noResolve: true,
     useLiveConverter: false,
     sources: {
       mihomo: {
-        url: `${OC_RAW}/rules/custom-direct.list`,
+        url: `${BM7_RAW}/Facebook/Facebook.list`,
         behavior: 'classical',
         format: 'text',
         intervalSec: 86400,
       },
-      singbox: {
-        url: `${OC_RAW}/sing-box/rule-set/custom-direct.json`,
-        format: 'source',
-        updateInterval: '24h',
-      },
-    },
-  },
-  {
-    id: 'acl-lan',
-    name: 'ACL4SSR LocalAreaNetwork',
-    description: '局域网与保留网段直连规则',
-    origin: 'acl4ssr',
-    collection: 'openclash',
-    category: 'china',
-    defaultTargetGroupId: 'direct',
-    noResolve: true,
-    useLiveConverter: false,
-    sources: {
-      mihomo: {
-        url: `${ACL_RAW}/LocalAreaNetwork.list`,
-        behavior: 'classical',
-        format: 'text',
-        intervalSec: 86400,
-      },
-      singbox: { url: `${MCX_SING}/geosite/private.srs`, format: 'binary', updateInterval: '24h' },
-    },
-  },
-  {
-    id: 'acl-unban',
-    name: 'ACL4SSR UnBan',
-    description: 'ACL4SSR 常见误杀域名放行直连',
-    origin: 'acl4ssr',
-    collection: 'openclash',
-    category: 'china',
-    defaultTargetGroupId: 'direct',
-    noResolve: true,
-    useLiveConverter: true,
-    sources: {
-      mihomo: {
-        url: `${ACL_RAW}/UnBan.list`,
-        behavior: 'classical',
-        format: 'text',
-        intervalSec: 86400,
-      },
+      singbox: { url: `${MCX_SING}/geosite/facebook.srs`, format: 'binary', updateInterval: '24h' },
     },
   },
 ];

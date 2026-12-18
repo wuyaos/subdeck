@@ -114,6 +114,11 @@ export function compileSingboxDns(
 
   ensureRemoteRuleSet('geosite-cn', `${MCX_SING_BASE}/geosite/cn.srs`, 'binary');
   ensureRemoteRuleSet(
+    'geosite-category-ai-!cn',
+    `${MCX_SING_BASE}/geosite/category-ai-!cn.srs`,
+    'binary',
+  );
+  ensureRemoteRuleSet(
     'geosite-geolocation-!cn',
     `${MCX_SING_BASE}/geosite/geolocation-!cn.srs`,
     'binary',
@@ -141,6 +146,7 @@ export function compileSingboxDns(
 
   dnsRules.push(
     { rule_set: ['geosite-cn'], server: 'dns-local' },
+    { rule_set: ['geosite-category-ai-!cn'], server: isFakeIp ? 'dns-fakeip' : 'dns-remote' },
     { rule_set: ['geosite-geolocation-!cn'], server: isFakeIp ? 'dns-fakeip' : 'dns-remote' },
   );
 

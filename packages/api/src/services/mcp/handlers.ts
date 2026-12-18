@@ -1028,6 +1028,7 @@ export async function executeMcpTool(
         schemeId,
         {
           poolId: poolId ?? null,
+          useGlobalCleaning: true,
           sourceIds,
           includeAllManualNodes,
           manualNodeIds,
@@ -1073,6 +1074,7 @@ export async function executeMcpTool(
           ? { dnsMode: args.dnsMode }
           : {}),
         ...(typeof args.ipv6 === 'boolean' ? { ipv6: args.ipv6 } : {}),
+        ...(typeof args.blockQuic === 'boolean' ? { blockQuic: args.blockQuic } : {}),
         ...(typeof args.multiPortEnabled === 'boolean'
           ? { multiPortEnabled: args.multiPortEnabled }
           : {}),

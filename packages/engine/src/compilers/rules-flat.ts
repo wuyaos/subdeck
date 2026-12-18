@@ -5,6 +5,7 @@ import {
   ruleAppliesToPort,
 } from '../rules/custom-rules';
 import {
+  LEADING_LAN_RULESET_IDS,
   parseExcludedItem,
   resolveEffectiveRulePipeline,
   resolveExcludeBypassTarget,
@@ -14,7 +15,7 @@ import { resolveTargetName } from './mihomo/proxies-groups';
 
 export interface FlatRuleEntry {
   order: number;
-  source: 'custom' | 'ruleset' | 'ruleset-exclude' | 'overseas-doh' | 'final';
+  source: 'custom' | 'ruleset' | 'ruleset-exclude' | 'overseas-doh' | 'quic-block' | 'final';
   sourceId?: string;
   sourceName?: string;
   line: string;
@@ -37,6 +38,22 @@ export function compileRulesFlat(plan: ResolvedCompilePlan): RulesFlatResult {
     entries.push({ order: entries.length + 1, ...entry });
   };
 
+  const shouldBlockQuic = ir.clientBase.blockQuic !== false;
+  let quicPendingAfterDoh = false;
+  let quicEmitted = false;
+  const flushPendingQuic = () => {
+    if (shouldBlockQuic && quicPendingAfterDoh && !quicEmitted) {
+      push({
+        source: 'quic-block',
+        sourceName: '阻断 QUIC (防 AI 断流)',
+        line: 'AND,((NETWORK,UDP),(DST-PORT,443)),REJECT-DROP',
+        target: 'REJECT-DROP',
+      });
+      quicEmitted = true;
+      quicPendingAfterDoh = false;
+    }
+  };
+
   const pipeline = resolveEffectiveRulePipeline({
     ruleSets,
     customRules,
@@ -47,6 +64,9 @@ export function compileRulesFlat(plan: ResolvedCompilePlan): RulesFlatResult {
     if (item.kind === 'custom') {
       const rule = item.rule;
       if (!rule.enabled) continue;
+      if (rule.position !== 'top') {
+        flushPendingQuic();
+      }
       if (!ruleAppliesToPort(rule, 'main') || !ruleAppliesToPlatform(rule, plan.platform)) continue;
       const target = resolveTargetName(rule.target, groupById);
       const suffix = rule.noResolve ? ',no-resolve' : '';
@@ -87,12 +107,20 @@ export function compileRulesFlat(plan: ResolvedCompilePlan): RulesFlatResult {
           }
         }
       }
+      quicPendingAfterDoh = true;
       continue;
     }
 
     const rs = item.ruleSet;
     if (!rs.enabled) continue;
     if (rs.catalogId === 'builtin-final' || rs.id === 'builtin-final') continue;
+
+    const isLeadingLan =
+      LEADING_LAN_RULESET_IDS.has(rs.id) ||
+      (rs.catalogId ? LEADING_LAN_RULESET_IDS.has(rs.catalogId) : false);
+    if (quicPendingAfterDoh && !isLeadingLan) {
+      flushPendingQuic();
+    }
 
     if (rs.excludedItems && rs.excludedItems.length > 0) {
       const bypassTarget = resolveTargetName(
@@ -143,16 +171,20 @@ export function compileRulesFlat(plan: ResolvedCompilePlan): RulesFlatResult {
       });
     } else if (rs.sources.inlineRules) {
       for (const inline of rs.sources.inlineRules) {
+        const hasNoResolve = /,\s*no-resolve\s*$/i.test(inline);
+        const cleanInline = hasNoResolve ? inline.replace(/,\s*no-resolve\s*$/i, '') : inline;
         push({
           source: 'ruleset',
           sourceId: rs.id,
           sourceName: rs.name,
-          line: `${inline},${target}`,
+          line: `${cleanInline},${target}${hasNoResolve ? ',no-resolve' : ''}`,
           target,
         });
       }
     }
   }
+
+  flushPendingQuic();
 
   const finalTargetName = resolveTargetName(finalTarget, groupById);
   push({

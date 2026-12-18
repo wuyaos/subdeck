@@ -14,7 +14,10 @@ const SINGBOX_PROTOCOLS: ReadonlySet<ProxyProtocol> = new Set([
 import type { Diagnostic, ProxyProtocol } from '@subdeck/shared';
 import type { ResolvedCompilePlan } from '../../graph/types';
 import { ruleAppliesToPlatform, ruleAppliesToPort } from '../../rules/custom-rules';
-import { resolveEffectiveRulePipeline } from '../../rules/pipeline-order';
+import {
+  LEADING_LAN_RULESET_IDS,
+  resolveEffectiveRulePipeline,
+} from '../../rules/pipeline-order';
 import { rewriteRuleSourceUrl } from '../mirror';
 import type { CompileOutput, CompilerPlugin } from '../types';
 import { compileSingboxDns } from './dns';
@@ -145,6 +148,17 @@ export const singboxCompiler: CompilerPlugin = {
 
     routeRules.push({ ip_is_private: true, action: 'route', outbound: 'direct' });
 
+    const shouldBlockQuic = ir.clientBase.blockQuic !== false;
+    let quicPendingAfterDoh = false;
+    let quicEmitted = false;
+    const flushPendingQuic = () => {
+      if (shouldBlockQuic && quicPendingAfterDoh && !quicEmitted) {
+        routeRules.push({ protocol: 'quic', action: 'reject', method: 'drop' });
+        quicEmitted = true;
+        quicPendingAfterDoh = false;
+      }
+    };
+
     // Unified main rule pipeline (preserves legacy order when `ir.ruleOrder` is absent)
     const pipeline = resolveEffectiveRulePipeline({
       ruleSets: plan.ruleSets,
@@ -152,12 +166,18 @@ export const singboxCompiler: CompilerPlugin = {
       ruleOrder: ir.ruleOrder,
     });
     for (const entry of pipeline) {
-      if (entry.kind === 'overseas-doh') continue;
+      if (entry.kind === 'overseas-doh') {
+        quicPendingAfterDoh = true;
+        continue;
+      }
       if (entry.kind === 'custom') {
         const rule = entry.rule;
         if (!rule.enabled) continue;
         if (!ruleAppliesToPort(rule, 'main') || !ruleAppliesToPlatform(rule, plan.platform))
           continue;
+        if (rule.position !== 'top') {
+          flushPendingQuic();
+        }
         const compiled = compileCustomRuleToSingbox(
           rule,
           groupById,
@@ -168,8 +188,16 @@ export const singboxCompiler: CompilerPlugin = {
         if (compiled) routeRules.push(compiled);
         continue;
       }
+      const rs = entry.ruleSet;
+      const isLeadingLan =
+        rs.enabled &&
+        (LEADING_LAN_RULESET_IDS.has(rs.id) ||
+          (rs.catalogId ? LEADING_LAN_RULESET_IDS.has(rs.catalogId) : false));
+      if (quicPendingAfterDoh && !isLeadingLan) {
+        flushPendingQuic();
+      }
       compileSingleSingboxRuleSet(
-        entry.ruleSet,
+        rs,
         plan,
         diagnostics,
         routeRules,
@@ -177,6 +205,7 @@ export const singboxCompiler: CompilerPlugin = {
         ensureRemoteRuleSet,
       );
     }
+    flushPendingQuic();
 
     const finalTag =
       finalTarget.kind === 'builtin'

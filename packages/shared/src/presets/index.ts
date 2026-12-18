@@ -2,12 +2,7 @@ import type { TemplateIRv1 } from '../ir/schema';
 import { BLANK_TEMPLATE_IR } from './blank';
 import { DUSTINWIN_BINARY_TEMPLATE_IR } from './dustinwin-binary';
 import { METACUBEX_MODERN_TEMPLATE_IR } from './metacubex-modern';
-import { OPENCLASH_APP_PROXY_TEMPLATE_IR } from './openclash-app-proxy';
 import { OPENCLASH_GENERAL_TEMPLATE_IR } from './openclash-general';
-import {
-  OPENCLASH_MULTIPORT_TEMPLATE_IR,
-  OPENCLASH_ROUTER_MULTIPORT_TEMPLATE_IR,
-} from './openclash-multiport';
 import { OPENCLASH_ROUTER_TEMPLATE_IR } from './openclash-router';
 import { SUKKA_MINIMAL_TEMPLATE_IR } from './sukka-minimal';
 import { YOUKO_STANDARD_TEMPLATE_IR } from './youko-standard';
@@ -47,36 +42,6 @@ export interface BuiltinTemplateEntry {
 
 export const BUILTIN_TEMPLATES: readonly BuiltinTemplateEntry[] = [
   {
-    id: 'builtin-openclash-general',
-    presetKey: 'openclash-general',
-    ir: OPENCLASH_GENERAL_TEMPLATE_IR,
-  },
-  {
-    id: 'builtin-openclash-router',
-    presetKey: 'openclash-router',
-    ir: OPENCLASH_ROUTER_TEMPLATE_IR,
-  },
-  {
-    id: 'builtin-openclash-app-proxy',
-    presetKey: 'openclash-app-proxy',
-    ir: OPENCLASH_APP_PROXY_TEMPLATE_IR,
-  },
-  {
-    id: 'builtin-openclash-multiport',
-    presetKey: 'openclash-multiport',
-    ir: OPENCLASH_MULTIPORT_TEMPLATE_IR,
-  },
-  {
-    id: 'builtin-openclash-router-multiport',
-    presetKey: 'openclash-router-multiport',
-    ir: OPENCLASH_ROUTER_MULTIPORT_TEMPLATE_IR,
-  },
-  {
-    id: 'builtin-youko-standard',
-    presetKey: 'youko-standard',
-    ir: YOUKO_STANDARD_TEMPLATE_IR,
-  },
-  {
     id: 'builtin-metacubex-modern',
     presetKey: 'metacubex-modern',
     ir: METACUBEX_MODERN_TEMPLATE_IR,
@@ -92,11 +57,49 @@ export const BUILTIN_TEMPLATES: readonly BuiltinTemplateEntry[] = [
     ir: SUKKA_MINIMAL_TEMPLATE_IR,
   },
   {
+    id: 'builtin-openclash-general',
+    presetKey: 'openclash-general',
+    ir: OPENCLASH_GENERAL_TEMPLATE_IR,
+  },
+  {
+    id: 'builtin-openclash-router',
+    presetKey: 'openclash-router',
+    ir: OPENCLASH_ROUTER_TEMPLATE_IR,
+  },
+  {
+    id: 'builtin-youko-standard',
+    presetKey: 'youko-standard',
+    ir: YOUKO_STANDARD_TEMPLATE_IR,
+  },
+  {
     id: 'builtin-blank',
     presetKey: 'blank',
     ir: BLANK_TEMPLATE_IR,
   },
 ];
+
+/**
+ * Retired OpenClash derivative presets automatically migrated on startup by `seedBuiltinTemplates`.
+ * Multi-port variants are now orthogonally composed via `queryOverrides.multiPortPack`.
+ */
+export interface RetiredBuiltinMigration {
+  readonly targetTemplateId: string;
+  readonly multiPortPack?: 'ai-scraper-dual';
+}
+
+export const RETIRED_BUILTIN_MIGRATIONS: Readonly<Record<string, RetiredBuiltinMigration>> = {
+  'builtin-openclash-multiport': {
+    targetTemplateId: 'builtin-openclash-general',
+    multiPortPack: 'ai-scraper-dual',
+  },
+  'builtin-openclash-router-multiport': {
+    targetTemplateId: 'builtin-openclash-router',
+    multiPortPack: 'ai-scraper-dual',
+  },
+  'builtin-openclash-app-proxy': {
+    targetTemplateId: 'builtin-openclash-router',
+  },
+};
 
 export const BUILTIN_TEMPLATES_BY_KEY: ReadonlyMap<BuiltinTemplateKey, BuiltinTemplateEntry> =
   new Map(BUILTIN_TEMPLATES.map((entry) => [entry.presetKey, entry]));

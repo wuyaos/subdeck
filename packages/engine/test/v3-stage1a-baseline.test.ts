@@ -82,12 +82,12 @@ describe('V3 Stage 1A: deterministic baseline compilation & schema defaults', ()
     });
   });
 
-  it('produces byte-identical compilation outputs across all 10 built-in presets and core targets', async () => {
+  it('produces byte-identical compilation outputs across all 7 built-in presets and core targets', async () => {
     const nodes = fixedNodes();
     const targets = ['mihomo', 'singbox', 'mihomo-js', 'shadowrocket'] as const;
     const presetKeys = BUILTIN_TEMPLATES.map((p) => p.presetKey);
 
-    expect(BUILTIN_TEMPLATES).toHaveLength(10);
+    expect(BUILTIN_TEMPLATES).toHaveLength(7);
     expect(presetKeys).toContain('metacubex-modern');
     expect(presetKeys).toContain('dustinwin-binary');
     expect(presetKeys).toContain('sukka-minimal');

@@ -7,6 +7,11 @@ import {
   ruleAppliesToPlatform,
   ruleAppliesToPort,
 } from '../../rules/custom-rules';
+import {
+  LEADING_LAN_RULESET_CANDIDATES,
+  parseExcludedItem,
+  resolveExcludeBypassTarget,
+} from '../../rules/pipeline-order';
 import { resolveTargetName } from './proxies-groups';
 
 export function applyClientBase(doc: Record<string, unknown>, plan: ResolvedCompilePlan): void {
@@ -48,9 +53,11 @@ export function applyDns(doc: Record<string, unknown>, plan: ResolvedCompilePlan
       'fallback-lazy-query': true,
       'default-nameserver': dns.bootstrapDns,
       nameserver: dns.domesticDns,
+      ...(dns.respectRules ? { 'direct-nameserver': dns.domesticDns } : {}),
       'proxy-server-nameserver': dns.proxyServerDns,
       'nameserver-policy': {
         'geosite:cn': dns.domesticDns,
+        'geosite:category-ai-!cn': dns.overseasDns,
         'geosite:geolocation-!cn': dns.overseasDns,
       },
       fallback: dns.overseasDns,
@@ -100,6 +107,7 @@ export function applySniffer(doc: Record<string, unknown>, plan: ResolvedCompile
       },
       TLS: {
         ports: [443, 8443],
+        'override-destination': true,
       },
       QUIC: {
         ports: [443, 8443],
@@ -184,22 +192,17 @@ export function applyPortBindings(
       const subRules: string[] = [];
 
       if (binding.bypassLanAndCn) {
-        const lanCandidates = [
-          'acl-lan',
-          'mcx-private',
-          'mcx-private-ip',
-          'dw-private',
-          'dw-privateip',
-          'skk-lan-domain',
-          'skk-lan-ip',
-        ];
-        for (const id of lanCandidates) {
+        for (const id of LEADING_LAN_RULESET_CANDIDATES) {
           const rs = findRuleSetById(id);
-          if (rs && providerIds.has(rs.id)) {
+          if (rs && rs.enabled && providerIds.has(rs.id)) {
             subRules.push(`RULE-SET,${rs.id},DIRECT,no-resolve`);
           }
         }
         subRules.push('GEOIP,LAN,DIRECT,no-resolve');
+      }
+
+      if (ir.clientBase.blockQuic !== false) {
+        subRules.push('AND,((NETWORK,UDP),(DST-PORT,443)),REJECT-DROP');
       }
 
       // Top custom rules scoped to this secondary port
@@ -220,7 +223,19 @@ export function applyPortBindings(
           const mapTarget = resolveTargetName(mapping.target, groupById);
           for (const rsId of mapping.ruleSetIds) {
             const rs = findRuleSetById(rsId);
-            if (!rs) continue;
+            if (!rs || !rs.enabled) continue;
+            if (rs.excludedItems && rs.excludedItems.length > 0) {
+              const bypassTarget = resolveTargetName(
+                resolveExcludeBypassTarget(rs, plan.finalTarget),
+                groupById,
+              );
+              for (const rawItem of rs.excludedItems) {
+                const parsed = parseExcludedItem(rawItem);
+                if (!parsed) continue;
+                const suffix = parsed.needsNoResolve ? ',no-resolve' : '';
+                subRules.push(`${parsed.type},${parsed.value},${bypassTarget}${suffix}`);
+              }
+            }
             if (rs.sources.mihomo && providerIds.has(rs.id)) {
               subRules.push(`RULE-SET,${rs.id},${mapTarget}${rs.noResolve ? ',no-resolve' : ''}`);
             } else if (rs.sources.inlineRules) {
