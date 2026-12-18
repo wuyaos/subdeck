@@ -1,9 +1,11 @@
-import type {
-  PlatformRole,
-  ProfileTarget,
-  QueryOverrides,
-  RuleMirror,
-  TargetFormat,
+import {
+  BUILTIN_MULTIPORT_PACKS,
+  type MultiPortPackId,
+  type PlatformRole,
+  type ProfileTarget,
+  type QueryOverrides,
+  type RuleMirror,
+  type TargetFormat,
 } from '@subdeck/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -66,6 +68,31 @@ function formatExt(target: TargetFormat): string {
   return ALL_FORMAT_META.find((f) => f.value === target)?.ext ?? 'txt';
 }
 
+const MULTIPORT_PACK_HINT = '可挂载到任意基础策略，无需单独选用多端口模板';
+
+const MULTIPORT_PACK_LABELS: Record<MultiPortPackId, string> = {
+  none: '关闭多端口 (none)',
+  'ai-scraper-dual': '双端口 17890+27890 (ai-scraper-dual)',
+  'ai-isolated-single': '单端口 17890 AI 隔离 (ai-isolated-single)',
+};
+
+const MULTIPORT_PACK_OPTIONS = BUILTIN_MULTIPORT_PACKS.map((pack) => ({
+  id: pack.id,
+  label: MULTIPORT_PACK_LABELS[pack.id],
+  description: pack.description,
+}));
+
+function renderMultiPortPackBadge(pack?: MultiPortPackId) {
+  if (!pack) return null;
+  if (pack === 'ai-scraper-dual') {
+    return <SemanticBadge tone="violet">双端口 17890/27890</SemanticBadge>;
+  }
+  if (pack === 'ai-isolated-single') {
+    return <SemanticBadge tone="sky">AI 端口 17890</SemanticBadge>;
+  }
+  return <SemanticBadge tone="neutral">多端口已关闭</SemanticBadge>;
+}
+
 export function OutputsPage() {
   const qc = useQueryClient();
   const toast = useToast();
@@ -83,6 +110,7 @@ export function OutputsPage() {
   const [newPoolId, setNewPoolId] = useState<string>('');
   const [newTemplateId, setNewTemplateId] = useState<string>('');
   const [newTarget, setNewTarget] = useState<TargetFormat>('mihomo');
+  const [newMultiPortPack, setNewMultiPortPack] = useState<MultiPortPackId | ''>('');
 
   const [qrOpen, setQrOpen] = useState(false);
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
@@ -102,6 +130,9 @@ export function OutputsPage() {
   const [editProfileOpen, setEditProfileOpen] = useState(false);
   const [editProfileName, setEditProfileName] = useState('');
   const [editProfileDesc, setEditProfileDesc] = useState('');
+  const [editProfileMultiPortPack, setEditProfileMultiPortPack] = useState<MultiPortPackId | ''>(
+    '',
+  );
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [rotateConfirmOpen, setRotateConfirmOpen] = useState(false);
 
@@ -282,7 +313,10 @@ export function OutputsPage() {
         includeAllManualNodes: true,
         manualNodeIds: [],
         defaultTarget: newTarget,
-        queryOverrides: { dnsMode: 'fake-ip' },
+        queryOverrides: {
+          dnsMode: 'fake-ip',
+          ...(newMultiPortPack ? { multiPortPack: newMultiPortPack } : {}),
+        },
         enabled: true,
         autoSyncOnFetch: false,
       });
@@ -292,6 +326,7 @@ export function OutputsPage() {
       setCreateOpen(false);
       setNewName('');
       setNewDesc('');
+      setNewMultiPortPack('');
       setLocation(`/outputs/${created.id}`);
       toast.success('已创建输出终端', created.name);
     },
@@ -322,11 +357,15 @@ export function OutputsPage() {
 
   const patchQueryOverrides = (partial: Partial<QueryOverrides>) => {
     if (!activeProfile) return;
+    const merged: QueryOverrides = {
+      ...activeProfile.queryOverrides,
+      ...partial,
+    };
+    if ('multiPortPack' in partial && partial.multiPortPack === undefined) {
+      delete merged.multiPortPack;
+    }
     updateMut.mutate({
-      queryOverrides: {
-        ...activeProfile.queryOverrides,
-        ...partial,
-      },
+      queryOverrides: merged,
     });
   };
 
@@ -366,6 +405,7 @@ export function OutputsPage() {
               onClick={() => {
                 setNewTemplateId(templates[0]?.id ?? '');
                 setNewPoolId(pools[0]?.id ?? '');
+                setNewMultiPortPack('');
                 setCreateOpen(true);
               }}
             >
@@ -408,6 +448,11 @@ export function OutputsPage() {
                   <span>×</span>
                   <span className="truncate">{p.templateName || p.templateId}</span>
                 </div>
+                {p.queryOverrides.multiPortPack && (
+                  <div className="mt-1 flex flex-wrap items-center gap-1">
+                    {renderMultiPortPackBadge(p.queryOverrides.multiPortPack)}
+                  </div>
+                )}
                 <div className="mt-1 flex items-center justify-between text-[10px] text-slate-400">
                   <span>拉取 {p.accessCount} 次</span>
                   <span>{p.lastAccessAt ? formatRelativeTime(p.lastAccessAt) : '尚未拉取'}</span>
@@ -436,13 +481,16 @@ export function OutputsPage() {
               <PanelHead
                 title={activeProfile.name}
                 badge={
-                  activeProfile.enabled ? (
-                    <SemanticBadge tone="emerald" dot>
-                      在线分发
-                    </SemanticBadge>
-                  ) : (
-                    <SemanticBadge tone="neutral">已停用</SemanticBadge>
-                  )
+                  <div className="flex items-center gap-1.5">
+                    {activeProfile.enabled ? (
+                      <SemanticBadge tone="emerald" dot>
+                        在线分发
+                      </SemanticBadge>
+                    ) : (
+                      <SemanticBadge tone="neutral">已停用</SemanticBadge>
+                    )}
+                    {renderMultiPortPackBadge(activeProfile.queryOverrides.multiPortPack)}
+                  </div>
                 }
                 actions={
                   <div className="flex flex-wrap items-center gap-1.5">
@@ -495,11 +543,14 @@ export function OutputsPage() {
                           disabled: !previewQuery.data?.content,
                         },
                         {
-                          label: '重命名 / 编辑备注',
+                          label: '编辑终端配置',
                           icon: <Pencil className="h-3.5 w-3.5" />,
                           onSelect: () => {
                             setEditProfileName(activeProfile.name);
                             setEditProfileDesc(activeProfile.description);
+                            setEditProfileMultiPortPack(
+                              activeProfile.queryOverrides.multiPortPack ?? '',
+                            );
                             setEditProfileOpen(true);
                           },
                         },
@@ -529,8 +580,8 @@ export function OutputsPage() {
               />
 
               <div className="space-y-3 p-3">
-                {/* Orthogonal Binding Row: [Virtual Node Pool × Strategy Scheme × Platform] */}
-                <div className="grid gap-2.5 sm:grid-cols-3">
+                {/* Orthogonal Binding Row: [Virtual Node Pool × Strategy Scheme × Platform × Multi-Port Pack] */}
+                <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
                   <div>
                     <label
                       htmlFor="output-pool-select"
@@ -595,6 +646,37 @@ export function OutputsPage() {
                       <option value="desktop">桌面端 (Desktop)</option>
                       <option value="mobile">移动端 (Mobile)</option>
                     </select>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="output-multiport-pack-select"
+                      className="mb-1 block text-[11px] font-medium text-slate-500 dark:text-slate-400"
+                    >
+                      多端口正交套件
+                    </label>
+                    <select
+                      id="output-multiport-pack-select"
+                      value={activeProfile.queryOverrides.multiPortPack ?? ''}
+                      onChange={(e) =>
+                        patchQueryOverrides({
+                          multiPortPack: (e.target.value || undefined) as
+                            | MultiPortPackId
+                            | undefined,
+                        })
+                      }
+                      className="v3-select h-8 w-full text-xs"
+                    >
+                      <option value="">默认跟随策略</option>
+                      {MULTIPORT_PACK_OPTIONS.map((pack) => (
+                        <option key={pack.id} value={pack.id} title={pack.description}>
+                          {pack.label}
+                        </option>
+                      ))}
+                    </select>
+                    <p className="mt-1 text-[10px] text-slate-400 dark:text-slate-500">
+                      {MULTIPORT_PACK_HINT}
+                    </p>
                   </div>
                 </div>
 
@@ -920,6 +1002,27 @@ export function OutputsPage() {
               </optgroup>
             </select>
           </div>
+          <div>
+            <label htmlFor="new-prof-multiport" className="mb-1 block text-xs font-medium">
+              多端口正交套件
+            </label>
+            <select
+              id="new-prof-multiport"
+              value={newMultiPortPack}
+              onChange={(e) => setNewMultiPortPack(e.target.value as MultiPortPackId | '')}
+              className="v3-select h-8 w-full text-xs"
+            >
+              <option value="">默认跟随策略</option>
+              {MULTIPORT_PACK_OPTIONS.map((pack) => (
+                <option key={pack.id} value={pack.id} title={pack.description}>
+                  {pack.label}
+                </option>
+              ))}
+            </select>
+            <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+              {MULTIPORT_PACK_HINT}
+            </p>
+          </div>
         </div>
       </V3Dialog>
 
@@ -948,11 +1051,11 @@ export function OutputsPage() {
         </div>
       </V3Dialog>
 
-      {/* Edit Profile Name & Description Dialog */}
+      {/* Edit Profile Name, Description & Multi-Port Pack Dialog */}
       <V3Dialog
         open={editProfileOpen}
         onOpenChange={setEditProfileOpen}
-        title="重命名 / 编辑终端备注"
+        title="编辑终端配置"
         footer={
           <>
             <V3Button size="sm" onClick={() => setEditProfileOpen(false)}>
@@ -963,8 +1066,21 @@ export function OutputsPage() {
               variant="primary"
               disabled={updateMut.isPending || !editProfileName.trim()}
               onClick={() => {
+                if (!activeProfile) return;
+                const nextOverrides: QueryOverrides = {
+                  ...activeProfile.queryOverrides,
+                };
+                if (editProfileMultiPortPack) {
+                  nextOverrides.multiPortPack = editProfileMultiPortPack;
+                } else {
+                  delete nextOverrides.multiPortPack;
+                }
                 updateMut.mutate(
-                  { name: editProfileName.trim(), description: editProfileDesc.trim() },
+                  {
+                    name: editProfileName.trim(),
+                    description: editProfileDesc.trim(),
+                    queryOverrides: nextOverrides,
+                  },
                   {
                     onSuccess: () => {
                       setEditProfileOpen(false);
@@ -1001,6 +1117,27 @@ export function OutputsPage() {
               onChange={(e) => setEditProfileDesc(e.target.value)}
               className="v3-input h-8 w-full text-xs"
             />
+          </div>
+          <div>
+            <label htmlFor="edit-prof-multiport" className="mb-1 block text-xs font-medium">
+              多端口正交套件
+            </label>
+            <select
+              id="edit-prof-multiport"
+              value={editProfileMultiPortPack}
+              onChange={(e) => setEditProfileMultiPortPack(e.target.value as MultiPortPackId | '')}
+              className="v3-select h-8 w-full text-xs"
+            >
+              <option value="">默认跟随策略</option>
+              {MULTIPORT_PACK_OPTIONS.map((pack) => (
+                <option key={pack.id} value={pack.id} title={pack.description}>
+                  {pack.label}
+                </option>
+              ))}
+            </select>
+            <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+              {MULTIPORT_PACK_HINT}
+            </p>
           </div>
         </div>
       </V3Dialog>

@@ -13,9 +13,11 @@ export type CatalogOrigin =
   | 'accademia'
   | 'kwisma'
   | 'metacubex'
+  | 'dustinwin'
+  | 'sukka'
   | 'builtin';
 
-export type CatalogCollection = 'openclash' | 'youko' | 'metacubex';
+export type CatalogCollection = 'openclash' | 'youko' | 'metacubex' | 'dustinwin' | 'sukka';
 
 export interface CatalogSingboxApproxSource {
   readonly url: string;

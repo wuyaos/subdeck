@@ -93,7 +93,6 @@ export function createSettingsRoutes(deps: AppDeps): Hono<AppHonoEnv> {
     return c.json(await sendAlertToProvider(deps.fetchFn ?? fetch, url, event));
   });
 
-
   router.get('/cleaning', async (c) => {
     const meta = await resolveStore(deps).settings.getCleaningConfigWithMeta();
     return c.json(meta);

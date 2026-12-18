@@ -90,6 +90,9 @@ export const PresetOriginSchema = z.enum([
   'openclash-multiport',
   'openclash-router-multiport',
   'youko-standard',
+  'metacubex-modern',
+  'dustinwin-binary',
+  'sukka-minimal',
   'custom',
 ]);
 export type PresetOrigin = z.infer<typeof PresetOriginSchema>;

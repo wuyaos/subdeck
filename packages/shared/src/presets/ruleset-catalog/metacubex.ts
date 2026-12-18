@@ -82,6 +82,9 @@ export const METACUBEX_RULESET_CATALOG: readonly CatalogRuleSetEntry[] = [
   mcxGeosite('anthropic', 'Anthropic Claude (MetaCubeX)', 'ai', 'ai'),
   mcxGeosite('category-ai-chat-not-cn', 'AI 服务合集 (MetaCubeX)', 'ai', 'ai', 'category-ai-!cn'),
   mcxGeosite('google-gemini', 'Google Gemini (MetaCubeX)', 'ai', 'ai'),
+  mcxGeosite('xai', 'xAI Grok (MetaCubeX)', 'ai', 'ai'),
+  mcxGeosite('perplexity', 'Perplexity AI (MetaCubeX)', 'ai', 'ai'),
+  mcxGeosite('apple-intelligence', 'Apple Intelligence (MetaCubeX)', 'ai', 'ai'),
   mcxGeosite('youtube', 'YouTube (MetaCubeX)', 'streaming', 'foreign-media'),
   mcxGeosite('google', 'Google (MetaCubeX)', 'google', 'proxy'),
   mcxGeoip('google', 'Google IP (MetaCubeX)', 'google', 'proxy'),
@@ -95,4 +98,6 @@ export const METACUBEX_RULESET_CATALOG: readonly CatalogRuleSetEntry[] = [
   mcxGeoip('netflix', 'Netflix IP (MetaCubeX)', 'streaming', 'foreign-media'),
   mcxGeosite('disney', 'Disney+ (MetaCubeX)', 'streaming', 'foreign-media'),
   mcxGeosite('github', 'GitHub (MetaCubeX)', 'dev', 'developer'),
+  mcxGeosite('bilibili', 'Bilibili (MetaCubeX)', 'streaming', 'direct'),
+  mcxGeosite('steam', 'Steam (MetaCubeX)', 'custom', 'proxy'),
 ];

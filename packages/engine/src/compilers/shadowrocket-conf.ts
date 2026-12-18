@@ -124,7 +124,9 @@ export const shadowrocketConfCompiler: CompilerPlugin = {
     const { ir, groups, groupById, ruleSets, customRules, finalTarget, publicBaseUrl } = plan;
     const cleanNodes = plan.nodes.filter((n) => !n.isChainedClone);
     const cleanBaseUrl = publicBaseUrl ? publicBaseUrl.replace(/\/+$/, '') : undefined;
-    const diagnostics: Diagnostic[] = [...maybePortBindingDiagnostics(plan, 'Shadowrocket (.conf)')];
+    const diagnostics: Diagnostic[] = [
+      ...maybePortBindingDiagnostics(plan, 'Shadowrocket (.conf)'),
+    ];
     const skippedMrsNames: string[] = [];
 
     const generalSection = [
@@ -179,7 +181,8 @@ export const shadowrocketConfCompiler: CompilerPlugin = {
       if (entry.kind === 'custom') {
         const rule = entry.rule;
         if (!rule.enabled) continue;
-        if (!ruleAppliesToPort(rule, 'main') || !ruleAppliesToPlatform(rule, plan.platform)) continue;
+        if (!ruleAppliesToPort(rule, 'main') || !ruleAppliesToPlatform(rule, plan.platform))
+          continue;
         if (
           rule.type === 'PROCESS-NAME' ||
           rule.type === 'PROCESS-PATH' ||

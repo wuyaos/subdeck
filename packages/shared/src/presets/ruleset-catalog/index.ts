@@ -1,9 +1,20 @@
 import type { RuleSetBinding, TargetRef } from '../../ir/schema';
+import { DUSTINWIN_RULESET_CATALOG } from './dustinwin';
 import { METACUBEX_RULESET_CATALOG } from './metacubex';
+import { SUKKA_RULESET_CATALOG } from './sukka';
 import type { CatalogRuleSetEntry } from './types';
 
+export * from './dustinwin';
 export * from './metacubex';
-export { CHINA_ASN_RULE_URL, YOUKO_EMBY_DIRECT_URL, YOUKO_EMBY_PROXY_URL } from './sources';
+export {
+  CHINA_ASN_RULE_URL,
+  DUSTINWIN_MIHOMO,
+  DUSTINWIN_SINGBOX,
+  SUKKA_RAW,
+  YOUKO_EMBY_DIRECT_URL,
+  YOUKO_EMBY_PROXY_URL,
+} from './sources';
+export * from './sukka';
 export * from './types';
 
 import { OPENCLASH_RULESET_PART_1 } from './openclash-1-adblock';
@@ -41,6 +52,8 @@ export const RULESET_CATALOG: readonly CatalogRuleSetEntry[] = [
   ...OPENCLASH_RULESET_CATALOG,
   ...YOUKO_RULESET_CATALOG,
   ...METACUBEX_RULESET_CATALOG,
+  ...DUSTINWIN_RULESET_CATALOG,
+  ...SUKKA_RULESET_CATALOG,
 ];
 
 export const RULESET_CATALOG_BY_ID: ReadonlyMap<string, CatalogRuleSetEntry> = new Map(

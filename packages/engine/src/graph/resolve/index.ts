@@ -20,6 +20,7 @@ import { resolveGroupDisplayNames } from '../group-names';
 import { expandRelayGroups } from '../relay';
 import { applyThresholdFolding } from '../threshold';
 import { buildTopologyGraph } from '../topology';
+import type { ResolvedCompilePlan, ResolvedGroup, ResolvedProxyNode } from '../types';
 import {
   applyQueryOverrides,
   collectPrunedGroups,
@@ -30,7 +31,6 @@ import {
   filterIsolatedLandingNodes,
   resolveInitialGroupMembers,
 } from './quality-filter';
-import type { ResolvedCompilePlan, ResolvedGroup, ResolvedProxyNode } from '../types';
 
 /**
  * Run Stage 2 (Node Pipeline) + Stage 3 (Graph Resolution, DAG Check, Threshold Folding,

@@ -1,7 +1,12 @@
 import {
+  DUSTINWIN_BINARY_TEMPLATE_IR,
+  METACUBEX_MODERN_TEMPLATE_IR,
   OPENCLASH_GENERAL_TEMPLATE_IR,
   OPENCLASH_MULTIPORT_TEMPLATE_IR,
+  OPENCLASH_ROUTER_TEMPLATE_IR,
   type ProxyNode,
+  SUKKA_MINIMAL_TEMPLATE_IR,
+  YOUKO_STANDARD_TEMPLATE_IR,
 } from '@subdeck/shared';
 import { describe, expect, it } from 'vitest';
 import yaml from 'yaml';
@@ -255,5 +260,133 @@ describe('Multi-Port Routing (portBindings) compilation', () => {
     const subRules = (doc['sub-rules'] as Record<string, string[]>)['sub-port-ai'] ?? [];
     expect(subRules.some((r) => r.includes('bm7-google') && r.includes('17890-AI'))).toBe(true);
     expect(subRules[subRules.length - 1]).toContain('17890-代理');
+  });
+
+  it('orthogonally composes queryOverrides.multiPortPack across all base presets for Mihomo YAML and Sing-box JSON', () => {
+    const basePresets = [
+      METACUBEX_MODERN_TEMPLATE_IR,
+      DUSTINWIN_BINARY_TEMPLATE_IR,
+      SUKKA_MINIMAL_TEMPLATE_IR,
+      OPENCLASH_ROUTER_TEMPLATE_IR,
+      YOUKO_STANDARD_TEMPLATE_IR,
+    ];
+
+    for (const presetIr of basePresets) {
+      // 1. ai-scraper-dual: 17890 (sub-rules) + 27890 (direct-proxy) + Tier 5 groups at bottom
+      const dualMihomo = compileTemplate({
+        target: 'mihomo',
+        mode: 'preview',
+        ir: presetIr,
+        nodes: SAMPLE_NODES,
+        queryOverrides: { multiPortPack: 'ai-scraper-dual' },
+      });
+      const dualDoc = yaml.parse(dualMihomo.content) as {
+        listeners?: Array<{ port: number; rule?: string; proxy?: string }>;
+        'sub-rules'?: Record<string, string[]>;
+        'proxy-groups': Array<{ name: string }>;
+      };
+      expect(dualDoc.listeners?.map((l) => l.port)).toEqual([17890, 27890]);
+      expect(dualDoc.listeners?.[0]?.rule).toBe('sub-port-ai');
+      expect(dualDoc.listeners?.[1]?.proxy).toContain('27890纯代理');
+      expect(dualDoc['sub-rules']?.['sub-port-ai']?.length).toBeGreaterThan(0);
+
+      const groupNames = dualDoc['proxy-groups'].map((g) => g.name);
+      const lastFive = groupNames.slice(-5);
+      expect(lastFive.some((n) => n.includes('17890-AI'))).toBe(true);
+      expect(lastFive.some((n) => n.includes('17890-代理'))).toBe(true);
+      expect(lastFive.some((n) => n.includes('27890纯代理'))).toBe(true);
+
+      const dualSb = compileTemplate({
+        target: 'singbox',
+        mode: 'preview',
+        ir: presetIr,
+        nodes: SAMPLE_NODES,
+        queryOverrides: { multiPortPack: 'ai-scraper-dual' },
+      });
+      const dualSbDoc = JSON.parse(dualSb.content) as {
+        inbounds: Array<{ tag: string; listen_port?: number }>;
+        outbounds: Array<{ tag: string }>;
+        route: { rules: Array<{ inbound?: string[] }> };
+      };
+      expect(
+        dualSbDoc.inbounds.some((i) => i.tag === 'in-port-ai' && i.listen_port === 17890),
+      ).toBe(true);
+      expect(
+        dualSbDoc.inbounds.some((i) => i.tag === 'in-port-direct-node' && i.listen_port === 27890),
+      ).toBe(true);
+      expect(
+        dualSbDoc.route.rules.some(
+          (r) => Array.isArray(r.inbound) && r.inbound.includes('in-port-ai'),
+        ),
+      ).toBe(true);
+
+      // 2. ai-isolated-single: single 17890 AI direct-proxy port
+      const singleMihomo = compileTemplate({
+        target: 'mihomo',
+        mode: 'preview',
+        ir: presetIr,
+        nodes: SAMPLE_NODES,
+        queryOverrides: { multiPortPack: 'ai-isolated-single' },
+      });
+      const singleDoc = yaml.parse(singleMihomo.content) as {
+        listeners?: Array<{ port: number; proxy?: string }>;
+        'sub-rules'?: Record<string, string[]>;
+        'proxy-groups': Array<{ name: string }>;
+      };
+      expect(singleDoc.listeners?.map((l) => l.port)).toEqual([17890]);
+      expect(singleDoc.listeners?.[0]?.proxy).toContain('17890-AI');
+      expect(singleDoc['sub-rules']).toBeUndefined();
+      expect(singleDoc['proxy-groups'][singleDoc['proxy-groups'].length - 1]?.name).toContain(
+        '17890-AI',
+      );
+
+      const singleSb = compileTemplate({
+        target: 'singbox',
+        mode: 'preview',
+        ir: presetIr,
+        nodes: SAMPLE_NODES,
+        queryOverrides: { multiPortPack: 'ai-isolated-single' },
+      });
+      const singleSbDoc = JSON.parse(singleSb.content) as {
+        inbounds: Array<{ tag: string; listen_port?: number }>;
+      };
+      expect(
+        singleSbDoc.inbounds.some((i) => i.tag === 'in-port-ai' && i.listen_port === 17890),
+      ).toBe(true);
+      expect(singleSbDoc.inbounds.some((i) => i.listen_port === 27890)).toBe(false);
+    }
+
+    // 3. multiPortPack: 'none' strips Tier 5 port groups & listeners from a multi-port preset
+    const stripped = compileTemplate({
+      target: 'mihomo',
+      mode: 'preview',
+      ir: OPENCLASH_MULTIPORT_TEMPLATE_IR,
+      nodes: SAMPLE_NODES,
+      queryOverrides: { multiPortPack: 'none' },
+    });
+    const strippedDoc = yaml.parse(stripped.content) as {
+      listeners?: unknown[];
+      'sub-rules'?: unknown;
+      'proxy-groups': Array<{ name: string }>;
+    };
+    expect(strippedDoc.listeners).toBeUndefined();
+    expect(strippedDoc['sub-rules']).toBeUndefined();
+    expect(strippedDoc['proxy-groups'].some((g) => g.name.includes('17890-AI'))).toBe(false);
+    expect(strippedDoc['proxy-groups'].some((g) => g.name.includes('27890纯代理'))).toBe(false);
+
+    // 4. multiPortEnabled: false still disables all portBindings even alongside multiPortPack
+    const disabled = compileTemplate({
+      target: 'mihomo',
+      mode: 'preview',
+      ir: METACUBEX_MODERN_TEMPLATE_IR,
+      nodes: SAMPLE_NODES,
+      queryOverrides: { multiPortPack: 'ai-scraper-dual', multiPortEnabled: false },
+    });
+    const disabledDoc = yaml.parse(disabled.content) as {
+      listeners?: unknown[];
+      'sub-rules'?: unknown;
+    };
+    expect(disabledDoc.listeners).toBeUndefined();
+    expect(disabledDoc['sub-rules']).toBeUndefined();
   });
 });

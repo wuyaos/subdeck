@@ -1,20 +1,38 @@
 import { describe, expect, it } from 'vitest';
 import {
+  applyMultiPortPack,
+  BLANK_TEMPLATE_IR,
+  BUILTIN_CLEANING_PRESETS,
+  BUILTIN_MULTIPORT_PACKS,
+  BUILTIN_POOL_TEMPLATES,
   BUILTIN_TEMPLATES,
   CHINA_ASN_RULE_URL,
   CustomRuleSchema,
   DiagnosticSchema,
+  DUSTINWIN_BINARY_TEMPLATE_IR,
+  DUSTINWIN_RULESET_CATALOG,
   EXCLUDE_REMARKS,
   FLAG_FRONTING_RENAME,
+  InPlaceCleaningConfigSchema,
+  METACUBEX_MODERN_TEMPLATE_IR,
+  METACUBEX_RULESET_CATALOG,
+  MULTIPORT_GROUP_IDS,
+  normalizeRenameStyle,
   OPENCLASH_APP_PROXY_TEMPLATE_IR,
   OPENCLASH_GENERAL_TEMPLATE_IR,
+  OPENCLASH_MULTIPORT_TEMPLATE_IR,
+  OPENCLASH_ROUTER_MULTIPORT_TEMPLATE_IR,
   OPENCLASH_ROUTER_TEMPLATE_IR,
   OPENCLASH_RULESET_CATALOG,
   ProxyNodeSchema,
   pickQureIcon,
+  QueryOverridesSchema,
   REGION_EMOJI_TABLE,
   RULESET_CATALOG,
   SPECIAL_EMOJI_RULES,
+  SUKKA_MINIMAL_TEMPLATE_IR,
+  SUKKA_RULESET_CATALOG,
+  type TemplateIRv1,
   TemplateIRv1Schema,
   YOUKO_EMBY_DIRECT_URL,
   YOUKO_EMBY_PROXY_URL,
@@ -22,28 +40,176 @@ import {
   YOUKO_STANDARD_TEMPLATE_IR,
 } from '../src/index';
 
+function assertGroupIdIntegrity(ir: TemplateIRv1) {
+  const groupIds = new Set<string>();
+  for (const group of ir.groups) {
+    expect(groupIds.has(group.id)).toBe(false);
+    groupIds.add(group.id);
+    expect(group.name).not.toMatch(/\s\u200D/);
+  }
+  if (ir.finalTarget.kind === 'group') {
+    expect(groupIds.has(ir.finalTarget.groupId)).toBe(true);
+  }
+  if (ir.dns.dnsProxyGroupId) {
+    expect(groupIds.has(ir.dns.dnsProxyGroupId)).toBe(true);
+  }
+  for (const group of ir.groups) {
+    if (group.dialer?.kind === 'group') {
+      expect(groupIds.has(group.dialer.groupId)).toBe(true);
+    }
+    for (const member of group.members) {
+      if (member.kind === 'group') {
+        expect(groupIds.has(member.groupId)).toBe(true);
+      }
+    }
+  }
+  const ruleSetIds = new Set(ir.ruleSets.map((rs) => rs.id));
+  for (const rs of ir.ruleSets) {
+    if (rs.target.kind === 'group') {
+      expect(groupIds.has(rs.target.groupId)).toBe(true);
+    }
+  }
+  for (const cr of ir.customRules) {
+    if (cr.target.kind === 'group') {
+      expect(groupIds.has(cr.target.groupId)).toBe(true);
+    }
+  }
+  for (const pb of ir.portBindings) {
+    if (pb.target.kind === 'group') {
+      expect(groupIds.has(pb.target.groupId)).toBe(true);
+    }
+    for (const mapping of pb.ruleMappings) {
+      if (mapping.target.kind === 'group') {
+        expect(groupIds.has(mapping.target.groupId)).toBe(true);
+      }
+      for (const rsId of mapping.ruleSetIds) {
+        expect(ruleSetIds.has(rsId)).toBe(true);
+      }
+    }
+  }
+}
+
 describe('TemplateIRv1 Built-in Presets & Group ID Integrity', () => {
-  it('validates all 7 built-in presets against TemplateIRv1Schema', () => {
-    expect(BUILTIN_TEMPLATES).toHaveLength(7);
+  it('validates all 10 built-in presets against TemplateIRv1Schema', () => {
+    expect(BUILTIN_TEMPLATES).toHaveLength(10);
     for (const preset of BUILTIN_TEMPLATES) {
       const parsed = TemplateIRv1Schema.parse(preset.ir);
       expect(parsed.schemaVersion).toBe(1);
     }
   });
 
-  it('matches exact OpenClash-Rules and Youko group & ruleset counts', () => {
-    expect(OPENCLASH_GENERAL_TEMPLATE_IR.groups).toHaveLength(28);
+  it('matches exact group & ruleset counts across all 10 built-in presets', () => {
+    expect(OPENCLASH_GENERAL_TEMPLATE_IR.groups).toHaveLength(31);
     expect(OPENCLASH_GENERAL_TEMPLATE_IR.ruleSets).toHaveLength(46);
 
-    expect(OPENCLASH_ROUTER_TEMPLATE_IR.groups).toHaveLength(27);
+    expect(OPENCLASH_ROUTER_TEMPLATE_IR.groups).toHaveLength(30);
     expect(OPENCLASH_ROUTER_TEMPLATE_IR.ruleSets).toHaveLength(40);
 
-    expect(OPENCLASH_APP_PROXY_TEMPLATE_IR.groups).toHaveLength(27);
+    expect(OPENCLASH_APP_PROXY_TEMPLATE_IR.groups).toHaveLength(30);
     expect(OPENCLASH_APP_PROXY_TEMPLATE_IR.ruleSets).toHaveLength(38);
 
-    expect(YOUKO_STANDARD_TEMPLATE_IR.groups).toHaveLength(10);
+    expect(OPENCLASH_MULTIPORT_TEMPLATE_IR.groups).toHaveLength(36);
+    expect(OPENCLASH_MULTIPORT_TEMPLATE_IR.ruleSets).toHaveLength(46);
+    expect(OPENCLASH_MULTIPORT_TEMPLATE_IR.portBindings).toHaveLength(2);
+
+    expect(OPENCLASH_ROUTER_MULTIPORT_TEMPLATE_IR.groups).toHaveLength(35);
+    expect(OPENCLASH_ROUTER_MULTIPORT_TEMPLATE_IR.ruleSets).toHaveLength(40);
+    expect(OPENCLASH_ROUTER_MULTIPORT_TEMPLATE_IR.portBindings).toHaveLength(2);
+
+    expect(YOUKO_STANDARD_TEMPLATE_IR.groups).toHaveLength(12);
     expect(YOUKO_STANDARD_TEMPLATE_IR.ruleSets).toHaveLength(YOUKO_RULESET_CATALOG.length);
     expect(YOUKO_STANDARD_TEMPLATE_IR.customRules).toHaveLength(25);
+
+    expect(METACUBEX_MODERN_TEMPLATE_IR.groups).toHaveLength(21);
+    expect(METACUBEX_MODERN_TEMPLATE_IR.ruleSets).toHaveLength(29);
+
+    expect(DUSTINWIN_BINARY_TEMPLATE_IR.groups).toHaveLength(18);
+    expect(DUSTINWIN_BINARY_TEMPLATE_IR.ruleSets).toHaveLength(12);
+
+    expect(SUKKA_MINIMAL_TEMPLATE_IR.groups).toHaveLength(18);
+    expect(SUKKA_MINIMAL_TEMPLATE_IR.ruleSets).toHaveLength(12);
+
+    expect(BLANK_TEMPLATE_IR.groups).toHaveLength(1);
+    expect(BLANK_TEMPLATE_IR.ruleSets).toHaveLength(0);
+  });
+
+  it('enforces unified 5-tier ordering and ai-us/ai-jp fallback + qualitySort', () => {
+    const core13 = [
+      'proxy',
+      'auto',
+      'manual-1',
+      'ai',
+      'ai-us',
+      'ai-jp',
+      'auto-hk',
+      'auto-tw',
+      'auto-sg',
+      'auto-jp',
+      'auto-us',
+      'auto-other',
+      'low-rate',
+    ];
+
+    for (const preset of [
+      OPENCLASH_GENERAL_TEMPLATE_IR,
+      OPENCLASH_ROUTER_TEMPLATE_IR,
+      OPENCLASH_APP_PROXY_TEMPLATE_IR,
+      OPENCLASH_MULTIPORT_TEMPLATE_IR,
+      OPENCLASH_ROUTER_MULTIPORT_TEMPLATE_IR,
+      METACUBEX_MODERN_TEMPLATE_IR,
+      DUSTINWIN_BINARY_TEMPLATE_IR,
+      SUKKA_MINIMAL_TEMPLATE_IR,
+    ]) {
+      expect(preset.groups.slice(0, core13.length).map((g) => g.id)).toEqual(core13);
+    }
+
+    // Tier 5 port groups sit at the very bottom on multiport presets
+    for (const multiport of [
+      OPENCLASH_MULTIPORT_TEMPLATE_IR,
+      OPENCLASH_ROUTER_MULTIPORT_TEMPLATE_IR,
+    ]) {
+      expect(multiport.groups.slice(-5).map((g) => g.id)).toEqual([
+        'port-17890-ai',
+        'port-17890-proxy',
+        'port-17890-scraper-jp',
+        'port-17890-scraper-nojp',
+        'direct-27890',
+      ]);
+    }
+
+    // ai-us & ai-jp use fallback + qualitySort across all 9 non-blank presets (incl. Youko)
+    for (const entry of BUILTIN_TEMPLATES) {
+      if (entry.presetKey === 'blank') continue;
+      for (const aiGroupId of ['ai-us', 'ai-jp']) {
+        const g = entry.ir.groups.find((item) => item.id === aiGroupId);
+        expect(g?.type).toBe('fallback');
+        expect(g?.qualitySort).toEqual({
+          enabled: true,
+          prioritizeResidential: true,
+          preferredChecks: ['openai', 'claude', 'gemini'],
+        });
+        expect(g?.healthCheck).toEqual({
+          intervalSec: 600,
+          timeoutMs: 5000,
+          maxFailedTimes: 3,
+        });
+      }
+    }
+
+    // Youko my-ai wires ai-us -> ai-jp -> compliant AI matcher
+    const myAi = YOUKO_STANDARD_TEMPLATE_IR.groups.find((g) => g.id === 'my-ai');
+    expect(myAi?.members[0]).toEqual({ kind: 'group', groupId: 'ai-us' });
+    expect(myAi?.members[1]).toEqual({ kind: 'group', groupId: 'ai-jp' });
+    expect(myAi?.members[2]?.kind).toBe('dynamic');
+
+    // OpenClash pt-proxy prioritizes low-rate -> proxy; manual-2 & auto-cn stay hidden for compat
+    const ptProxy = OPENCLASH_GENERAL_TEMPLATE_IR.groups.find((g) => g.id === 'pt-proxy');
+    expect(ptProxy?.members[0]).toEqual({ kind: 'group', groupId: 'low-rate' });
+    expect(ptProxy?.members[1]).toEqual({ kind: 'group', groupId: 'proxy' });
+    expect(OPENCLASH_GENERAL_TEMPLATE_IR.groups.find((g) => g.id === 'manual-2')?.hidden).toBe(
+      true,
+    );
+    expect(OPENCLASH_GENERAL_TEMPLATE_IR.groups.find((g) => g.id === 'auto-cn')?.hidden).toBe(true);
   });
 
   it('routes upstream AI agent rule sources before developer rules in every OpenClash preset', () => {
@@ -79,41 +245,7 @@ describe('TemplateIRv1 Built-in Presets & Group ID Integrity', () => {
 
   it('maintains immutable groupId integrity and strips stray post-space ZWJ', () => {
     for (const preset of BUILTIN_TEMPLATES) {
-      const ir = preset.ir;
-      const groupIds = new Set<string>();
-
-      for (const group of ir.groups) {
-        expect(groupIds.has(group.id)).toBe(false);
-        groupIds.add(group.id);
-        expect(group.name).not.toMatch(/\s\u200D/);
-      }
-
-      if (ir.finalTarget.kind === 'group') {
-        expect(groupIds.has(ir.finalTarget.groupId)).toBe(true);
-      }
-      if (ir.dns.dnsProxyGroupId) {
-        expect(groupIds.has(ir.dns.dnsProxyGroupId)).toBe(true);
-      }
-      for (const group of ir.groups) {
-        if (group.dialer?.kind === 'group') {
-          expect(groupIds.has(group.dialer.groupId)).toBe(true);
-        }
-        for (const member of group.members) {
-          if (member.kind === 'group') {
-            expect(groupIds.has(member.groupId)).toBe(true);
-          }
-        }
-      }
-      for (const rs of ir.ruleSets) {
-        if (rs.target.kind === 'group') {
-          expect(groupIds.has(rs.target.groupId)).toBe(true);
-        }
-      }
-      for (const cr of ir.customRules) {
-        if (cr.target.kind === 'group') {
-          expect(groupIds.has(cr.target.groupId)).toBe(true);
-        }
-      }
+      assertGroupIdIntegrity(preset.ir);
     }
 
     const devGroup = OPENCLASH_GENERAL_TEMPLATE_IR.groups.find((g) => g.id === 'developer');
@@ -123,10 +255,10 @@ describe('TemplateIRv1 Built-in Presets & Group ID Integrity', () => {
     expect(foldable.map((g) => g.id)).toEqual([
       'auto-hk',
       'auto-tw',
-      'auto-cn',
       'auto-sg',
       'auto-jp',
       'auto-us',
+      'auto-cn',
     ]);
     expect(foldable.every((g) => g.foldWhenWeak)).toBe(true);
     expect(
@@ -145,6 +277,114 @@ describe('TemplateIRv1 Built-in Presets & Group ID Integrity', () => {
         }
       }
     }
+  });
+});
+
+describe('Orthogonal Multi-Port Pack Composer (applyMultiPortPack)', () => {
+  it('composes ai-scraper-dual, ai-isolated-single, and none cleanly across diverse presets', () => {
+    const targets = [
+      OPENCLASH_GENERAL_TEMPLATE_IR,
+      YOUKO_STANDARD_TEMPLATE_IR,
+      METACUBEX_MODERN_TEMPLATE_IR,
+      DUSTINWIN_BINARY_TEMPLATE_IR,
+      SUKKA_MINIMAL_TEMPLATE_IR,
+      BLANK_TEMPLATE_IR,
+    ];
+
+    for (const baseIr of targets) {
+      const dual = applyMultiPortPack(baseIr, 'ai-scraper-dual');
+      expect(() => TemplateIRv1Schema.parse(dual)).not.toThrow();
+      assertGroupIdIntegrity(dual);
+      expect(dual.portBindings).toHaveLength(2);
+      expect(dual.portBindings.map((pb) => pb.port)).toEqual([17890, 27890]);
+      expect(dual.groups.slice(-5).map((g) => g.id)).toEqual([
+        'port-17890-ai',
+        'port-17890-proxy',
+        'port-17890-scraper-jp',
+        'port-17890-scraper-nojp',
+        'direct-27890',
+      ]);
+
+      const single = applyMultiPortPack(dual, 'ai-isolated-single');
+      expect(() => TemplateIRv1Schema.parse(single)).not.toThrow();
+      assertGroupIdIntegrity(single);
+      expect(single.portBindings).toHaveLength(1);
+      expect(single.portBindings[0]?.port).toBe(17890);
+      expect(single.portBindings[0]?.routingMode).toBe('direct-proxy');
+      expect(single.groups[single.groups.length - 1]?.id).toBe('port-17890-ai');
+      expect(single.groups.some((g) => g.id === 'direct-27890')).toBe(false);
+
+      const stripped = applyMultiPortPack(dual, 'none');
+      expect(() => TemplateIRv1Schema.parse(stripped)).not.toThrow();
+      assertGroupIdIntegrity(stripped);
+      expect(stripped.portBindings).toEqual([]);
+      expect(stripped.groups.some((g) => MULTIPORT_GROUP_IDS.has(g.id))).toBe(false);
+      expect(stripped.groups.map((g) => g.id)).toEqual(baseIr.groups.map((g) => g.id));
+    }
+
+    // MetaCubeX dual maps only MetaCubeX AI rulesets (not OpenClash scraper rulesets)
+    const mcxDual = applyMultiPortPack(METACUBEX_MODERN_TEMPLATE_IR, 'ai-scraper-dual');
+    const mcxAiMapping = mcxDual.portBindings[0]?.ruleMappings.find(
+      (m) => m.target.kind === 'group' && m.target.groupId === 'port-17890-ai',
+    );
+    expect(mcxAiMapping?.ruleSetIds).toContain('mcx-openai');
+    expect(mcxAiMapping?.ruleSetIds).toContain('mcx-xai');
+    expect(
+      mcxDual.portBindings[0]?.ruleMappings.some((m) => m.ruleSetIds.includes('oc-scraper-jp')),
+    ).toBe(false);
+  });
+});
+
+describe('Cleaning Presets, Rename Style Normalization, Pool Templates & Multi-Port DTOs', () => {
+  it('normalizes legacy and canonical rename styles and defaults to ai_focused', () => {
+    expect(InPlaceCleaningConfigSchema.parse({}).renameStyle).toBe('ai_focused');
+    expect(InPlaceCleaningConfigSchema.parse({ renameStyle: 'region_quality' }).renameStyle).toBe(
+      'region_quality',
+    );
+    expect(InPlaceCleaningConfigSchema.parse({ renameStyle: 'minimal' }).renameStyle).toBe(
+      'minimal',
+    );
+
+    expect(normalizeRenameStyle('minimal')).toBe('standard');
+    expect(normalizeRenameStyle('region_quality')).toBe('ai_focused');
+    expect(normalizeRenameStyle('standard')).toBe('standard');
+    expect(normalizeRenameStyle('ai_focused')).toBe('ai_focused');
+    expect(normalizeRenameStyle('geek_full')).toBe('geek_full');
+    expect(normalizeRenameStyle('raw')).toBe('raw');
+  });
+
+  it('exposes 3 cleaning presets, 4 pool templates, and 3 multi-port pack descriptors', () => {
+    expect(BUILTIN_CLEANING_PRESETS.map((p) => p.id)).toEqual(['daily', 'ai_pro', 'geek']);
+    expect(BUILTIN_CLEANING_PRESETS[0]?.config.maxRate).toBe(1.5);
+    expect(BUILTIN_CLEANING_PRESETS[1]?.config.renameStyle).toBe('ai_focused');
+    expect(BUILTIN_CLEANING_PRESETS[2]?.config.stripDeadNodes).toBe(false);
+    expect(BUILTIN_CLEANING_PRESETS[2]?.config.dedupIp).toBe(false);
+
+    expect(BUILTIN_POOL_TEMPLATES.map((t) => t.id)).toEqual([
+      'pool-all-main',
+      'pool-mobile-lite',
+      'pool-ai-isolated',
+      'pool-quality-residential',
+    ]);
+    expect(BUILTIN_POOL_TEMPLATES[2]?.spec.excludeRegions).toEqual([
+      'HK',
+      'MO',
+      'CN',
+      'RU',
+      'BY',
+      'KP',
+      'IR',
+    ]);
+    expect(BUILTIN_POOL_TEMPLATES[3]?.spec.onlyQuality).toBe(true);
+
+    expect(BUILTIN_MULTIPORT_PACKS.map((p) => p.id)).toEqual([
+      'none',
+      'ai-scraper-dual',
+      'ai-isolated-single',
+    ]);
+    expect(QueryOverridesSchema.parse({ multiPortPack: 'ai-scraper-dual' }).multiPortPack).toBe(
+      'ai-scraper-dual',
+    );
   });
 });
 
@@ -215,7 +455,7 @@ describe('Emoji Rules, Exclude Remarks, Flag-Fronting, Icon Map & Catalog', () =
     expect(pickQureIcon('Spotify')).toContain('/Spotify.png');
   });
 
-  it('validates Ruleset Catalog IDs, Loyalsoldier format fix, and Youko URLs', () => {
+  it('validates Ruleset Catalog IDs, MetaCubeX/DustinWin/Sukka additions, and Youko URLs', () => {
     const ids = new Set<string>();
     for (const entry of RULESET_CATALOG) {
       expect(entry.id).toMatch(/^[a-z0-9-]+$/);
@@ -223,6 +463,24 @@ describe('Emoji Rules, Exclude Remarks, Flag-Fronting, Icon Map & Catalog', () =
       ids.add(entry.id);
     }
     expect(OPENCLASH_RULESET_CATALOG).toHaveLength(46);
+    expect(DUSTINWIN_RULESET_CATALOG).toHaveLength(12);
+    expect(SUKKA_RULESET_CATALOG).toHaveLength(12);
+    expect(METACUBEX_RULESET_CATALOG.some((e) => e.id === 'mcx-xai')).toBe(true);
+    expect(METACUBEX_RULESET_CATALOG.some((e) => e.id === 'mcx-perplexity')).toBe(true);
+    expect(METACUBEX_RULESET_CATALOG.some((e) => e.id === 'mcx-apple-intelligence')).toBe(true);
+    expect(METACUBEX_RULESET_CATALOG.some((e) => e.id === 'mcx-bilibili')).toBe(true);
+    expect(METACUBEX_RULESET_CATALOG.some((e) => e.id === 'mcx-steam')).toBe(true);
+
+    for (const dw of DUSTINWIN_RULESET_CATALOG) {
+      expect(dw.sources.mihomo?.format).toBe('mrs');
+      expect(dw.sources.singbox?.format).toBe('binary');
+    }
+    for (const skk of SUKKA_RULESET_CATALOG) {
+      expect(skk.sources.mihomo?.format).toBe('text');
+      expect(skk.singboxApprox?.url).toContain('.srs');
+      expect(skk.sources.singbox?.format).toBe('binary');
+    }
+
     const loyal = OPENCLASH_RULESET_CATALOG.find((e) => e.id === 'loyal-applications');
     expect(loyal?.sources.mihomo?.format).toBe('yaml');
     expect(loyal?.useLiveConverter).toBe(true);
@@ -240,7 +498,7 @@ describe('Emoji Rules, Exclude Remarks, Flag-Fronting, Icon Map & Catalog', () =
 });
 
 describe('ProxyNode, IP-ASN CustomRule, and Diagnostic Schemas', () => {
-  it('supports all 9 proxy protocols and IP-ASN custom rule', () => {
+  it('supports all 10 proxy protocols and IP-ASN custom rule', () => {
     const protocols = [
       'vless',
       'vmess',

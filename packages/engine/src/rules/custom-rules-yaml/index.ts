@@ -1,6 +1,6 @@
 export {
-  parseClashRuleEntry,
   type ParsedClashRuleEntry,
+  parseClashRuleEntry,
 } from './comment-ast';
 export {
   type CustomRulesYamlParseResult,

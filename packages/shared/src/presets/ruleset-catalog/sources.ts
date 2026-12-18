@@ -11,3 +11,9 @@ export const YOUKO_EMBY_PROXY_URL =
   'https://raw.githubusercontent.com/youko-nobody/rules/main/rules/clash/emby-proxy.yaml';
 export const CHINA_ASN_RULE_URL =
   'https://raw.githubusercontent.com/Kwisma/ASN-List/refs/heads/main/country/CN/CN_ASN.yaml';
+
+export const DUSTINWIN_MIHOMO =
+  'https://github.com/DustinWin/ruleset_geodata/releases/download/mihomo-ruleset';
+export const DUSTINWIN_SINGBOX =
+  'https://github.com/DustinWin/ruleset_geodata/releases/download/sing-box-ruleset';
+export const SUKKA_RAW = 'https://ruleset.skk.moe/Clash';

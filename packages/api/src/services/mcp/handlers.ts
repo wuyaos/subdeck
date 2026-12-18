@@ -1,14 +1,18 @@
 import { validateTemplateIR } from '@subdeck/engine';
 import {
+  BUILTIN_CLEANING_PRESETS,
   type CustomRule,
   CustomRuleSchema,
   DEFAULT_PROBE_PLUGIN_IDS,
   InPlaceCleaningConfigSchema,
+  MultiPortPackIdSchema,
+  type NodeMatcher,
   type PlatformFilter,
   type PlatformRole,
   type PortBinding,
   type ProfileTarget,
   type ProxyGroupSpec,
+  ProxyGroupSpecSchema,
   type QueryOverrides,
   type RelayGroupSpec,
   RuleOrderEntrySchema,
@@ -19,6 +23,7 @@ import {
   type TargetRef,
   TargetRefSchema,
   type TemplateIRv1,
+  TemplateIRv1Schema,
   UpdateInPlaceCleaningConfigSchema,
 } from '@subdeck/shared';
 import { CreateSourceRequestSchema } from '@subdeck/shared/models';
@@ -27,13 +32,13 @@ import { ApiError } from '../../middleware/error';
 import type { AppDeps } from '../../types';
 import { parseJsonArray, parseJsonObject } from '../../utils/http';
 import { scheduleAlertEvaluation } from '../alerts/dispatch';
+import { writeAuditLog } from '../audit';
 import { exportGlobalConfigV3, importGlobalConfigV3 } from '../backup/config-v3.service';
 import { gatherNodesForCompile } from '../compile';
 import { importManualNodesFromUri, listManualNodes } from '../manual-nodes.service';
 import { inspectCleanedNodes } from '../nodes-inspect.service';
 import { createNodePool, deleteNodePool, listNodePools, updateNodePool } from '../pools.service';
 import { createDbIpCachePort } from '../probes/ip-cache';
-import { writeAuditLog } from '../audit';
 import {
   registerActiveRun,
   releaseProbeLock,
@@ -272,7 +277,12 @@ export async function executeMcpTool(
             category: 'probe',
             action: abortCtrl.signal.aborted ? 'probe.mcp.aborted' : 'probe.mcp.done',
             level: skippedDirtyWrite ? 'warn' : 'info',
-            detail: { total: results.length, alive: aliveCount, skippedDirtyWrite, plugins: pluginIds },
+            detail: {
+              total: results.length,
+              alive: aliveCount,
+              skippedDirtyWrite,
+              plugins: pluginIds,
+            },
           }).catch(() => undefined);
           scheduleAlertEvaluation(deps, 'manual_probe');
         } finally {
@@ -293,8 +303,22 @@ export async function executeMcpTool(
 
     case 'subdeck_update_cleaning': {
       const before = await inspectCleanedNodes(deps, { status: 'available', limit: 1 });
-      const patch = UpdateInPlaceCleaningConfigSchema.parse(args);
-      const merged = InPlaceCleaningConfigSchema.parse({ ...before.cleaningConfig, ...patch });
+      let baseConfig = before.cleaningConfig;
+      if (args.preset !== undefined) {
+        const presetId = typeof args.preset === 'string' ? args.preset.trim() : '';
+        const matchedPreset = BUILTIN_CLEANING_PRESETS.find((p) => p.id === presetId);
+        if (!matchedPreset) {
+          throw new ApiError(
+            400,
+            `Unknown cleaning preset: ${String(args.preset)}`,
+            'INVALID_PARAMS',
+          );
+        }
+        baseConfig = matchedPreset.config;
+      }
+      const { preset: _preset, ...fieldArgs } = args;
+      const patch = UpdateInPlaceCleaningConfigSchema.parse(fieldArgs);
+      const merged = InPlaceCleaningConfigSchema.parse({ ...baseConfig, ...patch });
       const now = Date.now();
       await store.settings.saveCleaningConfig(merged, now);
       const after = await inspectCleanedNodes(deps, { status: 'available', limit: 1 });
@@ -320,7 +344,9 @@ export async function executeMcpTool(
           manualNodeIds: Array.isArray(args.manualNodeIds) ? (args.manualNodeIds as string[]) : [],
           onlyQuality: Boolean(args.onlyQuality),
           regions: Array.isArray(args.regions) ? (args.regions as string[]) : [],
-          excludeRegions: Array.isArray(args.excludeRegions) ? (args.excludeRegions as string[]) : [],
+          excludeRegions: Array.isArray(args.excludeRegions)
+            ? (args.excludeRegions as string[])
+            : [],
           sortOrder: 0,
         });
       }
@@ -450,63 +476,177 @@ export async function executeMcpTool(
 
           const hasMatcherPatch =
             args.regions !== undefined ||
+            args.excludeRegions !== undefined ||
+            args.keywords !== undefined ||
+            args.excludeKeywords !== undefined ||
+            args.maxMultiplier !== undefined ||
+            args.onlyAlive !== undefined ||
+            args.excludeCfBlocked !== undefined ||
+            args.excludeCnRedirect !== undefined ||
+            args.maxFraudScore !== undefined ||
+            args.ispTypes !== undefined ||
+            args.requireChecks !== undefined ||
+            args.requireAnyCheck !== undefined ||
             args.requireAi !== undefined ||
-            args.requireResi !== undefined;
+            args.requireResi !== undefined ||
+            args.preferActualRegion !== undefined ||
+            args.minSurvivingNodes !== undefined;
 
-          let nextMembers: ProxyGroupSpec['members'];
-          if (existing && !hasMatcherPatch) {
-            // Preserve existing static/group/builtin/dynamic members when only updating name or type
-            nextMembers = existing.members;
-          } else {
-            const regions = Array.isArray(args.regions)
-              ? args.regions.filter((r): r is string => typeof r === 'string')
+          const hasMemberGroupIds = Array.isArray(args.memberGroupIds);
+
+          const filterNonEmptyStrings = (val: unknown): string[] | undefined =>
+            Array.isArray(val)
+              ? val
+                  .filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
+                  .map((s) => s.trim())
               : undefined;
-            const buildDynamicMatcher = (
-              prev?: Extract<ProxyGroupSpec['members'][number], { kind: 'dynamic' }>['matcher'],
-            ): Extract<ProxyGroupSpec['members'][number], { kind: 'dynamic' }>['matcher'] => {
-              const nextRegions = regions ?? prev?.regions ?? [];
-              const nextMatcher: Extract<ProxyGroupSpec['members'][number], { kind: 'dynamic' }>['matcher'] =
-                {
-                  includeAll: regions !== undefined ? nextRegions.length === 0 : (prev?.includeAll ?? nextRegions.length === 0),
-                  regions: nextRegions,
-                  excludeRegions: prev?.excludeRegions ?? [],
-                  keywords: prev?.keywords ?? [],
-                  excludeKeywords: prev?.excludeKeywords ?? [],
-                  sourceIds: prev?.sourceIds ?? [],
-                  protocols: prev?.protocols ?? [],
-                  ...(prev?.rawRegex ? { rawRegex: prev.rawRegex } : {}),
-                  ...(prev?.rawExcludeRegex ? { rawExcludeRegex: prev.rawExcludeRegex } : {}),
-                  ...(prev?.requireAnyCheck ? { requireAnyCheck: prev.requireAnyCheck } : {}),
-                  ...(prev?.ispTypes ? { ispTypes: prev.ispTypes } : {}),
-                };
-              if (args.requireAi === true) {
-                nextMatcher.requireAnyCheck = ['openai', 'claude', 'gemini'];
-              } else if (args.requireAi === false) {
-                delete nextMatcher.requireAnyCheck;
-              }
-              if (args.requireResi === true) {
-                nextMatcher.ispTypes = ['residential'];
-              } else if (args.requireResi === false) {
-                delete nextMatcher.ispTypes;
-              }
-              return nextMatcher;
+
+          const regions = filterNonEmptyStrings(args.regions);
+          const excludeRegions = filterNonEmptyStrings(args.excludeRegions);
+          const keywords = filterNonEmptyStrings(args.keywords);
+          const excludeKeywords = filterNonEmptyStrings(args.excludeKeywords);
+          const requireChecks = filterNonEmptyStrings(args.requireChecks);
+          const requireAnyCheck = filterNonEmptyStrings(args.requireAnyCheck);
+          const rawIspTypes = filterNonEmptyStrings(args.ispTypes);
+
+          const buildDynamicMatcher = (prev?: NodeMatcher): NodeMatcher => {
+            const nextRegions = regions ?? prev?.regions ?? [];
+            const nextMatcher: NodeMatcher = {
+              ...(prev ? structuredClone(prev) : {}),
+              includeAll:
+                regions !== undefined
+                  ? nextRegions.length === 0
+                  : (prev?.includeAll ?? nextRegions.length === 0),
+              regions: nextRegions,
+              excludeRegions: excludeRegions ?? prev?.excludeRegions ?? [],
+              keywords: keywords ?? prev?.keywords ?? [],
+              excludeKeywords: excludeKeywords ?? prev?.excludeKeywords ?? [],
+              sourceIds: prev?.sourceIds ?? [],
+              protocols: prev?.protocols ?? [],
             };
 
-            if (existing) {
-              const dynIdx = existing.members.findIndex((m) => m.kind === 'dynamic');
-              if (dynIdx >= 0) {
-                const dynMember = existing.members[dynIdx];
-                nextMembers = existing.members.map((m, i) =>
-                  i === dynIdx && dynMember?.kind === 'dynamic'
-                    ? { kind: 'dynamic', matcher: buildDynamicMatcher(dynMember.matcher) }
-                    : m,
-                );
-              } else {
-                nextMembers = [...existing.members, { kind: 'dynamic', matcher: buildDynamicMatcher() }];
-              }
-            } else {
-              nextMembers = [{ kind: 'dynamic', matcher: buildDynamicMatcher() }];
+            if (args.maxMultiplier === null) {
+              delete nextMatcher.maxMultiplier;
+            } else if (typeof args.maxMultiplier === 'number') {
+              nextMatcher.maxMultiplier = args.maxMultiplier;
             }
+
+            if (typeof args.onlyAlive === 'boolean') {
+              nextMatcher.onlyAlive = args.onlyAlive;
+            }
+            if (typeof args.excludeCfBlocked === 'boolean') {
+              nextMatcher.excludeCfBlocked = args.excludeCfBlocked;
+            }
+            if (typeof args.excludeCnRedirect === 'boolean') {
+              nextMatcher.excludeCnRedirect = args.excludeCnRedirect;
+            }
+
+            if (args.maxFraudScore === null) {
+              delete nextMatcher.maxFraudScore;
+            } else if (typeof args.maxFraudScore === 'number') {
+              nextMatcher.maxFraudScore = args.maxFraudScore;
+            }
+
+            if (rawIspTypes !== undefined) {
+              if (rawIspTypes.length > 0) {
+                nextMatcher.ispTypes = rawIspTypes as NonNullable<NodeMatcher['ispTypes']>;
+              } else {
+                delete nextMatcher.ispTypes;
+              }
+            } else if (args.requireResi === true) {
+              nextMatcher.ispTypes = ['residential'];
+            } else if (args.requireResi === false) {
+              delete nextMatcher.ispTypes;
+            }
+
+            if (requireChecks !== undefined) {
+              if (requireChecks.length > 0) {
+                nextMatcher.requireChecks = requireChecks;
+              } else {
+                delete nextMatcher.requireChecks;
+              }
+            }
+
+            if (requireAnyCheck !== undefined) {
+              if (requireAnyCheck.length > 0) {
+                nextMatcher.requireAnyCheck = requireAnyCheck;
+              } else {
+                delete nextMatcher.requireAnyCheck;
+              }
+            } else if (args.requireAi === true) {
+              nextMatcher.requireAnyCheck = ['openai', 'claude', 'gemini'];
+            } else if (args.requireAi === false) {
+              delete nextMatcher.requireAnyCheck;
+            }
+
+            if (typeof args.preferActualRegion === 'boolean') {
+              nextMatcher.preferActualRegion = args.preferActualRegion;
+            }
+
+            if (args.minSurvivingNodes === null) {
+              delete nextMatcher.minSurvivingNodes;
+            } else if (typeof args.minSurvivingNodes === 'number') {
+              nextMatcher.minSurvivingNodes = args.minSurvivingNodes;
+            }
+
+            return nextMatcher;
+          };
+
+          let nextMembers: ProxyGroupSpec['members'];
+          if (hasMemberGroupIds) {
+            const memberGroupIds = filterNonEmptyStrings(args.memberGroupIds) ?? [];
+            const groupRefs: ProxyGroupSpec['members'] = memberGroupIds.map((groupId) => ({
+              kind: 'group',
+              groupId,
+            }));
+            if (hasMatcherPatch) {
+              const existingDyn = existing?.members.find((m) => m.kind === 'dynamic');
+              nextMembers = [
+                ...groupRefs,
+                {
+                  kind: 'dynamic',
+                  matcher: buildDynamicMatcher(
+                    existingDyn?.kind === 'dynamic' ? existingDyn.matcher : undefined,
+                  ),
+                },
+              ];
+            } else {
+              nextMembers = groupRefs;
+            }
+          } else if (existing && !hasMatcherPatch) {
+            // Preserve existing static/group/builtin/dynamic members when only updating name, type, qualitySort, or healthCheck
+            nextMembers = existing.members;
+          } else if (existing) {
+            const dynIdx = existing.members.findIndex((m) => m.kind === 'dynamic');
+            if (dynIdx >= 0) {
+              const dynMember = existing.members[dynIdx];
+              nextMembers = existing.members.map((m, i) =>
+                i === dynIdx && dynMember?.kind === 'dynamic'
+                  ? { kind: 'dynamic', matcher: buildDynamicMatcher(dynMember.matcher) }
+                  : m,
+              );
+            } else {
+              nextMembers = [
+                ...existing.members,
+                { kind: 'dynamic', matcher: buildDynamicMatcher() },
+              ];
+            }
+          } else {
+            nextMembers = [{ kind: 'dynamic', matcher: buildDynamicMatcher() }];
+          }
+
+          let nextQualitySort: ProxyGroupSpec['qualitySort'] = existing?.qualitySort;
+          if (args.qualitySort === null) {
+            nextQualitySort = undefined;
+          } else if (args.qualitySort !== undefined) {
+            nextQualitySort = ProxyGroupSpecSchema.shape.qualitySort.parse(args.qualitySort);
+          }
+
+          let nextHealthCheck: ProxyGroupSpec['healthCheck'] = existing?.healthCheck;
+          if (args.healthCheck === null) {
+            nextHealthCheck = undefined;
+          } else if (args.healthCheck !== undefined) {
+            nextHealthCheck = ProxyGroupSpecSchema.shape.healthCheck.parse(args.healthCheck);
           }
 
           const spec: ProxyGroupSpec = {
@@ -515,13 +655,18 @@ export async function executeMcpTool(
               typeof args.name === 'string' && args.name.trim()
                 ? args.name.trim()
                 : (existing?.name ?? slotId),
+            ...(existing?.plainName !== undefined ? { plainName: existing.plainName } : {}),
             type: groupType,
+            ...(existing?.strategy !== undefined ? { strategy: existing.strategy } : {}),
+            ...(existing?.icon !== undefined ? { icon: existing.icon } : {}),
             hidden: existing?.hidden ?? false,
             members: nextMembers,
             dialer: existing?.dialer ?? null,
             foldWhenWeak: existing?.foldWhenWeak ?? false,
             isFoldableRegionGroup: existing?.isFoldableRegionGroup ?? false,
             isFallbackOtherGroup: existing?.isFallbackOtherGroup ?? false,
+            ...(nextQualitySort !== undefined ? { qualitySort: nextQualitySort } : {}),
+            ...(nextHealthCheck !== undefined ? { healthCheck: nextHealthCheck } : {}),
           };
           if (existingIdx >= 0) nextIr.groups[existingIdx] = spec;
           else nextIr.groups.push(spec);
@@ -530,7 +675,8 @@ export async function executeMcpTool(
         throw new ApiError(400, `Unsupported slot action: ${action}`, 'INVALID_PARAMS');
       }
 
-      const validation = validateTemplateIR(nextIr);
+      const parsedIr = TemplateIRv1Schema.parse(nextIr);
+      const validation = validateTemplateIR(parsedIr);
       if (!validation.valid) {
         throw new ApiError(400, 'Strategy DAG/schema validation failed', 'TEMPLATE_INVALID', {
           diagnostics: validation.diagnostics,
@@ -539,7 +685,7 @@ export async function executeMcpTool(
 
       const updated = await updateTemplate(deps, schemeId, {
         revision: detail.revision,
-        ir: nextIr,
+        ir: parsedIr,
       });
       return {
         schemeId: updated.id,
@@ -572,7 +718,11 @@ export async function executeMcpTool(
             ...(typeof args.enabled === 'boolean' ? { enabled: args.enabled } : {}),
             ...(typeof args.noResolve === 'boolean' ? { noResolve: args.noResolve } : {}),
             ...(Array.isArray(args.excludedItems)
-              ? { excludedItems: args.excludedItems.filter((x): x is string => typeof x === 'string') }
+              ? {
+                  excludedItems: args.excludedItems.filter(
+                    (x): x is string => typeof x === 'string',
+                  ),
+                }
               : {}),
             ...(args.excludeTarget
               ? { excludeTarget: TargetRefSchema.parse(args.excludeTarget) }
@@ -586,11 +736,17 @@ export async function executeMcpTool(
             const base = toRuleSetBinding(catalogEntry, targetOverride);
             newBinding = RuleSetBindingSchema.parse({
               ...base,
-              ...(typeof args.name === 'string' && args.name.trim() ? { name: args.name.trim() } : {}),
+              ...(typeof args.name === 'string' && args.name.trim()
+                ? { name: args.name.trim() }
+                : {}),
               ...(typeof args.enabled === 'boolean' ? { enabled: args.enabled } : {}),
               ...(typeof args.noResolve === 'boolean' ? { noResolve: args.noResolve } : {}),
               ...(Array.isArray(args.excludedItems)
-                ? { excludedItems: args.excludedItems.filter((x): x is string => typeof x === 'string') }
+                ? {
+                    excludedItems: args.excludedItems.filter(
+                      (x): x is string => typeof x === 'string',
+                    ),
+                  }
                 : {}),
               ...(args.excludeTarget
                 ? { excludeTarget: TargetRefSchema.parse(args.excludeTarget) }
@@ -897,6 +1053,17 @@ export async function executeMcpTool(
 
     case 'subdeck_upsert_output': {
       const action = requireString(args, 'action');
+      const parsedMultiPortPack =
+        args.multiPortPack !== undefined
+          ? MultiPortPackIdSchema.safeParse(args.multiPortPack)
+          : undefined;
+      if (parsedMultiPortPack && !parsedMultiPortPack.success) {
+        throw new ApiError(
+          400,
+          `Invalid multiPortPack: ${String(args.multiPortPack)}`,
+          'INVALID_PARAMS',
+        );
+      }
       const overridesPatch: QueryOverrides = {
         ...(args.dnsMode === 'fake-ip' || args.dnsMode === 'redir-host'
           ? { dnsMode: args.dnsMode }
@@ -905,6 +1072,7 @@ export async function executeMcpTool(
         ...(typeof args.multiPortEnabled === 'boolean'
           ? { multiPortEnabled: args.multiPortEnabled }
           : {}),
+        ...(parsedMultiPortPack?.success ? { multiPortPack: parsedMultiPortPack.data } : {}),
       };
 
       if (action === 'create') {
@@ -1008,5 +1176,3 @@ export async function executeMcpTool(
       throw new ApiError(404, `Unknown MCP tool: ${toolName}`, 'UNKNOWN_TOOL');
   }
 }
-
-

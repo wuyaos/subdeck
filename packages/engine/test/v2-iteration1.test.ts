@@ -448,9 +448,10 @@ describe('Iteration 1: Clean-Badges Stable Slot Rename & P1 Sanitization', () =>
     };
 
     const res = runNodePipeline(SAMPLE_NODES, baseIr.nodePipeline);
-    expect(res.nodes[0]?.name).toBe('🇯🇵 花云·日本 01 · 0.5x · IEPL · 原生');
+    // Only line-craft tags (IEPL, BGP) are extracted; airport marketing words (原生, 家宽) are ignored
+    expect(res.nodes[0]?.name).toBe('🇯🇵 花云·日本 01 · 0.5x · IEPL');
     expect(res.nodes[1]?.name).toBe('🇯🇵 花云·日本 02 · BGP');
-    expect(res.nodes[2]?.name).toBe('🇯🇵 Yue·日本 01 · 2x · 家宽');
+    expect(res.nodes[2]?.name).toBe('🇯🇵 Yue·日本 01 · 2x');
     // Manual node preserves hand-written name + adds missing flag
     expect(res.nodes[3]?.name).toBe('🇯🇵 My-Home-VPS,Tokyo=01');
     // P1 sanitization replaces `,` and `=`

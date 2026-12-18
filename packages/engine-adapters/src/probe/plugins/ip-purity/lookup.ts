@@ -9,11 +9,44 @@ export interface IpPurityResult {
   provider: string;
 }
 
-const IP_CACHE_TTL_MS = 7 * 24 * 60 * 60_000;
+export const IP_CACHE_TTL_MS = 7 * 24 * 60 * 60_000;
+export const IP_CACHE_DEGRADED_TTL_MS = 12 * 60 * 60_000;
+
+function readEnv(key: string): string {
+  if (typeof globalThis === 'undefined') return '';
+  const env = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process
+    ?.env;
+  return (env?.[key] ?? '').trim();
+}
+
+async function lookupRipeStatCountry(
+  cleanIp: string,
+  fetchFn: typeof fetch,
+): Promise<string | null> {
+  try {
+    const res = await fetchFn(
+      `https://stat.ripe.net/data/rir-stats-country/data.json?resource=${encodeURIComponent(cleanIp)}`,
+      { signal: AbortSignal.timeout(3000) },
+    );
+    if (!res.ok) return null;
+    const json = (await res.json()) as {
+      data?: { located_resources?: Array<{ location?: string }> };
+    };
+    const loc = json.data?.located_resources?.[0]?.location?.trim().toUpperCase();
+    if (loc && /^[A-Z]{2}$/.test(loc)) {
+      return loc;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
 
 /**
- * Lookup IP purity (country / residential ISP / native / fraudScore) with 7-day `ip_cache`
- * and 4-source free API failover (`ipapi.is` -> `proxycheck.io` -> `iplocate.io` -> `ipdata.co`).
+ * Lookup IP purity (country / residential ISP / native / fraudScore) with two-tier `ip_cache`
+ * (7d complete / 12h degraded) and 5-level free API failover
+ * (`iplocate.io` -> `ipapi.is` -> `proxycheck.io` -> `ipquery.io` -> `ipdata.co`/`ipwho.is`),
+ * plus RIPEstat `rir-stats-country` supplement when `isNative` is unknown.
  * ip_cache 通过 `IpCachePort` 注入（实现由宿主提供，本包不依赖 db 包）。
  */
 export async function lookupIpPurityWithCache(
@@ -41,9 +74,67 @@ export async function lookupIpPurityWithCache(
 
   const providers: Array<{ name: string; run: () => Promise<IpPurityResult | null> }> = [
     {
+      name: 'iplocate.io',
+      async run() {
+        const apiKey = readEnv('IPLOCATE_API_KEY');
+        const url = apiKey
+          ? `https://www.iplocate.io/api/lookup/${encodeURIComponent(cleanIp)}?apikey=${encodeURIComponent(apiKey)}`
+          : `https://www.iplocate.io/api/lookup/${encodeURIComponent(cleanIp)}`;
+        const res = await fetchFn(url, {
+          signal: lookupTimeoutSignal(),
+        });
+        if (!res.ok) return null;
+        const data = (await res.json()) as {
+          country_code?: string;
+          asn?: { country_code?: string; type?: string };
+          company?: { country_code?: string; type?: string };
+          privacy?: {
+            is_hosting?: boolean;
+            is_proxy?: boolean;
+            is_vpn?: boolean;
+            is_abuser?: boolean;
+          };
+          error?: string;
+        };
+        if (data.error) return null;
+        const country = data.country_code?.trim().toUpperCase() || null;
+        const regCountry =
+          (data.asn?.country_code?.trim() || data.company?.country_code?.trim())?.toUpperCase() ||
+          null;
+        const isNative = country && regCountry ? country === regCountry : null;
+        const companyType = (data.company?.type ?? '').toLowerCase();
+        const asnType = (data.asn?.type ?? '').toLowerCase();
+        const isHosting = Boolean(data.privacy?.is_hosting) || companyType === 'hosting';
+        const ispType: IspType = isHosting
+          ? 'hosting'
+          : companyType === 'business' || asnType === 'business'
+            ? 'business'
+            : companyType === 'isp' || asnType === 'isp' || data.privacy?.is_hosting === false
+              ? 'residential'
+              : 'hosting';
+        const fraudScore = Math.min(
+          100,
+          (isHosting ? 35 : 5) +
+            (data.privacy?.is_proxy || data.privacy?.is_vpn ? 25 : 0) +
+            (data.privacy?.is_abuser ? 30 : 0),
+        );
+        return {
+          country,
+          ispType,
+          isNative,
+          fraudScore,
+          provider: 'iplocate.io',
+        };
+      },
+    },
+    {
       name: 'ipapi.is',
       async run() {
-        const res = await fetchFn(`https://api.ipapi.is/?q=${encodeURIComponent(cleanIp)}`, {
+        const apiKey = readEnv('IPAPI_IS_KEY');
+        const url = apiKey
+          ? `https://api.ipapi.is/?q=${encodeURIComponent(cleanIp)}&key=${encodeURIComponent(apiKey)}`
+          : `https://api.ipapi.is/?q=${encodeURIComponent(cleanIp)}`;
+        const res = await fetchFn(url, {
           signal: lookupTimeoutSignal(),
         });
         if (!res.ok) return null;
@@ -107,41 +198,49 @@ export async function lookupIpPurityWithCache(
       },
     },
     {
-      name: 'iplocate.io',
+      name: 'ipquery.io',
       async run() {
-        const res = await fetchFn(
-          `https://www.iplocate.io/api/lookup/${encodeURIComponent(cleanIp)}`,
-          {
-            signal: lookupTimeoutSignal(),
-          },
-        );
+        const res = await fetchFn(`https://api.ipquery.io/${encodeURIComponent(cleanIp)}`, {
+          signal: lookupTimeoutSignal(),
+        });
         if (!res.ok) return null;
         const data = (await res.json()) as {
-          country_code?: string;
-          privacy?: { is_hosting?: boolean; is_proxy?: boolean; is_vpn?: boolean };
+          location?: { country_code?: string };
+          risk?: {
+            is_datacenter?: boolean;
+            is_vpn?: boolean;
+            is_proxy?: boolean;
+            is_mobile?: boolean;
+            risk_score?: number;
+          };
         };
-        const ispType: IspType = data.privacy?.is_hosting ? 'hosting' : 'residential';
+        const country = data.location?.country_code?.trim().toUpperCase() || null;
+        const ispType: IspType = data.risk?.is_datacenter
+          ? 'hosting'
+          : data.risk?.is_mobile
+            ? 'mobile'
+            : 'residential';
         const fraudScore =
-          (data.privacy?.is_hosting ? 30 : 5) +
-          (data.privacy?.is_proxy || data.privacy?.is_vpn ? 25 : 0);
+          typeof data.risk?.risk_score === 'number' && data.risk.risk_score > 0
+            ? Math.min(100, data.risk.risk_score)
+            : Math.min(
+                100,
+                (data.risk?.is_datacenter ? 35 : 5) +
+                  (data.risk?.is_vpn || data.risk?.is_proxy ? 25 : 0),
+              );
         return {
-          country: data.country_code?.toUpperCase() ?? null,
+          country,
           ispType,
           isNative: null,
-          fraudScore: Math.min(100, fraudScore),
-          provider: 'iplocate.io',
+          fraudScore,
+          provider: 'ipquery.io',
         };
       },
     },
     {
       name: 'ipdata.co',
       async run() {
-        const apiKey =
-          typeof globalThis !== 'undefined' &&
-          (
-            (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env
-              ?.IPDATA_API_KEY ?? ''
-          ).trim();
+        const apiKey = readEnv('IPDATA_API_KEY');
         if (apiKey) {
           const res = await fetchFn(
             `https://api.ipdata.co/${encodeURIComponent(cleanIp)}?api-key=${encodeURIComponent(apiKey)}`,
@@ -174,7 +273,7 @@ export async function lookupIpPurityWithCache(
             };
           }
         }
-        // Keyless 4th failover source (ipwho.is)
+        // Keyless 5th failover source (ipwho.is)
         const res = await fetchFn(`https://ipwho.is/${encodeURIComponent(cleanIp)}`, {
           signal: lookupTimeoutSignal(),
         });
@@ -205,13 +304,23 @@ export async function lookupIpPurityWithCache(
     try {
       const result = await p.run();
       if (result) {
+        if (result.country && result.isNative === null) {
+          const ripeCountry = await lookupRipeStatCountry(cleanIp, fetchFn);
+          if (ripeCountry) {
+            result.isNative = result.country.toUpperCase() === ripeCountry;
+          }
+        }
+        const ttlMs =
+          result.isNative !== null && result.fraudScore !== null
+            ? IP_CACHE_TTL_MS
+            : IP_CACHE_DEGRADED_TTL_MS;
         await ipCache.put(cleanIp, {
           country: result.country,
           ispType: result.ispType,
           isNative: result.isNative,
           fraudScore: result.fraudScore,
           provider: result.provider,
-          expiresAt: now + IP_CACHE_TTL_MS,
+          expiresAt: now + ttlMs,
         });
         return result;
       }

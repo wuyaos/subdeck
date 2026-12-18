@@ -21,7 +21,9 @@ proxies:
     password: secret-password-1
 `;
 
-async function setupMcpEnv(options: { runtime?: 'node' | 'cloudflare-workers'; probeAdapter?: ProbeAdapter } = {}) {
+async function setupMcpEnv(
+  options: { runtime?: 'node' | 'cloudflare-workers'; probeAdapter?: ProbeAdapter } = {},
+) {
   const dbRuntime = createLocalDbRuntime({ dbPath: ':memory:', autoMigrate: true });
   await seedBuiltinTemplates(dbRuntime);
   const app = createApp({
@@ -138,9 +140,9 @@ describe('V3 Stage 3: Dual-Runtime Global MCP Server (18 tools)', () => {
       // Valid Bearer token -> initialize & tools/list (18)
       const initRes = await callMcp('initialize');
       expect(initRes.status).toBe(200);
-      expect((initRes.body as { result: { serverInfo: { name: string } } }).result.serverInfo.name).toBe(
-        'subdeck-mcp',
-      );
+      expect(
+        (initRes.body as { result: { serverInfo: { name: string } } }).result.serverInfo.name,
+      ).toBe('subdeck-mcp');
 
       const listRes = await callMcp('tools/list');
       expect((listRes.body as { result: { tools: unknown[] } }).result.tools).toHaveLength(18);
@@ -151,14 +153,19 @@ describe('V3 Stage 3: Dual-Runtime Global MCP Server (18 tools)', () => {
         arguments: {},
       });
       expect(overviewRes.status).toBe(200);
-      expect((overviewRes.body as { result: { structuredContent: { counts: { strategies: number } } } }).result.structuredContent.counts.strategies).toBeGreaterThan(0);
+      expect(
+        (overviewRes.body as { result: { structuredContent: { counts: { strategies: number } } } })
+          .result.structuredContent.counts.strategies,
+      ).toBeGreaterThan(0);
 
       // WRITE tool with domain off -> JSON-RPC -32003
       const deniedNodes = await callMcp('tools/call', {
         name: 'subdeck_update_cleaning',
         arguments: { maxRate: 2 },
       });
-      expect((deniedNodes.body as { error: { code: number; message: string } }).error.code).toBe(-32003);
+      expect((deniedNodes.body as { error: { code: number; message: string } }).error.code).toBe(
+        -32003,
+      );
       expect((deniedNodes.body as { error: { message: string } }).error.message).toContain('nodes');
 
       const deniedStrat = await callMcp('tools/call', {
@@ -259,9 +266,8 @@ describe('V3 Stage 3: Dual-Runtime Global MCP Server (18 tools)', () => {
         name: 'subdeck_update_cleaning',
         arguments: { maxRate: 3.5, stripInfoNodes: false },
       });
-      const snapId = (
-        mutClean.body as { result: { structuredContent: { snapshotId: string } } }
-      ).result.structuredContent.snapshotId;
+      const snapId = (mutClean.body as { result: { structuredContent: { snapshotId: string } } })
+        .result.structuredContent.snapshotId;
       expect(snapId).toBeTruthy();
 
       // Rotate profile token AFTER snapshot #1 (simulating compromised-token rotation)
@@ -283,9 +289,10 @@ describe('V3 Stage 3: Dual-Runtime Global MCP Server (18 tools)', () => {
         name: 'subdeck_rollback_snapshot',
         arguments: { action: 'rollback', snapshotId: snapId },
       });
-      expect((rbRes.body as { result: { structuredContent: { ok: boolean } } }).result.structuredContent.ok).toBe(
-        true,
-      );
+      expect(
+        (rbRes.body as { result: { structuredContent: { ok: boolean } } }).result.structuredContent
+          .ok,
+      ).toBe(true);
 
       // Verify cleaning_config and profile name were restored...
       const cleanAfter = (await (
@@ -344,9 +351,8 @@ describe('V3 Stage 3: Dual-Runtime Global MCP Server (18 tools)', () => {
         name: 'subdeck_sync_and_probe',
         arguments: { runProbe: true },
       });
-      const nodeData = (
-        nodeSync.body as { result: { structuredContent: { probeStatus: string } } }
-      ).result.structuredContent;
+      const nodeData = (nodeSync.body as { result: { structuredContent: { probeStatus: string } } })
+        .result.structuredContent;
       expect(nodeData.probeStatus).toBe('started');
     } finally {
       nodeEnv.dbRuntime.close?.();
@@ -398,10 +404,14 @@ describe('V3 Stage 3: Dual-Runtime Global MCP Server (18 tools)', () => {
       });
       const exported = (
         expRes.body as {
-          result: { structuredContent: { systemSettings: { probe_config: { alertWebhookUrl: string } } } };
+          result: {
+            structuredContent: { systemSettings: { probe_config: { alertWebhookUrl: string } } };
+          };
         }
       ).result.structuredContent;
-      expect(exported.systemSettings.probe_config.alertWebhookUrl).toBe(REDACTED_SECRET_PLACEHOLDER);
+      expect(exported.systemSettings.probe_config.alertWebhookUrl).toBe(
+        REDACTED_SECRET_PLACEHOLDER,
+      );
 
       // Add a source so probe has real targets
       await env.app.request('/api/sources', {
@@ -469,9 +479,13 @@ describe('V3 Stage 3: Dual-Runtime Global MCP Server (18 tools)', () => {
 
       // P1 #4a: Renaming an existing select group preserves its existing members and type
       const beforeTpl = (await (
-        await env.app.request('/api/templates/builtin-youko-standard', { headers: env.adminHeaders })
+        await env.app.request('/api/templates/builtin-youko-standard', {
+          headers: env.adminHeaders,
+        })
       ).json()) as { ir: { groups: Array<{ id: string; type: string; members: unknown[] }> } };
-      const targetGroup = beforeTpl.ir.groups.find((g) => g.type === 'select' && g.members.length > 0);
+      const targetGroup = beforeTpl.ir.groups.find(
+        (g) => g.type === 'select' && g.members.length > 0,
+      );
       expect(targetGroup).toBeDefined();
       if (!targetGroup) throw new Error('Expected a non-empty select group');
 
@@ -487,8 +501,12 @@ describe('V3 Stage 3: Dual-Runtime Global MCP Server (18 tools)', () => {
       expect((renameGroupRes.body as { result: { isError?: boolean } }).result.isError).toBeFalsy();
 
       const afterRenameTpl = (await (
-        await env.app.request('/api/templates/builtin-youko-standard', { headers: env.adminHeaders })
-      ).json()) as { ir: { groups: Array<{ id: string; name: string; type: string; members: unknown[] }> } };
+        await env.app.request('/api/templates/builtin-youko-standard', {
+          headers: env.adminHeaders,
+        })
+      ).json()) as {
+        ir: { groups: Array<{ id: string; name: string; type: string; members: unknown[] }> };
+      };
       const renamedGroup = afterRenameTpl.ir.groups.find((g) => g.id === targetGroup.id);
       expect(renamedGroup?.name).toBe('Renamed Without Losing Members');
       expect(renamedGroup?.type).toBe(targetGroup.type);
@@ -553,7 +571,9 @@ describe('V3 Stage 3: Dual-Runtime Global MCP Server (18 tools)', () => {
       expect((addCatRes.body as { result: { isError?: boolean } }).result.isError).toBeFalsy();
       const clonedDetail = (await (
         await env.app.request(`/api/templates/${newTplId}`, { headers: env.adminHeaders })
-      ).json()) as { ir: { ruleSets: Array<{ id: string; sources: { mihomo?: { url: string } } }> } };
+      ).json()) as {
+        ir: { ruleSets: Array<{ id: string; sources: { mihomo?: { url: string } } }> };
+      };
       const addedRs = clonedDetail.ir.ruleSets.find((r) => r.id === 'youko-bm-telegram');
       expect(addedRs?.sources.mihomo?.url).toContain('Telegram.yaml');
 
@@ -578,10 +598,287 @@ describe('V3 Stage 3: Dual-Runtime Global MCP Server (18 tools)', () => {
       });
       expect((rbRes.body as { result: { isError?: boolean } }).result.isError).toBeFalsy();
 
-      const tplGone = await env.app.request(`/api/templates/${newTplId}`, { headers: env.adminHeaders });
+      const tplGone = await env.app.request(`/api/templates/${newTplId}`, {
+        headers: env.adminHeaders,
+      });
       expect(tplGone.status).toBe(404);
-      const profGone = await env.app.request(`/api/profiles/${newProfId}`, { headers: env.adminHeaders });
+      const profGone = await env.app.request(`/api/profiles/${newProfId}`, {
+        headers: env.adminHeaders,
+      });
       expect(profGone.status).toBe(404);
+    } finally {
+      env.dbRuntime.close?.();
+    }
+  });
+
+  it('round-trips advanced policy slot matcher, qualitySort, healthCheck, orthogonal multiPortPack outputs, and cleaning presets', async () => {
+    const env = await setupMcpEnv();
+    try {
+      await env.app.request('/api/mcp/settings', {
+        method: 'PATCH',
+        headers: env.adminHeaders,
+        body: JSON.stringify({
+          enabled: true,
+          writeNodesAndPools: true,
+          writeStrategies: true,
+          writeOutputsAndSys: true,
+          autoSnapshotOnWrite: true,
+        }),
+      });
+
+      // 1. subdeck_upsert_policy_slot: round-trip all advanced matcher fields + qualitySort + healthCheck
+      const upsertSlot = await env.callMcp('tools/call', {
+        name: 'subdeck_upsert_policy_slot',
+        arguments: {
+          schemeId: 'builtin-youko-standard',
+          action: 'upsert',
+          slotId: 'ai-quality-custom',
+          name: 'AI Pure Custom',
+          groupType: 'fallback',
+          regions: ['US', 'JP'],
+          excludeRegions: ['HK', 'CN'],
+          keywords: ['IEPL'],
+          excludeKeywords: ['测试', '倍率'],
+          maxMultiplier: 1.5,
+          onlyAlive: true,
+          excludeCfBlocked: true,
+          excludeCnRedirect: true,
+          maxFraudScore: 25,
+          ispTypes: ['residential', 'business'],
+          requireChecks: ['openai', 'claude'],
+          requireAnyCheck: ['gemini', 'copilot'],
+          preferActualRegion: true,
+          minSurvivingNodes: 3,
+          qualitySort: {
+            enabled: true,
+            prioritizeResidential: true,
+            preferredChecks: ['openai', 'claude'],
+          },
+          healthCheck: {
+            url: 'https://www.gstatic.com/generate_204',
+            intervalSec: 180,
+            toleranceMs: 80,
+            timeoutMs: 5000,
+            lazy: false,
+            maxFailedTimes: 3,
+            expectedStatus: '204',
+          },
+        },
+      });
+      expect((upsertSlot.body as { result: { isError?: boolean } }).result.isError).toBeFalsy();
+
+      type GroupDetail = {
+        id: string;
+        name: string;
+        type: string;
+        members: Array<{
+          kind: string;
+          matcher?: Record<string, unknown>;
+        }>;
+        qualitySort?: {
+          enabled: boolean;
+          prioritizeResidential: boolean;
+          preferredChecks: string[];
+        };
+        healthCheck?: {
+          url?: string;
+          intervalSec?: number;
+          toleranceMs?: number;
+          timeoutMs?: number;
+          lazy?: boolean;
+          maxFailedTimes?: number;
+          expectedStatus?: string;
+        };
+      };
+
+      const tplAfterSlot = (await (
+        await env.app.request('/api/templates/builtin-youko-standard', {
+          headers: env.adminHeaders,
+        })
+      ).json()) as { ir: { groups: GroupDetail[] } };
+      const customSlot = tplAfterSlot.ir.groups.find((g) => g.id === 'ai-quality-custom');
+      expect(customSlot).toBeDefined();
+      expect(customSlot?.name).toBe('AI Pure Custom');
+      expect(customSlot?.type).toBe('fallback');
+      const matcher = customSlot?.members.find((m) => m.kind === 'dynamic')?.matcher;
+      expect(matcher).toMatchObject({
+        regions: ['US', 'JP'],
+        excludeRegions: ['HK', 'CN'],
+        keywords: ['IEPL'],
+        excludeKeywords: ['测试', '倍率'],
+        maxMultiplier: 1.5,
+        onlyAlive: true,
+        excludeCfBlocked: true,
+        excludeCnRedirect: true,
+        maxFraudScore: 25,
+        ispTypes: ['residential', 'business'],
+        requireChecks: ['openai', 'claude'],
+        requireAnyCheck: ['gemini', 'copilot'],
+        preferActualRegion: true,
+        minSurvivingNodes: 3,
+      });
+      expect(customSlot?.qualitySort).toEqual({
+        enabled: true,
+        prioritizeResidential: true,
+        preferredChecks: ['openai', 'claude'],
+      });
+      expect(customSlot?.healthCheck).toEqual({
+        url: 'https://www.gstatic.com/generate_204',
+        intervalSec: 180,
+        toleranceMs: 80,
+        timeoutMs: 5000,
+        lazy: false,
+        maxFailedTimes: 3,
+        expectedStatus: '204',
+      });
+
+      // Nullable clearing on existing slot: maxMultiplier=null, maxFraudScore=null, qualitySort=null, healthCheck=null
+      const clearSlot = await env.callMcp('tools/call', {
+        name: 'subdeck_upsert_policy_slot',
+        arguments: {
+          schemeId: 'builtin-youko-standard',
+          action: 'upsert',
+          slotId: 'ai-quality-custom',
+          maxMultiplier: null,
+          maxFraudScore: null,
+          qualitySort: null,
+          healthCheck: null,
+        },
+      });
+      expect((clearSlot.body as { result: { isError?: boolean } }).result.isError).toBeFalsy();
+
+      const tplAfterClear = (await (
+        await env.app.request('/api/templates/builtin-youko-standard', {
+          headers: env.adminHeaders,
+        })
+      ).json()) as { ir: { groups: GroupDetail[] } };
+      const clearedSlot = tplAfterClear.ir.groups.find((g) => g.id === 'ai-quality-custom');
+      const clearedMatcher = clearedSlot?.members.find((m) => m.kind === 'dynamic')?.matcher;
+      expect(clearedMatcher?.maxMultiplier).toBeUndefined();
+      expect(clearedMatcher?.maxFraudScore).toBeUndefined();
+      expect(clearedMatcher?.excludeRegions).toEqual(['HK', 'CN']);
+      expect(clearedMatcher?.requireChecks).toEqual(['openai', 'claude']);
+      expect(clearedSlot?.qualitySort).toBeUndefined();
+      expect(clearedSlot?.healthCheck).toBeUndefined();
+
+      // Legacy requireAi / requireResi compatibility when explicit requireAnyCheck / ispTypes are omitted
+      const legacySlot = await env.callMcp('tools/call', {
+        name: 'subdeck_upsert_policy_slot',
+        arguments: {
+          schemeId: 'builtin-youko-standard',
+          action: 'upsert',
+          slotId: 'legacy-ai-slot',
+          regions: ['US'],
+          requireAi: true,
+          requireResi: true,
+        },
+      });
+      expect((legacySlot.body as { result: { isError?: boolean } }).result.isError).toBeFalsy();
+      const tplAfterLegacy = (await (
+        await env.app.request('/api/templates/builtin-youko-standard', {
+          headers: env.adminHeaders,
+        })
+      ).json()) as { ir: { groups: GroupDetail[] } };
+      const legacyMatcher = tplAfterLegacy.ir.groups
+        .find((g) => g.id === 'legacy-ai-slot')
+        ?.members.find((m) => m.kind === 'dynamic')?.matcher;
+      expect(legacyMatcher?.requireAnyCheck).toEqual(['openai', 'claude', 'gemini']);
+      expect(legacyMatcher?.ispTypes).toEqual(['residential']);
+
+      // 2. subdeck_upsert_output: create with multiPortPack='ai-scraper-dual', update to 'ai-isolated-single'
+      const createDual = await env.callMcp('tools/call', {
+        name: 'subdeck_upsert_output',
+        arguments: {
+          action: 'create',
+          name: 'Workstation Dual Port',
+          schemeId: 'builtin-youko-standard',
+          defaultTarget: 'mihomo',
+          multiPortPack: 'ai-scraper-dual',
+        },
+      });
+      expect((createDual.body as { result: { isError?: boolean } }).result.isError).toBeFalsy();
+      const createdDualProfile = (
+        createDual.body as {
+          result: {
+            structuredContent: {
+              profile: { id: string; queryOverrides: { multiPortPack?: string } };
+            };
+          };
+        }
+      ).result.structuredContent.profile;
+      expect(createdDualProfile.queryOverrides.multiPortPack).toBe('ai-scraper-dual');
+
+      const updateSingle = await env.callMcp('tools/call', {
+        name: 'subdeck_upsert_output',
+        arguments: {
+          action: 'update',
+          profileId: createdDualProfile.id,
+          multiPortPack: 'ai-isolated-single',
+        },
+      });
+      expect((updateSingle.body as { result: { isError?: boolean } }).result.isError).toBeFalsy();
+      const updatedSingleProfile = (
+        updateSingle.body as {
+          result: {
+            structuredContent: {
+              profile: { id: string; queryOverrides: { multiPortPack?: string } };
+            };
+          };
+        }
+      ).result.structuredContent.profile;
+      expect(updatedSingleProfile.queryOverrides.multiPortPack).toBe('ai-isolated-single');
+
+      // 3. subdeck_update_cleaning: apply preset='daily' and explicit override renameStyle='geek_full'
+      const applyDaily = await env.callMcp('tools/call', {
+        name: 'subdeck_update_cleaning',
+        arguments: {
+          preset: 'daily',
+        },
+      });
+      expect((applyDaily.body as { result: { isError?: boolean } }).result.isError).toBeFalsy();
+      const dailyCfg = (
+        applyDaily.body as {
+          result: {
+            structuredContent: {
+              cleaningConfig: {
+                maxRate: number;
+                renameStyle: string;
+                stripDeadNodes: boolean;
+                dedupIp: boolean;
+              };
+            };
+          };
+        }
+      ).result.structuredContent.cleaningConfig;
+      expect(dailyCfg.maxRate).toBe(1.5);
+      expect(dailyCfg.renameStyle).toBe('standard');
+      expect(dailyCfg.stripDeadNodes).toBe(true);
+      expect(dailyCfg.dedupIp).toBe(true);
+
+      const overrideGeek = await env.callMcp('tools/call', {
+        name: 'subdeck_update_cleaning',
+        arguments: {
+          preset: 'daily',
+          renameStyle: 'geek_full',
+        },
+      });
+      expect((overrideGeek.body as { result: { isError?: boolean } }).result.isError).toBeFalsy();
+      const geekCfg = (
+        overrideGeek.body as {
+          result: {
+            structuredContent: {
+              cleaningConfig: {
+                maxRate: number;
+                renameStyle: string;
+                stripDeadNodes: boolean;
+              };
+            };
+          };
+        }
+      ).result.structuredContent.cleaningConfig;
+      expect(geekCfg.maxRate).toBe(1.5);
+      expect(geekCfg.renameStyle).toBe('geek_full');
+      expect(geekCfg.stripDeadNodes).toBe(true);
     } finally {
       env.dbRuntime.close?.();
     }

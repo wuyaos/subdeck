@@ -168,10 +168,7 @@ export async function rotateMcpToken(
  * Protected strictly by independent Bearer token (`Authorization: Bearer <token>`),
  * constant-time compared against `system_settings['mcp_config'].tokenHash`.
  */
-export async function handleMcpJsonRpc(
-  c: Context<AppHonoEnv>,
-  deps: AppDeps,
-): Promise<Response> {
+export async function handleMcpJsonRpc(c: Context<AppHonoEnv>, deps: AppDeps): Promise<Response> {
   const store = resolveStore(deps);
   const { config } = await store.settings.getMcpConfig();
 
@@ -338,7 +335,8 @@ export async function handleMcpJsonRpc(
           snapshotId = undefined;
         }
       }
-      const msg = err instanceof ApiError ? err.message : err instanceof Error ? err.message : String(err);
+      const msg =
+        err instanceof ApiError ? err.message : err instanceof Error ? err.message : String(err);
       await writeAuditLog(deps.dbRuntime, {
         category: 'mcp',
         action: `${toolName}:error`,
@@ -348,7 +346,12 @@ export async function handleMcpJsonRpc(
       return c.json(
         jsonRpcResult(id, {
           isError: true,
-          content: [{ type: 'text', text: JSON.stringify({ error: msg, ...(snapshotId ? { snapshotId } : {}) }) }],
+          content: [
+            {
+              type: 'text',
+              text: JSON.stringify({ error: msg, ...(snapshotId ? { snapshotId } : {}) }),
+            },
+          ],
         }),
       );
     }

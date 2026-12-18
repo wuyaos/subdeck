@@ -152,7 +152,8 @@ export const singboxCompiler: CompilerPlugin = {
       if (entry.kind === 'custom') {
         const rule = entry.rule;
         if (!rule.enabled) continue;
-        if (!ruleAppliesToPort(rule, 'main') || !ruleAppliesToPlatform(rule, plan.platform)) continue;
+        if (!ruleAppliesToPort(rule, 'main') || !ruleAppliesToPlatform(rule, plan.platform))
+          continue;
         const compiled = compileCustomRuleToSingbox(
           rule,
           groupById,

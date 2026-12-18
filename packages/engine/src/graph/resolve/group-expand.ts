@@ -1,8 +1,9 @@
-import type {
-  ClientViewPrunedGroup,
-  ProxyGroupSpec,
-  QueryOverrides,
-  TemplateIRv1,
+import {
+  applyMultiPortPack,
+  type ClientViewPrunedGroup,
+  type ProxyGroupSpec,
+  type QueryOverrides,
+  type TemplateIRv1,
 } from '@subdeck/shared';
 import type { EmptyGuardResult } from '../empty-guard';
 import { rewriteTargetRef } from '../empty-guard';
@@ -11,25 +12,26 @@ import type { ThresholdFoldResult } from '../threshold';
 
 export function applyQueryOverrides(ir: TemplateIRv1, overrides?: QueryOverrides): TemplateIRv1 {
   if (!overrides) return ir;
+  const baseIr = overrides.multiPortPack ? applyMultiPortPack(ir, overrides.multiPortPack) : ir;
   return {
-    ...ir,
+    ...baseIr,
     dns: {
-      ...ir.dns,
+      ...baseIr.dns,
       ...(overrides.ipv6 !== undefined ? { ipv6: overrides.ipv6 } : {}),
       ...(overrides.dnsMode !== undefined ? { mode: overrides.dnsMode } : {}),
     },
     ...(overrides.multiPortEnabled === false
       ? {
-          portBindings: (ir.portBindings ?? []).map((b) => ({ ...b, enabled: false })),
+          portBindings: (baseIr.portBindings ?? []).map((b) => ({ ...b, enabled: false })),
         }
       : {}),
     groupDefaults: {
-      ...ir.groupDefaults,
+      ...baseIr.groupDefaults,
       ...(overrides.threshold !== undefined ? { weakRegionThreshold: overrides.threshold } : {}),
       ...(overrides.groupEmoji !== undefined ? { groupEmoji: overrides.groupEmoji } : {}),
     },
     clientBase: {
-      ...ir.clientBase,
+      ...baseIr.clientBase,
       ...(overrides.full !== undefined ? { fullConfig: overrides.full } : {}),
     },
   };

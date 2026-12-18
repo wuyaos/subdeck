@@ -1,8 +1,14 @@
-import type { CustomRule, Diagnostic, PlatformFilter, RuleSetBinding, TargetRef } from '@subdeck/shared';
-import { parseExcludedItem, resolveExcludeBypassTarget } from '../../rules/pipeline-order';
+import type {
+  CustomRule,
+  Diagnostic,
+  PlatformFilter,
+  RuleSetBinding,
+  TargetRef,
+} from '@subdeck/shared';
 import { convertClashRulesetToSingbox } from '../../converters/clash-ruleset-to-singbox';
 import type { ResolvedCompilePlan, ResolvedGroup } from '../../graph/types';
 import { expandCustomRuleValuesForPlatform } from '../../rules/custom-rules';
+import { parseExcludedItem, resolveExcludeBypassTarget } from '../../rules/pipeline-order';
 
 export const MCX_SING_BASE = 'https://github.com/MetaCubeX/meta-rules-dat/raw/refs/heads/sing/geo';
 const ANDROID_PKG_RE =
@@ -217,8 +223,7 @@ export function compileSingleSingboxRuleSet(
 
   if (
     rs.catalogId === 'acl-lan' ||
-    (rs.sources.builtinGeo?.kind === 'geoip' &&
-      rs.sources.builtinGeo.code.toUpperCase() === 'LAN')
+    (rs.sources.builtinGeo?.kind === 'geoip' && rs.sources.builtinGeo.code.toUpperCase() === 'LAN')
   ) {
     routeRules.push({ ip_is_private: true, ...actionFields });
     return;

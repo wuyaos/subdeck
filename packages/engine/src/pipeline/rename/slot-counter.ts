@@ -36,7 +36,7 @@ const REGION_ZH_LABELS: Record<string, string> = {
   HK: '香港',
   TW: '台湾',
   JP: '日本',
-  SG: '狮城',
+  SG: '新加坡',
   US: '美国',
   CN: '中国',
   MO: '澳门',
@@ -71,17 +71,19 @@ const REGION_ZH_LABELS: Record<string, string> = {
 const LINE_TAG_PATTERNS: Array<{ re: RegExp; label: string }> = [
   { re: /\bIEPL\b/i, label: 'IEPL' },
   { re: /\bIPLC\b/i, label: 'IPLC' },
-  { re: /专线/, label: '专线' },
+  { re: /\bCN2\b/i, label: 'CN2' },
+  { re: /\bGIA\b/i, label: 'GIA' },
   { re: /\bBGP\b/i, label: 'BGP' },
-  { re: /家宽|住宅|ISP/i, label: '家宽' },
-  { re: /原生/, label: '原生' },
+  { re: /专线/, label: '专线' },
+  { re: /优化/, label: '优化' },
   { re: /游戏|GAME/i, label: '游戏' },
   { re: /直连/, label: '直连' },
 ];
 
 /**
- * Extract high-value line quality tags (IEPL / IPLC / 专线 / BGP / 家宽 / 原生 / 游戏 / 直连)
- * from the raw node name.
+ * Extract line-craft tags (`IEPL`, `IPLC`, `GIA`, `CN2`, `BGP`, `专线`, `优化`, `游戏`, `直连`)
+ * from the raw node name. Does NOT extract airport marketing IP words (`家宽`/`原生`/`住宅`),
+ * which must come exclusively from probed `node_health`.
  */
 export function extractLineTags(rawName: string): string[] {
   const tags: string[] = [];
@@ -108,4 +110,27 @@ export function regionCodeToLabel(iso2: string | undefined): string {
   if (!iso2) return '其他';
   const upper = iso2.toUpperCase();
   return REGION_ZH_LABELS[upper] ?? upper;
+}
+
+const PROTOCOL_SHORT_MAP: Record<string, string> = {
+  hysteria2: 'HY2',
+  ss: 'SS',
+  shadowsocks: 'SS',
+  ssr: 'SSR',
+  shadowsocksr: 'SSR',
+  wireguard: 'WG',
+  anytls: 'ANYTLS',
+  vless: 'VLESS',
+  vmess: 'VMESS',
+  trojan: 'TROJAN',
+  tuic: 'TUIC',
+  socks5: 'SOCKS5',
+  http: 'HTTP',
+};
+
+export function formatProtocolShort(protocol: string | undefined): string {
+  if (!protocol) return '';
+  const lower = protocol.trim().toLowerCase();
+  if (!lower) return '';
+  return PROTOCOL_SHORT_MAP[lower] ?? lower.toUpperCase();
 }

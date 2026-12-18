@@ -4,11 +4,7 @@ import { createAuthMiddleware } from '../middleware/auth';
 import { parseJsonBody } from '../middleware/error';
 import { writeAuditLog } from '../services/audit';
 import { loadSystemSettings, updateSystemSettings } from '../services/settings';
-import {
-  clearAuditLogs,
-  listAuditLogItems,
-  probeMirrorTargets,
-} from '../services/system.service';
+import { clearAuditLogs, listAuditLogItems, probeMirrorTargets } from '../services/system.service';
 import type { AppDeps, AppHonoEnv } from '../types';
 
 export function createSystemRoutes(deps: AppDeps): Hono<AppHonoEnv> {

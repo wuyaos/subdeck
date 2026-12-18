@@ -28,6 +28,39 @@ export const RuleMirrorSchema = z.enum([
 ]);
 export type RuleMirror = z.infer<typeof RuleMirrorSchema>;
 
+export const MultiPortPackIdSchema = z.enum(['none', 'ai-scraper-dual', 'ai-isolated-single']);
+export type MultiPortPackId = z.infer<typeof MultiPortPackIdSchema>;
+
+export interface BuiltinMultiPortPackMeta {
+  readonly id: MultiPortPackId;
+  readonly name: string;
+  readonly description: string;
+  readonly ports: readonly number[];
+}
+
+export const BUILTIN_MULTIPORT_PACKS: readonly BuiltinMultiPortPackMeta[] = [
+  {
+    id: 'none',
+    name: '单端口模式（默认）',
+    description: '仅使用主端口（7890），不注入额外监听端口与端口专属策略组。',
+    ports: [7890],
+  },
+  {
+    id: 'ai-scraper-dual',
+    name: 'AI/开发 + 纯代理双扩展端口（17890 + 27890）',
+    description:
+      '在主端口基础上正交附加 17890（AI/刮削/开发独立子规则）与 27890（纯代理直通）双扩展端口，端口组置于策略面板底部。',
+    ports: [7890, 17890, 27890],
+  },
+  {
+    id: 'ai-isolated-single',
+    name: 'AI 独立单扩展端口（17890）',
+    description:
+      '在主端口基础上正交附加 17890 纯净 AI 独立直通端口（绕过局域网与国内直连），适合 AI Agent / Cursor 等工具使用。',
+    ports: [7890, 17890],
+  },
+];
+
 export const QueryOverridesSchema = z.object({
   ipv6: z.boolean().optional(),
   threshold: z.number().int().min(0).optional(),
@@ -37,6 +70,7 @@ export const QueryOverridesSchema = z.object({
   platform: PlatformFilterSchema.optional(),
   dnsMode: z.enum(['fake-ip', 'redir-host']).optional(),
   multiPortEnabled: z.boolean().optional(),
+  multiPortPack: MultiPortPackIdSchema.optional(),
 });
 export type QueryOverrides = z.infer<typeof QueryOverridesSchema>;
 
@@ -55,7 +89,14 @@ export const SimulateRouteResponseSchema = z.object({
   matched: z.boolean(),
   portId: z.string(),
   platform: PlatformFilterSchema,
-  matchSource: z.enum(['custom-rule', 'ruleset', 'ruleset-exclude', 'port-direct-proxy', 'port-bypass', 'final']),
+  matchSource: z.enum([
+    'custom-rule',
+    'ruleset',
+    'ruleset-exclude',
+    'port-direct-proxy',
+    'port-bypass',
+    'final',
+  ]),
   ruleId: z.string().optional(),
   ruleSetId: z.string().optional(),
   ruleSetName: z.string().optional(),

@@ -9,8 +9,23 @@ export const REDACTED_SECRET_PLACEHOLDER = '***REDACTED***' as const;
 // Layer 1: In-place global cleaning configuration (`system_settings['cleaning_config']`)
 // ---------------------------------------------------------------------------
 
-export const InPlaceRenameStyleSchema = z.enum(['region_quality', 'minimal', 'raw']);
+export const InPlaceRenameStyleSchema = z.enum([
+  'standard',
+  'ai_focused',
+  'geek_full',
+  'raw',
+  'region_quality',
+  'minimal',
+]);
 export type InPlaceRenameStyle = z.infer<typeof InPlaceRenameStyleSchema>;
+
+export type CanonicalRenameStyle = 'standard' | 'ai_focused' | 'geek_full' | 'raw';
+
+export function normalizeRenameStyle(style: InPlaceRenameStyle): CanonicalRenameStyle {
+  if (style === 'minimal') return 'standard';
+  if (style === 'region_quality') return 'ai_focused';
+  return style;
+}
 
 export const InPlaceCleaningConfigSchema = z.object({
   stripInfoNodes: z.boolean().default(true),
@@ -18,7 +33,7 @@ export const InPlaceCleaningConfigSchema = z.object({
   dedupIp: z.boolean().default(true),
   maxRate: z.number().min(0).default(0),
   regions: z.array(z.string()).default([]),
-  renameStyle: InPlaceRenameStyleSchema.default('region_quality'),
+  renameStyle: InPlaceRenameStyleSchema.default('ai_focused'),
   preserveManualName: z.boolean().default(true),
 });
 export type InPlaceCleaningConfig = z.infer<typeof InPlaceCleaningConfigSchema>;
@@ -28,6 +43,62 @@ export const DEFAULT_IN_PLACE_CLEANING_CONFIG: InPlaceCleaningConfig =
 
 export const UpdateInPlaceCleaningConfigSchema = InPlaceCleaningConfigSchema.partial();
 export type UpdateInPlaceCleaningConfig = z.infer<typeof UpdateInPlaceCleaningConfigSchema>;
+
+export interface BuiltinCleaningPreset {
+  readonly id: 'daily' | 'ai_pro' | 'geek';
+  readonly label: string;
+  readonly audience: string;
+  readonly description: string;
+  readonly config: InPlaceCleaningConfig;
+}
+
+export const BUILTIN_CLEANING_PRESETS: readonly BuiltinCleaningPreset[] = [
+  {
+    id: 'daily',
+    label: '省心日常',
+    audience: '普通用户',
+    description: '自动去除信息节点、失活节点与重复落地 IP，限制 ≤1.5x 倍率并采用清爽标准命名。',
+    config: InPlaceCleaningConfigSchema.parse({
+      stripInfoNodes: true,
+      stripDeadNodes: true,
+      dedupIp: true,
+      maxRate: 1.5,
+      regions: [],
+      renameStyle: 'standard',
+      preserveManualName: true,
+    }),
+  },
+  {
+    id: 'ai_pro',
+    label: 'AI 进阶',
+    audience: '推荐默认',
+    description: '保留高倍家宽节点以供 AI 分流使用，自动去重与死链过滤并高亮 AI 解锁与住宅徽章。',
+    config: InPlaceCleaningConfigSchema.parse({
+      stripInfoNodes: true,
+      stripDeadNodes: true,
+      dedupIp: true,
+      maxRate: 0,
+      regions: [],
+      renameStyle: 'ai_focused',
+      preserveManualName: true,
+    }),
+  },
+  {
+    id: 'geek',
+    label: '极客排障',
+    audience: '全量透明',
+    description: '不做失活过滤与 IP 去重，保留全量节点与倍率，命名展示完整协议、欺诈分与探测徽章。',
+    config: InPlaceCleaningConfigSchema.parse({
+      stripInfoNodes: true,
+      stripDeadNodes: false,
+      dedupIp: false,
+      maxRate: 0,
+      regions: [],
+      renameStyle: 'geek_full',
+      preserveManualName: true,
+    }),
+  },
+];
 
 // ---------------------------------------------------------------------------
 // Layer 2: Virtual Node Pools (`node_pools`)
@@ -64,6 +135,91 @@ export type CreateNodePoolRequest = z.infer<typeof CreateNodePoolRequestSchema>;
 
 export const UpdateNodePoolRequestSchema = CreateNodePoolRequestSchema.partial();
 export type UpdateNodePoolRequest = z.infer<typeof UpdateNodePoolRequestSchema>;
+
+export interface BuiltinPoolTemplate {
+  readonly id: string;
+  readonly name: string;
+  readonly badge: string;
+  readonly description: string;
+  readonly recommendedFor: string;
+  readonly spec: CreateNodePoolRequest;
+}
+
+export const BUILTIN_POOL_TEMPLATES: readonly BuiltinPoolTemplate[] = [
+  {
+    id: 'pool-all-main',
+    name: '主力综合池',
+    badge: '主力推荐',
+    description: '汇聚全部已启用订阅源与自建节点，不做额外地区裁剪，适合桌面与路由器的默认主力池。',
+    recommendedFor: '主力电脑 / 旁路由 / 家庭网关',
+    spec: CreateNodePoolRequestSchema.parse({
+      name: '主力综合池',
+      description: '汇聚全部订阅源与手动节点，适合主力日常与多场景分流。',
+      sourceIds: [],
+      includeAllManualNodes: true,
+      manualNodeIds: [],
+      onlyQuality: false,
+      regions: [],
+      excludeRegions: [],
+      sortOrder: 10,
+    }),
+  },
+  {
+    id: 'pool-mobile-lite',
+    name: '轻装便携池',
+    badge: '移动省电',
+    description: '创建时按需勾选 1–2 个稳定主力订阅源，减少手机端健康检查开销与后台耗电。',
+    recommendedFor: 'iOS / Android 手机与平板',
+    spec: CreateNodePoolRequestSchema.parse({
+      name: '轻装便携池',
+      description: '精选 1-2 个稳定主力订阅源，轻量低耗电，适合移动设备。',
+      sourceIds: [],
+      includeAllManualNodes: true,
+      manualNodeIds: [],
+      onlyQuality: false,
+      regions: [],
+      excludeRegions: [],
+      sortOrder: 20,
+    }),
+  },
+  {
+    id: 'pool-ai-isolated',
+    name: 'AI 专用极简池',
+    badge: 'AI 合规',
+    description: '自动排除香港、澳门、中国大陆、俄罗斯、白俄罗斯、朝鲜、伊朗等 AI 受限地区节点。',
+    recommendedFor: 'AI Agent / Cursor / 17890 独立端口',
+    spec: CreateNodePoolRequestSchema.parse({
+      name: 'AI 专用极简池',
+      description: '排除 HK/MO/CN/RU/BY/KP/IR 等 AI 受限地区，专供 AI 与开发工具。',
+      sourceIds: [],
+      includeAllManualNodes: true,
+      manualNodeIds: [],
+      onlyQuality: false,
+      regions: [],
+      excludeRegions: ['HK', 'MO', 'CN', 'RU', 'BY', 'KP', 'IR'],
+      sortOrder: 30,
+    }),
+  },
+  {
+    id: 'pool-quality-residential',
+    name: '高净度家宽/商宽池',
+    badge: '家宽纯净',
+    description:
+      '仅保留家宽、商宽、移动 ISP 或高净度低风控探测节点，适合高风控敏感业务与高质量解锁。',
+    recommendedFor: '高质量 AI / 流媒体解锁 / 风控敏感业务',
+    spec: CreateNodePoolRequestSchema.parse({
+      name: '高净度家宽/商宽池',
+      description: '仅纳入高净度家宽、商宽与高质量探测节点。',
+      sourceIds: [],
+      includeAllManualNodes: true,
+      manualNodeIds: [],
+      onlyQuality: true,
+      regions: [],
+      excludeRegions: [],
+      sortOrder: 40,
+    }),
+  },
+];
 
 // ---------------------------------------------------------------------------
 // Global MCP Server config & lightweight snapshots (`system_settings['mcp_config']`, `mcp_snapshots`)

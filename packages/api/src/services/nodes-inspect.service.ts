@@ -77,9 +77,7 @@ export async function inspectCleanedNodes(
 
   const poolSourceIds = pool ? parseJsonArray<string>(pool.sourceIdsJson) : [];
   const targetSourceIds =
-    pool && poolSourceIds.length > 0
-      ? poolSourceIds
-      : allEnabledSourceIds.map((row) => row.id);
+    pool && poolSourceIds.length > 0 ? poolSourceIds : allEnabledSourceIds.map((row) => row.id);
 
   const gathered = await gatherNodesForCompile(deps, {
     sourceIds: targetSourceIds,

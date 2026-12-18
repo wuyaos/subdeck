@@ -1,8 +1,13 @@
 import {
+  BUILTIN_CLEANING_PRESETS,
+  BUILTIN_POOL_TEMPLATES,
+  type BuiltinPoolTemplate,
+  type CanonicalRenameStyle,
   DEFAULT_PROBE_PLUGIN_IDS,
   type InPlaceCleaningConfig,
   type ManualNodeDto,
   type NodePoolDto,
+  normalizeRenameStyle,
   PROBE_DIMENSIONS,
   PROBE_PLUGIN_CATALOG,
   type ProbeSourceResponse,
@@ -13,6 +18,7 @@ import {
   Activity,
   ChevronDown,
   ChevronUp,
+  Eye,
   Pencil,
   Plus,
   RefreshCw,
@@ -24,12 +30,14 @@ import {
 import { type FormEvent, useEffect, useMemo, useState } from 'react';
 import { useSearch } from 'wouter';
 import { api } from '@/api/client';
+import type { InspectedNodeItemDto } from '@/api/endpoints/v3.api';
 import { invalidateNodePoolQueries, queryKeys } from '@/api/query-keys';
 import { useToast } from '@/components/ui/Toast';
 import {
   PanelCard,
   PanelHead,
   SemanticBadge,
+  type SemanticTone,
   SignalBars,
   V3Button,
   V3Dialog,
@@ -113,6 +121,172 @@ function formatExpireDays(expireSec: number | null | undefined): string {
   return `剩 ${days} 天`;
 }
 
+const CANONICAL_RENAME_OPTIONS: ReadonlyArray<{
+  value: CanonicalRenameStyle;
+  label: string;
+}> = [
+  { value: 'standard', label: '标准精简（普通用户）' },
+  { value: 'ai_focused', label: 'AI 能力标注（推荐默认）' },
+  { value: 'geek_full', label: '极客全量（协议/线路/全解锁）' },
+  { value: 'raw', label: '原样直通（保留原名）' },
+];
+
+const POOL_TIP_TEXT =
+  '节点池用于终端物理裁剪/隔离；主路由若同时用日常与 AI，建议用主力综合池并由策略组内分流';
+
+function matchesCleaningPreset(cfg: InPlaceCleaningConfig, preset: InPlaceCleaningConfig): boolean {
+  return (
+    cfg.stripInfoNodes === preset.stripInfoNodes &&
+    cfg.stripDeadNodes === preset.stripDeadNodes &&
+    cfg.dedupIp === preset.dedupIp &&
+    cfg.maxRate === preset.maxRate &&
+    normalizeRenameStyle(cfg.renameStyle) === normalizeRenameStyle(preset.renameStyle) &&
+    cfg.preserveManualName === preset.preserveManualName
+  );
+}
+
+const ISP_BADGE_META: Record<
+  'residential' | 'business' | 'mobile' | 'hosting',
+  { label: string; tone: SemanticTone }
+> = {
+  residential: { label: '家宽', tone: 'emerald' },
+  business: { label: '商宽', tone: 'sky' },
+  mobile: { label: '移动', tone: 'sky' },
+  hosting: { label: '机房', tone: 'neutral' },
+};
+
+function fraudScoreTone(score: number): SemanticTone {
+  if (score <= 15) return 'emerald';
+  if (score <= 35) return 'neutral';
+  if (score <= 60) return 'amber';
+  return 'rose';
+}
+
+function buildNodeHealthTooltip(node: InspectedNodeItemDto): string | undefined {
+  const health = node.health;
+  if (!health) return node.isManual ? '自建节点（暂无体检数据）' : undefined;
+  const lines: string[] = [];
+  if (health.exitIp) lines.push(`出口 IP: ${health.exitIp}`);
+  if (health.exitRegion) lines.push(`落地地区: ${health.exitRegion}`);
+  if (health.cfRegion || health.cfStatus) {
+    lines.push(`CF: ${health.cfRegion ?? '-'} (${health.cfStatus ?? '-'})`);
+  }
+  if (health.fraudScore != null) lines.push(`欺诈分: ${health.fraudScore}`);
+  if (health.ispType) lines.push(`ISP 类型: ${health.ispType}`);
+  if (health.isNativeIp != null) lines.push(`IP 归属: ${health.isNativeIp ? '原生' : '广播'}`);
+  if (health.cnRedirect) lines.push('Google/YT 疑似送中');
+  const checkEntries = Object.entries(health.checks ?? {});
+  if (checkEntries.length > 0) {
+    lines.push('--- 解锁探测 ---');
+    for (const [id, result] of checkEntries) {
+      const detail = result.detail ? ` (${result.detail})` : '';
+      const region = result.region ? ` [${result.region}]` : '';
+      lines.push(`${id}: ${result.ok ? '✓' : '✗'}${region}${detail}`);
+    }
+  }
+  return lines.length > 0 ? lines.join('\n') : undefined;
+}
+
+function NodeHealthBadges({ node }: { node: InspectedNodeItemDto }) {
+  const health = node.health;
+  const row1: Array<{ key: string; label: string; tone: SemanticTone }> = [];
+  const row2: Array<{ key: string; label: string; tone: SemanticTone }> = [];
+
+  if (node.isManual) {
+    row1.push({ key: 'manual', label: '自建', tone: 'indigo' });
+  }
+  if (health?.ispType) {
+    const meta = ISP_BADGE_META[health.ispType];
+    row1.push({ key: 'isp', label: meta.label, tone: meta.tone });
+  }
+  if (health?.isNativeIp === true) {
+    row1.push({ key: 'native', label: '原生', tone: 'emerald' });
+  } else if (health?.isNativeIp === false) {
+    row1.push({ key: 'broadcast', label: '广播', tone: 'neutral' });
+  }
+  if (health?.fraudScore != null) {
+    row1.push({
+      key: 'fraud',
+      label: `分:${health.fraudScore}`,
+      tone: fraudScoreTone(health.fraudScore),
+    });
+  }
+  if (health?.cnRedirect === true) {
+    row1.push({ key: 'cn', label: '送中', tone: 'rose' });
+  }
+  if (health?.cfStatus === 'blocked') {
+    row1.push({ key: 'cf-blocked', label: 'CF✗', tone: 'rose' });
+  }
+  const declaredRegion = node.region?.trim().toUpperCase();
+  const exitRegion = health?.exitRegion?.trim().toUpperCase();
+  if (declaredRegion && exitRegion && declaredRegion !== exitRegion) {
+    row1.push({ key: 'drift', label: `${declaredRegion}→${exitRegion}`, tone: 'amber' });
+  }
+
+  const checks = health?.checks ?? {};
+  const gptFull = Boolean(checks.openai?.ok && checks.openai?.detail !== 'API only');
+  const gptApi = Boolean(checks.openai?.ok && checks.openai?.detail === 'API only');
+  const claudeOk = Boolean(checks.claude?.ok);
+  const gmOk = Boolean(checks.gemini?.ok);
+  const cpOk = Boolean(checks.copilot?.ok);
+
+  if (gptFull && claudeOk && gmOk) {
+    row2.push({ key: 'ai-all', label: 'AI全', tone: 'violet' });
+  } else {
+    if (gptFull) row2.push({ key: 'gpt', label: 'GPT', tone: 'violet' });
+    if (gptApi) row2.push({ key: 'gpt-api', label: 'GPT-API', tone: 'violet' });
+    if (claudeOk) row2.push({ key: 'claude', label: 'Claude', tone: 'violet' });
+    if (gmOk) row2.push({ key: 'gm', label: 'GM', tone: 'violet' });
+  }
+  if (cpOk) {
+    row2.push({ key: 'cp', label: 'CP', tone: 'violet' });
+  }
+
+  if (checks.netflix?.ok) {
+    row2.push({
+      key: 'nf',
+      label: checks.netflix.detail === 'Originals only' ? 'NF*' : 'NF',
+      tone: 'sky',
+    });
+  }
+  if (checks.disney?.ok) row2.push({ key: 'd+', label: 'D+', tone: 'sky' });
+  if (checks.youtube?.ok) row2.push({ key: 'yt', label: 'YT', tone: 'sky' });
+  if (checks.tiktok?.ok) row2.push({ key: 'tk', label: 'TK', tone: 'sky' });
+  if (checks.bilibili_hmt?.ok || checks.bilibili?.ok) {
+    row2.push({ key: 'bili', label: 'Bili', tone: 'sky' });
+  }
+  if (checks.bahamut?.ok) row2.push({ key: 'baha', label: 'Baha', tone: 'sky' });
+  if (checks.abema?.ok) row2.push({ key: 'abema', label: 'Abema', tone: 'sky' });
+  if (checks.dmm?.ok) row2.push({ key: 'dmm', label: 'DMM', tone: 'sky' });
+
+  if (row1.length === 0 && row2.length === 0) {
+    return <span className="text-[11px] text-slate-400">—</span>;
+  }
+
+  return (
+    <div className="space-y-1" title={buildNodeHealthTooltip(node)}>
+      {row1.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1">
+          {row1.map((b) => (
+            <SemanticBadge key={b.key} tone={b.tone} className="px-1.5 py-0 text-[10px]">
+              {b.label}
+            </SemanticBadge>
+          ))}
+        </div>
+      )}
+      {row2.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1">
+          {row2.map((b) => (
+            <SemanticBadge key={b.key} tone={b.tone} className="px-1.5 py-0 text-[10px]">
+              {b.label}
+            </SemanticBadge>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function NodesPoolPage({
   onProbingChange,
 }: {
@@ -132,6 +306,7 @@ export function NodesPoolPage({
   const [statusTab, setStatusTab] = useState<'available' | 'blocked' | 'manual'>('available');
   const [keyword, setKeyword] = useState('');
   const [cleaningOpen, setCleaningOpen] = useState(false);
+  const [showOriginalName, setShowOriginalName] = useState(true);
 
   // Sync URL query params when navigating from another page (?pool=... / ?source=...)
   useEffect(() => {
@@ -185,6 +360,7 @@ export function NodesPoolPage({
   const [poolIncludeManual, setPoolIncludeManual] = useState(true);
   const [poolOnlyQuality, setPoolOnlyQuality] = useState(false);
   const [poolRegions, setPoolRegions] = useState('');
+  const [poolExcludeRegions, setPoolExcludeRegions] = useState('');
 
   // Probe options dialog
   const [probeOptsOpen, setProbeOptsOpen] = useState(false);
@@ -287,10 +463,7 @@ export function NodesPoolPage({
     },
     onSuccess: (res) => {
       invalidateNodePoolQueries(qc);
-      toast.success(
-        '订阅同步完成',
-        `${res.nodeCount} 个节点 · HTTP ${res.httpStatus ?? '-'}`,
-      );
+      toast.success('订阅同步完成', `${res.nodeCount} 个节点 · HTTP ${res.httpStatus ?? '-'}`);
     },
     onError: (err) => toast.error('同步失败', err instanceof Error ? err.message : String(err)),
     onSettled: () => setSyncingSourceId(null),
@@ -452,7 +625,10 @@ export function NodesPoolPage({
           .split(/[,\s]+/)
           .map((s) => s.trim().toUpperCase())
           .filter(Boolean),
-        excludeRegions: [],
+        excludeRegions: poolExcludeRegions
+          .split(/[,\s]+/)
+          .map((s) => s.trim().toUpperCase())
+          .filter(Boolean),
         sortOrder: 0,
       };
       if (editingPool) return api.updatePool(editingPool.id, payload);
@@ -561,6 +737,18 @@ export function NodesPoolPage({
     setEditManualEnabled(mn.enabled);
   };
 
+  const applyPoolTemplate = (tpl: BuiltinPoolTemplate, openDialog = false) => {
+    setEditingPool(null);
+    setPoolName(tpl.spec.name);
+    setPoolDesc(tpl.spec.description);
+    setPoolSourceIds([...tpl.spec.sourceIds]);
+    setPoolIncludeManual(tpl.spec.includeAllManualNodes);
+    setPoolOnlyQuality(tpl.spec.onlyQuality);
+    setPoolRegions(tpl.spec.regions.join(', '));
+    setPoolExcludeRegions(tpl.spec.excludeRegions.join(', '));
+    if (openDialog) setPoolDialogOpen(true);
+  };
+
   const openCreatePool = () => {
     setEditingPool(null);
     setPoolName('');
@@ -569,6 +757,7 @@ export function NodesPoolPage({
     setPoolIncludeManual(true);
     setPoolOnlyQuality(false);
     setPoolRegions('');
+    setPoolExcludeRegions('');
     setPoolDialogOpen(true);
   };
 
@@ -580,6 +769,7 @@ export function NodesPoolPage({
     setPoolIncludeManual(pool.includeAllManualNodes);
     setPoolOnlyQuality(pool.onlyQuality);
     setPoolRegions(pool.regions.join(', '));
+    setPoolExcludeRegions(pool.excludeRegions.join(', '));
     setPoolDialogOpen(true);
   };
 
@@ -843,6 +1033,11 @@ export function NodesPoolPage({
                     {pool.regions.length > 0 && (
                       <SemanticBadge tone="sky">{pool.regions.join('/')}</SemanticBadge>
                     )}
+                    {pool.excludeRegions.length > 0 && (
+                      <SemanticBadge tone="amber">
+                        排除 {pool.excludeRegions.join('/')}
+                      </SemanticBadge>
+                    )}
                     {showMissingHealth && (
                       <SemanticBadge tone="amber">▲ 缺少体检数据</SemanticBadge>
                     )}
@@ -850,6 +1045,33 @@ export function NodesPoolPage({
                 </div>
               );
             })}
+
+            {pools.length === 0 && (
+              <div className="space-y-1.5 rounded-lg border border-dashed border-slate-200 bg-slate-50/70 p-2 dark:border-slate-800 dark:bg-slate-950/40">
+                <p className="text-[11px] font-medium text-slate-600 dark:text-slate-300">
+                  推荐节点池模板（一键预填创建）
+                </p>
+                <div className="flex flex-wrap gap-1">
+                  {BUILTIN_POOL_TEMPLATES.map((tpl) => (
+                    <button
+                      key={tpl.id}
+                      type="button"
+                      title={`${tpl.description}\n适用：${tpl.recommendedFor}`}
+                      onClick={() => applyPoolTemplate(tpl, true)}
+                      className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 transition-colors hover:border-indigo-400 hover:bg-indigo-50/60 hover:text-indigo-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:border-indigo-500/60 dark:hover:bg-indigo-950/40 dark:hover:text-indigo-300"
+                    >
+                      <span>{tpl.name}</span>
+                      <span className="rounded bg-indigo-500/10 px-1 text-[10px] text-indigo-600 dark:text-indigo-300">
+                        {tpl.badge}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+                <p className="text-[10px] leading-relaxed text-slate-400 dark:text-slate-500">
+                  {POOL_TIP_TEXT}
+                </p>
+              </div>
+            )}
           </div>
         </PanelCard>
       </div>
@@ -961,81 +1183,172 @@ export function NodesPoolPage({
               </button>
             </div>
 
-            <div className="relative min-w-[160px] flex-1 sm:max-w-[260px]">
-              <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
-              <input
-                type="search"
-                value={keyword}
-                onChange={(e) => setKeyword(e.target.value)}
-                placeholder="搜索节点名、服务器或来源..."
-                className="v3-input w-full pl-8"
-              />
+            <div className="flex flex-1 items-center justify-end gap-1.5">
+              {statusTab !== 'manual' && (
+                <button
+                  type="button"
+                  onClick={() => setShowOriginalName((v) => !v)}
+                  title="切换节点名称列是否显示重命名前原名对比"
+                  className={cn(
+                    'inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-lg border px-2 text-[11px] font-medium transition-colors',
+                    showOriginalName
+                      ? 'border-indigo-500/40 bg-indigo-500/10 text-indigo-700 dark:text-indigo-300'
+                      : 'border-slate-200 bg-white text-slate-500 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400',
+                  )}
+                >
+                  <Eye className="h-3 w-3" />
+                  <span>原名对比</span>
+                </button>
+              )}
+              <div className="relative min-w-[160px] flex-1 sm:max-w-[260px]">
+                <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="search"
+                  value={keyword}
+                  onChange={(e) => setKeyword(e.target.value)}
+                  placeholder="搜索节点名、服务器或来源..."
+                  className="v3-input w-full pl-8"
+                />
+              </div>
             </div>
           </div>
 
           {/* Collapsible In-Place Cleaning Strip (default collapsed) */}
           {cleaningOpen && cleaning && (
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-slate-200 bg-slate-50/80 px-3 py-2.5 dark:border-slate-800 dark:bg-slate-950/50">
-              <V3Switch
-                checked={cleaning.stripInfoNodes}
-                label="滤伪节点"
-                disabled={patchCleaningMut.isPending}
-                onCheckedChange={(v) => patchCleaningMut.mutate({ stripInfoNodes: v })}
-              />
-              <V3Switch
-                checked={cleaning.stripDeadNodes}
-                label="隔死节点"
-                disabled={patchCleaningMut.isPending}
-                onCheckedChange={(v) => patchCleaningMut.mutate({ stripDeadNodes: v })}
-              />
-              <V3Switch
-                checked={cleaning.dedupIp}
-                label="跨源同 IP 去重"
-                disabled={patchCleaningMut.isPending}
-                onCheckedChange={(v) => patchCleaningMut.mutate({ dedupIp: v })}
-              />
-              <V3Switch
-                checked={cleaning.preserveManualName}
-                label="保自建原名"
-                disabled={patchCleaningMut.isPending}
-                onCheckedChange={(v) => patchCleaningMut.mutate({ preserveManualName: v })}
-              />
-              <div className="flex items-center gap-1.5">
-                <label htmlFor="clean-max-rate" className="text-[11px] text-slate-500">
-                  倍率上限
-                </label>
-                <select
-                  id="clean-max-rate"
-                  className="v3-select"
-                  value={String(cleaning.maxRate)}
-                  onChange={(e) => patchCleaningMut.mutate({ maxRate: Number(e.target.value) })}
-                >
-                  <option value="0">不限</option>
-                  <option value="1">≤ 1.0x</option>
-                  <option value="2">≤ 2.0x</option>
-                  <option value="3">≤ 3.0x</option>
-                  <option value="5">≤ 5.0x</option>
-                </select>
+            <div className="space-y-2.5 border-b border-slate-200 bg-slate-50/80 px-3 py-2.5 dark:border-slate-800 dark:bg-slate-950/50">
+              {/* Persona Presets Row */}
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                  场景预设：
+                </span>
+                {BUILTIN_CLEANING_PRESETS.map((preset) => {
+                  const active = matchesCleaningPreset(cleaning, preset.config);
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      disabled={patchCleaningMut.isPending}
+                      title={preset.description}
+                      onClick={() => patchCleaningMut.mutate(preset.config)}
+                      className={cn(
+                        'inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2 py-1 text-[11px] font-medium transition-colors disabled:opacity-50',
+                        active
+                          ? 'border-indigo-500 bg-indigo-500/12 text-indigo-700 dark:text-indigo-300'
+                          : 'border-slate-200 bg-white text-slate-700 hover:border-indigo-300 hover:bg-indigo-50/40 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:border-indigo-600',
+                      )}
+                    >
+                      <span>{preset.label}</span>
+                      <span
+                        className={cn(
+                          'rounded px-1 text-[10px]',
+                          active
+                            ? 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-200'
+                            : 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400',
+                        )}
+                      >
+                        {preset.audience}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
-              <div className="flex items-center gap-1.5">
-                <label htmlFor="clean-rename-style" className="text-[11px] text-slate-500">
-                  命名模板
-                </label>
-                <select
-                  id="clean-rename-style"
-                  className="v3-select"
-                  value={cleaning.renameStyle}
-                  onChange={(e) =>
-                    patchCleaningMut.mutate({
-                      renameStyle: e.target.value as InPlaceCleaningConfig['renameStyle'],
-                    })
-                  }
-                >
-                  <option value="region_quality">国旗 + 地区 + 净度徽章</option>
-                  <option value="minimal">精简国旗 + 地区</option>
-                  <option value="raw">保留原名</option>
-                </select>
+
+              {/* Granular Controls Row */}
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                <V3Switch
+                  checked={cleaning.stripInfoNodes}
+                  label="滤伪节点"
+                  disabled={patchCleaningMut.isPending}
+                  onCheckedChange={(v) => patchCleaningMut.mutate({ stripInfoNodes: v })}
+                />
+                <V3Switch
+                  checked={cleaning.stripDeadNodes}
+                  label="隔死节点"
+                  disabled={patchCleaningMut.isPending}
+                  onCheckedChange={(v) => patchCleaningMut.mutate({ stripDeadNodes: v })}
+                />
+                <V3Switch
+                  checked={cleaning.dedupIp}
+                  label="跨源同 IP 去重"
+                  disabled={patchCleaningMut.isPending}
+                  onCheckedChange={(v) => patchCleaningMut.mutate({ dedupIp: v })}
+                />
+                <V3Switch
+                  checked={cleaning.preserveManualName}
+                  label="保自建原名"
+                  disabled={patchCleaningMut.isPending}
+                  onCheckedChange={(v) => patchCleaningMut.mutate({ preserveManualName: v })}
+                />
+                <div className="flex items-center gap-1.5">
+                  <label htmlFor="clean-max-rate" className="text-[11px] text-slate-500">
+                    倍率上限
+                  </label>
+                  <select
+                    id="clean-max-rate"
+                    className="v3-select"
+                    value={String(cleaning.maxRate)}
+                    onChange={(e) => patchCleaningMut.mutate({ maxRate: Number(e.target.value) })}
+                  >
+                    <option value="0">不限</option>
+                    <option value="1">≤ 1.0x</option>
+                    <option value="1.5">≤ 1.5x</option>
+                    <option value="2">≤ 2.0x</option>
+                    <option value="3">≤ 3.0x</option>
+                    <option value="5">≤ 5.0x</option>
+                  </select>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <label htmlFor="clean-rename-style" className="text-[11px] text-slate-500">
+                    命名模板
+                  </label>
+                  <select
+                    id="clean-rename-style"
+                    className="v3-select"
+                    value={normalizeRenameStyle(cleaning.renameStyle)}
+                    onChange={(e) =>
+                      patchCleaningMut.mutate({
+                        renameStyle: e.target.value as InPlaceCleaningConfig['renameStyle'],
+                      })
+                    }
+                  >
+                    {CANONICAL_RENAME_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
+
+              {/* Live Rename Preview Strip */}
+              {inspected && inspected.items.length > 0 && (
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-slate-200/80 bg-white/80 px-2.5 py-1.5 text-[11px] dark:border-slate-800 dark:bg-slate-900/70">
+                  <span className="shrink-0 font-medium text-slate-500 dark:text-slate-400">
+                    重命名预览：
+                  </span>
+                  {(inspected.items.filter((i) => i.originalName && i.originalName !== i.name)
+                    .length > 0
+                    ? inspected.items.filter((i) => i.originalName && i.originalName !== i.name)
+                    : inspected.items
+                  )
+                    .slice(0, 2)
+                    .map((sample) => (
+                      <span
+                        key={sample.id}
+                        className="inline-flex min-w-0 max-w-full items-center gap-1 font-mono text-[11px]"
+                        title={`${sample.originalName} → ${sample.name}`}
+                      >
+                        <span className="max-w-[180px] truncate text-slate-400 dark:text-slate-500">
+                          {sample.originalName}
+                        </span>
+                        <span className="text-slate-400">→</span>
+                        <span className="max-w-[220px] truncate font-medium text-slate-800 dark:text-slate-200">
+                          {sample.name}
+                        </span>
+                      </span>
+                    ))}
+                </div>
+              )}
             </div>
           )}
 
@@ -1072,16 +1385,15 @@ export function NodesPoolPage({
                     </tr>
                   ) : (
                     filteredManualNodes.map((mn) => (
-                      <tr
-                        key={mn.id}
-                        className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40"
-                      >
+                      <tr key={mn.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
                         <td data-label="自建节点名称" className="font-medium">
                           {mn.name}
                         </td>
                         <td data-label="协议与地址">
                           <div className="flex items-center gap-1.5">
-                            <SemanticBadge tone="neutral">{mn.protocol.toUpperCase()}</SemanticBadge>
+                            <SemanticBadge tone="neutral">
+                              {mn.protocol.toUpperCase()}
+                            </SemanticBadge>
                             <code className="font-mono text-[11px] text-slate-500">
                               {mn.server}:{mn.port}
                             </code>
@@ -1098,11 +1410,7 @@ export function NodesPoolPage({
                         </td>
                         <td data-label="操作" className="text-right">
                           <div className="inline-flex items-center gap-1">
-                            <V3Button
-                              variant="ghost"
-                              size="xs"
-                              onClick={() => openEditManual(mn)}
-                            >
+                            <V3Button variant="ghost" size="xs" onClick={() => openEditManual(mn)}>
                               <Pencil className="h-3 w-3" />
                               <span>编辑</span>
                             </V3Button>
@@ -1127,7 +1435,7 @@ export function NodesPoolPage({
               <table className="v3-table">
                 <thead>
                   <tr>
-                    <th>洗后节点名称</th>
+                    <th>节点名称</th>
                     <th>来源与协议</th>
                     <th>{statusTab === 'blocked' ? '拦截原因' : 'IP 属性与解锁'}</th>
                     <th className="text-right">延迟状态</th>
@@ -1148,24 +1456,36 @@ export function NodesPoolPage({
                     </tr>
                   ) : (
                     inspected?.items.map((node) => {
-                      const aiUnlocked = ['openai', 'claude', 'gemini', 'copilot'].some(
-                        (id) => node.health?.checks[id]?.ok,
-                      );
-                      const streamUnlocked = ['netflix', 'disney', 'youtube'].some(
-                        (id) => node.health?.checks[id]?.ok,
-                      );
+                      const hasDiffOriginal =
+                        Boolean(node.originalName) && node.originalName !== node.name;
                       return (
                         <tr
                           key={`${node.status}-${node.id}`}
                           className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40"
                         >
-                          <td data-label="洗后节点名称">
-                            <div className="flex min-w-0 items-center gap-1.5">
-                              <span className="truncate font-medium text-slate-900 dark:text-slate-100">
-                                {node.name}
-                              </span>
-                              {node.multiplier !== undefined && node.multiplier > 1 && (
-                                <SemanticBadge tone="amber">{node.multiplier}x</SemanticBadge>
+                          <td data-label="节点名称">
+                            <div className="min-w-0">
+                              <div className="flex min-w-0 items-center gap-1.5">
+                                <span
+                                  className="truncate font-medium text-slate-900 dark:text-slate-100"
+                                  title={node.name}
+                                >
+                                  {node.name}
+                                </span>
+                                {node.multiplier !== undefined && node.multiplier > 1 && (
+                                  <SemanticBadge tone="amber">{node.multiplier}x</SemanticBadge>
+                                )}
+                                {node.multiplier !== undefined && node.multiplier < 1 && (
+                                  <SemanticBadge tone="sky">{node.multiplier}x</SemanticBadge>
+                                )}
+                              </div>
+                              {showOriginalName && hasDiffOriginal && (
+                                <p
+                                  className="mt-0.5 truncate font-mono text-[11px] text-slate-400 dark:text-slate-500"
+                                  title={node.originalName}
+                                >
+                                  原名：{node.originalName}
+                                </p>
                               )}
                             </div>
                           </td>
@@ -1185,20 +1505,7 @@ export function NodesPoolPage({
                                 {node.blockReason ?? '已过滤'}
                               </SemanticBadge>
                             ) : (
-                              <div className="flex flex-wrap items-center gap-1">
-                                {node.isManual && <SemanticBadge tone="indigo">自建</SemanticBadge>}
-                                {node.health?.ispType === 'residential' && (
-                                  <SemanticBadge tone="emerald">家宽</SemanticBadge>
-                                )}
-                                {node.health?.isNativeIp && (
-                                  <SemanticBadge tone="emerald">原生</SemanticBadge>
-                                )}
-                                {aiUnlocked && <SemanticBadge tone="violet">AI</SemanticBadge>}
-                                {streamUnlocked && <SemanticBadge tone="sky">流媒体</SemanticBadge>}
-                                {!node.isManual && !node.health && (
-                                  <span className="text-[11px] text-slate-400">—</span>
-                                )}
-                              </div>
+                              <NodeHealthBadges node={node} />
                             )}
                           </td>
                           <td data-label="延迟状态" className="text-right">
@@ -1631,6 +1938,38 @@ export function NodesPoolPage({
         title={editingPool ? '编辑虚拟节点池' : '新建虚拟节点池'}
       >
         <form onSubmit={handlePoolSubmit} className="space-y-3">
+          {!editingPool && (
+            <div className="space-y-1.5 rounded-lg border border-slate-200 bg-slate-50/80 p-2.5 dark:border-slate-800 dark:bg-slate-950/50">
+              <p className="text-[11px] font-medium text-slate-600 dark:text-slate-300">
+                推荐模板（点击一键预填）
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {BUILTIN_POOL_TEMPLATES.map((tpl) => {
+                  const selected = poolName === tpl.spec.name;
+                  return (
+                    <button
+                      key={tpl.id}
+                      type="button"
+                      title={`${tpl.description}\n适用：${tpl.recommendedFor}`}
+                      onClick={() => applyPoolTemplate(tpl, false)}
+                      className={cn(
+                        'inline-flex cursor-pointer items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium transition-colors',
+                        selected
+                          ? 'border-indigo-500 bg-indigo-500/12 text-indigo-700 dark:text-indigo-300'
+                          : 'border-slate-200 bg-white text-slate-700 hover:border-indigo-400 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200',
+                      )}
+                    >
+                      <span>{tpl.name}</span>
+                      <span className="text-[10px] opacity-70">{tpl.badge}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="text-[10px] leading-relaxed text-slate-500 dark:text-slate-400">
+                {POOL_TIP_TEXT}
+              </p>
+            </div>
+          )}
           <div className="space-y-1">
             <label htmlFor="pool-name" className="block text-[11px] text-slate-500">
               节点池名称
@@ -1698,17 +2037,31 @@ export function NodesPoolPage({
             />
           </div>
 
-          <div className="space-y-1">
-            <label htmlFor="pool-regions" className="block text-[11px] text-slate-500">
-              地区白名单（ISO2 逗号分隔，留空不限，如 HK, JP, SG, US）
-            </label>
-            <input
-              id="pool-regions"
-              className="v3-input w-full font-mono"
-              value={poolRegions}
-              onChange={(e) => setPoolRegions(e.target.value)}
-              placeholder="HK, JP, SG, US"
-            />
+          <div className="grid gap-2 sm:grid-cols-2">
+            <div className="space-y-1">
+              <label htmlFor="pool-regions" className="block text-[11px] text-slate-500">
+                地区白名单（ISO2 逗号分隔，留空不限）
+              </label>
+              <input
+                id="pool-regions"
+                className="v3-input w-full font-mono"
+                value={poolRegions}
+                onChange={(e) => setPoolRegions(e.target.value)}
+                placeholder="HK, JP, SG, US"
+              />
+            </div>
+            <div className="space-y-1">
+              <label htmlFor="pool-exclude-regions" className="block text-[11px] text-slate-500">
+                排除地区（ISO2 逗号分隔，可选）
+              </label>
+              <input
+                id="pool-exclude-regions"
+                className="v3-input w-full font-mono"
+                value={poolExcludeRegions}
+                onChange={(e) => setPoolExcludeRegions(e.target.value)}
+                placeholder="HK, MO, CN, RU"
+              />
+            </div>
           </div>
 
           <div className="flex items-center justify-between pt-2">

@@ -2,10 +2,10 @@ import type { NodeHealthListResponse } from '@subdeck/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '@/api/client';
+import type { InspectNodesResponseDto } from '@/api/endpoints/v3.api';
 import { queryKeys } from '@/api/query-keys';
 import { parseProbeStreamEvent, streamSse } from '@/api/sse-client';
 import { useToast } from '@/components/ui/Toast';
-import type { InspectNodesResponseDto } from '@/api/endpoints/v3.api';
 import {
   applyProbeBatchToHealthCache,
   applyProbeBatchToInspectCache,

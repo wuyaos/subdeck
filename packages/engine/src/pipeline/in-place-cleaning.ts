@@ -1,9 +1,11 @@
-import type {
-  Diagnostic,
-  InPlaceCleaningConfig,
-  NodeHealthDto,
-  NodePipeline,
-  ProxyNode,
+import {
+  type CanonicalRenameStyle,
+  type Diagnostic,
+  type InPlaceCleaningConfig,
+  type NodeHealthDto,
+  type NodePipeline,
+  normalizeRenameStyle,
+  type ProxyNode,
 } from '@subdeck/shared';
 import { computeNodeHealthKey } from './dedup';
 import { detectNodeRegion } from './emoji';
@@ -75,7 +77,10 @@ function compareCrossSourceRank(
   return 0;
 }
 
-function buildCleaningPipeline(config: InPlaceCleaningConfig): NodePipeline {
+function buildCleaningPipeline(
+  config: InPlaceCleaningConfig,
+  canonicalStyle: CanonicalRenameStyle,
+): NodePipeline {
   return {
     dedup: { enabled: false, strategy: 'server_port_type_creds', keep: 'first' },
     filters: {
@@ -94,8 +99,8 @@ function buildCleaningPipeline(config: InPlaceCleaningConfig): NodePipeline {
         preserveManualName: config.preserveManualName,
         showMultiplier: true,
         hideOneXMultiplier: true,
-        extractLineTags: config.renameStyle === 'region_quality',
-        maxUnlockBadges: config.renameStyle === 'region_quality' ? 4 : 0,
+        extractLineTags: canonicalStyle === 'geek_full',
+        maxUnlockBadges: canonicalStyle === 'geek_full' ? 4 : 0,
       },
       sourcePrefix: { enabled: false, format: 'bracket' },
       flagFronting: true,
@@ -280,8 +285,9 @@ export function runInPlaceCleaning(
     });
   }
 
-  // Step 4: Naming (`raw` preserves original names; `minimal`/`region_quality` uses clean_badges)
-  if (config.renameStyle === 'raw') {
+  // Step 4: Naming (`raw` preserves original names; `standard` / `ai_focused` / `geek_full` use canonical templates)
+  const canonicalStyle = normalizeRenameStyle(config.renameStyle);
+  if (canonicalStyle === 'raw') {
     const uniqueNames = disambiguateNodeNames(surviving.map((n) => n.name));
     const available = surviving.map((node, idx) => ({
       ...node,
@@ -305,7 +311,12 @@ export function runInPlaceCleaning(
     };
   }
 
-  const renamed = runNodePipeline(surviving, buildCleaningPipeline(config), nodeHealthMap);
+  const renamed = runNodePipeline(
+    surviving,
+    buildCleaningPipeline(config, canonicalStyle),
+    nodeHealthMap,
+    { renameStyle: canonicalStyle },
+  );
   diagnostics.push(...renamed.diagnostics);
 
   return {
@@ -334,7 +345,9 @@ export function applyVirtualNodePoolFilter(
   const sourceAllow = new Set((pool.sourceIds ?? []).filter(Boolean));
   const manualAllow = new Set((pool.manualNodeIds ?? []).filter(Boolean));
   const includeAllManual = pool.includeAllManualNodes ?? true;
-  const regionAllow = new Set((pool.regions ?? []).map((r) => r.trim().toUpperCase()).filter(Boolean));
+  const regionAllow = new Set(
+    (pool.regions ?? []).map((r) => r.trim().toUpperCase()).filter(Boolean),
+  );
   const regionExclude = new Set(
     (pool.excludeRegions ?? []).map((r) => r.trim().toUpperCase()).filter(Boolean),
   );

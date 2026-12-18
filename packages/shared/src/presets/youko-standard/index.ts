@@ -7,7 +7,7 @@ export const YOUKO_STANDARD_TEMPLATE_IR: TemplateIRv1 = createDefaultTemplateIR(
   meta: {
     name: 'Youko分流模板',
     description:
-      '迁移自 subboost-youko（10 策略组 / 46 规则集 / 25 自定义规则，含 Emby 专有分流与中国 ASN 直连）。',
+      '迁移自 subboost-youko（12 策略组 / 47 规则集 / 25 自定义规则，含 AI 分区故障转移、Emby 专有分流与中国 ASN 直连）。',
     author: 'Youko',
     tags: ['youko', 'emby', 'cn-asn', 'split-routing'],
     presetOrigin: 'youko-standard',

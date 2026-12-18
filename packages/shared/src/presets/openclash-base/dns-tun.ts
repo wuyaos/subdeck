@@ -1,36 +1,27 @@
 import type { GroupMemberRef, NodeMatcher, ProxyGroupSpec } from '../../ir/schema';
 import { qureIconUrl } from '../icon-map';
+import { createNodeMatcher, groupRef } from '../shared-groups';
 
 export function matcher(partial: Partial<NodeMatcher>): NodeMatcher {
-  return {
-    includeAll: false,
-    regions: [],
-    excludeRegions: [],
-    keywords: [],
-    excludeKeywords: [],
-    sourceIds: [],
-    protocols: [],
-    ...partial,
-  };
+  return createNodeMatcher(partial);
 }
 
 export function grp(groupId: string): GroupMemberRef {
-  return { kind: 'group', groupId };
+  return groupRef(groupId);
 }
 
 const ALL_AUTO_IDS = [
-  'manual-1',
-  'manual-2',
   'auto',
-  'fallback',
-  'load-balance',
+  'manual-1',
   'auto-hk',
   'auto-tw',
-  'auto-cn',
   'auto-sg',
   'auto-jp',
   'auto-us',
   'auto-other',
+  'low-rate',
+  'fallback',
+  'load-balance',
 ] as const;
 
 export const ALL_AUTO_MEMBERS: GroupMemberRef[] = ALL_AUTO_IDS.map(grp);
@@ -79,24 +70,6 @@ export function openclashInfraGroups(): ProxyGroupSpec[] {
       icon: qureIconUrl('Final.png'),
       hidden: false,
       members: [{ kind: 'builtin', target: 'DIRECT' }, grp('proxy'), ...ALL_AUTO_MEMBERS],
-      dialer: null,
-      foldWhenWeak: false,
-      isFoldableRegionGroup: false,
-      isFallbackOtherGroup: false,
-    },
-    {
-      id: 'auto',
-      name: '自动选择',
-      plainName: '自动选择',
-      type: 'url-test',
-      icon: qureIconUrl('Auto.png'),
-      hidden: false,
-      members: [
-        {
-          kind: 'dynamic',
-          matcher: matcher({ includeAll: true, rawRegex: '^(?!.*ℹ(?:️)?).*$' }),
-        },
-      ],
       dialer: null,
       foldWhenWeak: false,
       isFoldableRegionGroup: false,
@@ -160,6 +133,41 @@ export function openclashInfraGroups(): ProxyGroupSpec[] {
       dialer: null,
       foldWhenWeak: false,
       isFoldableRegionGroup: false,
+      isFallbackOtherGroup: false,
+    },
+    {
+      id: 'manual-2',
+      name: '手动选择2',
+      plainName: '手动选择2',
+      type: 'select',
+      icon: qureIconUrl('Available.png'),
+      hidden: true,
+      members: [{ kind: 'dynamic', matcher: matcher({ includeAll: true, rawRegex: '.*' }) }],
+      dialer: null,
+      foldWhenWeak: false,
+      isFoldableRegionGroup: false,
+      isFallbackOtherGroup: false,
+    },
+    {
+      id: 'auto-cn',
+      name: '中国自动',
+      plainName: '中国自动',
+      type: 'url-test',
+      icon: qureIconUrl('China.png'),
+      hidden: true,
+      members: [
+        {
+          kind: 'dynamic',
+          matcher: matcher({
+            includeAll: true,
+            regions: ['HK', 'TW', 'CN', 'MO'],
+            rawRegex: '^(?!.*ℹ(?:️)?).*(🇭🇰|🇹🇼|🇨🇳|🇲🇴)(?!.*[\\u{1F1E6}-\\u{1F1FF}]{2})',
+          }),
+        },
+      ],
+      dialer: null,
+      foldWhenWeak: true,
+      isFoldableRegionGroup: true,
       isFallbackOtherGroup: false,
     },
   ];

@@ -103,6 +103,55 @@ const PLATFORM_OPTIONS: Array<{ id: DevicePlatform; label: string }> = [
   { id: 'mobile', label: '移动端' },
 ];
 
+type IspTypeValue = 'residential' | 'hosting' | 'business' | 'mobile';
+
+const ISP_TYPE_OPTIONS: ReadonlyArray<{ id: IspTypeValue; label: string }> = [
+  { id: 'residential', label: '家宽 residential' },
+  { id: 'business', label: '商宽 business' },
+  { id: 'hosting', label: '机房 hosting' },
+  { id: 'mobile', label: '移动 mobile' },
+];
+
+const QUALITY_CHECK_OPTIONS: ReadonlyArray<{ id: string; label: string }> = [
+  { id: 'openai', label: 'openai' },
+  { id: 'claude', label: 'claude' },
+  { id: 'gemini', label: 'gemini' },
+  { id: 'copilot', label: 'copilot' },
+  { id: 'netflix', label: 'netflix' },
+  { id: 'disney', label: 'disney' },
+  { id: 'youtube', label: 'youtube' },
+  { id: 'tiktok', label: 'tiktok' },
+];
+
+const MAX_MULTIPLIER_CHIPS: ReadonlyArray<{ label: string; value: string }> = [
+  { label: '不限', value: '' },
+  { label: '≤0.5x', value: '0.5' },
+  { label: '≤1.0x', value: '1' },
+  { label: '≤1.5x', value: '1.5' },
+  { label: '≤2.0x', value: '2' },
+];
+
+const AI_DEFAULT_CHECKS = ['openai', 'claude', 'gemini'] as const;
+
+function parseOptionalPositiveNumber(raw: string): number | undefined {
+  const trimmed = raw.trim();
+  if (!trimmed) return undefined;
+  const n = Number(trimmed);
+  return Number.isFinite(n) && n > 0 ? n : undefined;
+}
+
+function parseOptionalClampedInt(raw: string, min: number, max: number): number | undefined {
+  const trimmed = raw.trim();
+  if (!trimmed) return undefined;
+  const n = Math.round(Number(trimmed));
+  if (!Number.isFinite(n)) return undefined;
+  return Math.min(max, Math.max(min, n));
+}
+
+function toggleStringList(list: readonly string[], item: string): string[] {
+  return list.includes(item) ? list.filter((x) => x !== item) : [...list, item];
+}
+
 export function StrategyRulesPage({
   schemeIdParam,
   initialView,
@@ -156,8 +205,24 @@ export function StrategyRulesPage({
   const [groupName, setGroupName] = useState('');
   const [groupType, setGroupType] = useState<ProxyGroupSpec['type']>('url-test');
   const [groupRegions, setGroupRegions] = useState('');
-  const [groupRequireAi, setGroupRequireAi] = useState(false);
-  const [groupRequireResi, setGroupRequireResi] = useState(false);
+  const [groupAdvancedOpen, setGroupAdvancedOpen] = useState(false);
+  const [groupMaxMultiplier, setGroupMaxMultiplier] = useState('');
+  const [groupExcludeRegions, setGroupExcludeRegions] = useState('');
+  const [groupExcludeKeywords, setGroupExcludeKeywords] = useState('');
+  const [groupExcludeCnRedirect, setGroupExcludeCnRedirect] = useState(false);
+  const [groupExcludeCfBlocked, setGroupExcludeCfBlocked] = useState(false);
+  const [groupMaxFraudScore, setGroupMaxFraudScore] = useState('');
+  const [groupMinSurvivingNodes, setGroupMinSurvivingNodes] = useState('');
+  const [groupIspTypes, setGroupIspTypes] = useState<IspTypeValue[]>([]);
+  const [groupRequireChecks, setGroupRequireChecks] = useState<string[]>([]);
+  const [groupRequireAnyCheck, setGroupRequireAnyCheck] = useState<string[]>([]);
+  const [groupQsEnabled, setGroupQsEnabled] = useState(false);
+  const [groupQsPrioritizeResi, setGroupQsPrioritizeResi] = useState(true);
+  const [groupQsPreferredChecks, setGroupQsPreferredChecks] = useState<string[]>([]);
+  const [groupHcIntervalSec, setGroupHcIntervalSec] = useState('');
+  const [groupHcToleranceMs, setGroupHcToleranceMs] = useState('');
+  const [groupHcTimeoutMs, setGroupHcTimeoutMs] = useState('');
+  const [groupHcMaxFailedTimes, setGroupHcMaxFailedTimes] = useState('');
   const [relayDialerGroupId, setRelayDialerGroupId] = useState('');
   const [relayLandingNodeId, setRelayLandingNodeId] = useState('');
   const [diffOpen, setDiffOpen] = useState(false);
@@ -404,21 +469,135 @@ export function StrategyRulesPage({
     updateIr((prev) => ({ ...prev, ruleOrder: nextOrder }));
   };
 
+  const resetGroupFormState = () => {
+    setGroupName('');
+    setGroupType('url-test');
+    setGroupRegions('');
+    setGroupAdvancedOpen(false);
+    setGroupMaxMultiplier('');
+    setGroupExcludeRegions('');
+    setGroupExcludeKeywords('');
+    setGroupExcludeCnRedirect(false);
+    setGroupExcludeCfBlocked(false);
+    setGroupMaxFraudScore('');
+    setGroupMinSurvivingNodes('');
+    setGroupIspTypes([]);
+    setGroupRequireChecks([]);
+    setGroupRequireAnyCheck([]);
+    setGroupQsEnabled(false);
+    setGroupQsPrioritizeResi(true);
+    setGroupQsPreferredChecks([]);
+    setGroupHcIntervalSec('');
+    setGroupHcToleranceMs('');
+    setGroupHcTimeoutMs('');
+    setGroupHcMaxFailedTimes('');
+  };
+
+  const activeAdvancedFilterCount = useMemo(() => {
+    let count = 0;
+    if (groupMaxMultiplier.trim()) count += 1;
+    if (groupExcludeRegions.trim()) count += 1;
+    if (groupExcludeKeywords.trim()) count += 1;
+    if (groupExcludeCnRedirect) count += 1;
+    if (groupExcludeCfBlocked) count += 1;
+    if (groupMaxFraudScore.trim()) count += 1;
+    if (groupMinSurvivingNodes.trim()) count += 1;
+    if (groupIspTypes.length > 0) count += 1;
+    if (groupRequireChecks.length > 0) count += 1;
+    if (groupRequireAnyCheck.length > 0) count += 1;
+    if (groupQsEnabled) count += 1;
+    if (
+      groupType !== 'select' &&
+      (groupHcIntervalSec.trim() ||
+        groupHcToleranceMs.trim() ||
+        groupHcTimeoutMs.trim() ||
+        groupHcMaxFailedTimes.trim())
+    ) {
+      count += 1;
+    }
+    return count;
+  }, [
+    groupMaxMultiplier,
+    groupExcludeRegions,
+    groupExcludeKeywords,
+    groupExcludeCnRedirect,
+    groupExcludeCfBlocked,
+    groupMaxFraudScore,
+    groupMinSurvivingNodes,
+    groupIspTypes,
+    groupRequireChecks,
+    groupRequireAnyCheck,
+    groupQsEnabled,
+    groupType,
+    groupHcIntervalSec,
+    groupHcToleranceMs,
+    groupHcTimeoutMs,
+    groupHcMaxFailedTimes,
+  ]);
+
   const openEditGroup = (grp: ProxyGroupSpec) => {
     setEditingGroupId(grp.id);
     setAddGroupKind('group');
     setGroupName(grp.name);
     setGroupType(grp.type);
     const dyn = grp.members.find((m) => m.kind === 'dynamic');
-    if (dyn && dyn.kind === 'dynamic') {
-      setGroupRegions(dyn.matcher.regions.join(', '));
-      setGroupRequireAi(Boolean(dyn.matcher.requireAnyCheck && dyn.matcher.requireAnyCheck.length > 0));
-      setGroupRequireResi(Boolean(dyn.matcher.ispTypes?.includes('residential')));
-    } else {
-      setGroupRegions('');
-      setGroupRequireAi(false);
-      setGroupRequireResi(false);
-    }
+    const matcher = dyn && dyn.kind === 'dynamic' ? dyn.matcher : undefined;
+    setGroupRegions(matcher ? matcher.regions.join(', ') : '');
+    setGroupMaxMultiplier(matcher?.maxMultiplier != null ? String(matcher.maxMultiplier) : '');
+    setGroupExcludeRegions(matcher ? matcher.excludeRegions.join(', ') : '');
+    setGroupExcludeKeywords(matcher ? matcher.excludeKeywords.join(', ') : '');
+    setGroupExcludeCnRedirect(Boolean(matcher?.excludeCnRedirect));
+    setGroupExcludeCfBlocked(Boolean(matcher?.excludeCfBlocked));
+    setGroupMaxFraudScore(matcher?.maxFraudScore != null ? String(matcher.maxFraudScore) : '');
+    setGroupMinSurvivingNodes(
+      matcher?.minSurvivingNodes != null ? String(matcher.minSurvivingNodes) : '',
+    );
+    setGroupIspTypes(matcher?.ispTypes ? [...matcher.ispTypes] : []);
+    setGroupRequireChecks(matcher?.requireChecks ? [...matcher.requireChecks] : []);
+    setGroupRequireAnyCheck(matcher?.requireAnyCheck ? [...matcher.requireAnyCheck] : []);
+
+    setGroupQsEnabled(Boolean(grp.qualitySort?.enabled));
+    setGroupQsPrioritizeResi(grp.qualitySort?.prioritizeResidential ?? true);
+    setGroupQsPreferredChecks(
+      grp.qualitySort?.preferredChecks ? [...grp.qualitySort.preferredChecks] : [],
+    );
+
+    setGroupHcIntervalSec(
+      grp.healthCheck?.intervalSec != null ? String(grp.healthCheck.intervalSec) : '',
+    );
+    setGroupHcToleranceMs(
+      grp.healthCheck?.toleranceMs != null ? String(grp.healthCheck.toleranceMs) : '',
+    );
+    setGroupHcTimeoutMs(
+      grp.healthCheck?.timeoutMs != null ? String(grp.healthCheck.timeoutMs) : '',
+    );
+    setGroupHcMaxFailedTimes(
+      grp.healthCheck?.maxFailedTimes != null ? String(grp.healthCheck.maxFailedTimes) : '',
+    );
+
+    const hasAdvanced =
+      Boolean(
+        matcher &&
+          (matcher.maxMultiplier != null ||
+            matcher.excludeRegions.length > 0 ||
+            matcher.excludeKeywords.length > 0 ||
+            matcher.excludeCnRedirect ||
+            matcher.excludeCfBlocked ||
+            matcher.maxFraudScore != null ||
+            matcher.minSurvivingNodes != null ||
+            (matcher.ispTypes && matcher.ispTypes.length > 0) ||
+            (matcher.requireChecks && matcher.requireChecks.length > 0) ||
+            (matcher.requireAnyCheck && matcher.requireAnyCheck.length > 0)),
+      ) ||
+      Boolean(grp.qualitySort?.enabled) ||
+      Boolean(
+        grp.healthCheck &&
+          (grp.healthCheck.intervalSec != null ||
+            grp.healthCheck.toleranceMs != null ||
+            grp.healthCheck.timeoutMs != null ||
+            grp.healthCheck.maxFailedTimes != null),
+      );
+    setGroupAdvancedOpen(hasAdvanced);
     setAddGroupOpen(true);
   };
 
@@ -427,7 +606,9 @@ export function StrategyRulesPage({
     setAddGroupKind('relay');
     setGroupName(rg.name);
     const dialer = rg.relayMembers.find((m) => m.kind === 'group');
-    setRelayDialerGroupId(dialer && dialer.kind === 'group' ? dialer.groupId : (ir?.groups[0]?.id ?? ''));
+    setRelayDialerGroupId(
+      dialer && dialer.kind === 'group' ? dialer.groupId : (ir?.groups[0]?.id ?? ''),
+    );
     const landing = rg.landingMembers.find((m) => m.kind === 'node');
     setRelayLandingNodeId(landing && landing.kind === 'node' ? landing.nodeId : '');
     setAddGroupOpen(true);
@@ -485,7 +666,10 @@ export function StrategyRulesPage({
     }));
     if (filterGroupId === groupId) setFilterGroupId(null);
     if (rewrittenCount > 0) {
-      toast.info(`已删除分组「${name}」`, `自动将 ${rewrittenCount} 处引用回退为 DIRECT，点击保存生效`);
+      toast.info(
+        `已删除分组「${name}」`,
+        `自动将 ${rewrittenCount} 处引用回退为 DIRECT，点击保存生效`,
+      );
     }
   };
 
@@ -534,6 +718,18 @@ export function StrategyRulesPage({
         .split(/[,\s]+/)
         .map((s) => s.trim().toUpperCase())
         .filter(Boolean);
+      const excludeRegions = groupExcludeRegions
+        .split(/[,\s]+/)
+        .map((s) => s.trim().toUpperCase())
+        .filter(Boolean);
+      const excludeKeywords = groupExcludeKeywords
+        .split(/[,，]+/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const maxMultiplier = parseOptionalPositiveNumber(groupMaxMultiplier);
+      const maxFraudScore = parseOptionalClampedInt(groupMaxFraudScore, 0, 100);
+      const minSurvivingNodes = parseOptionalClampedInt(groupMinSurvivingNodes, 1, 50);
+
       const existingGroup = editingGroupId
         ? ir.groups.find((g) => g.id === editingGroupId)
         : undefined;
@@ -542,16 +738,40 @@ export function StrategyRulesPage({
       ): Extract<ProxyGroupSpec['members'][number], { kind: 'dynamic' }>['matcher'] => ({
         includeAll: regions.length === 0,
         regions,
-        excludeRegions: prev?.excludeRegions ?? [],
+        excludeRegions,
         keywords: prev?.keywords ?? [],
-        excludeKeywords: prev?.excludeKeywords ?? [],
+        excludeKeywords,
         sourceIds: prev?.sourceIds ?? [],
         protocols: prev?.protocols ?? [],
+        ...(maxMultiplier != null ? { maxMultiplier } : {}),
         ...(prev?.rawRegex ? { rawRegex: prev.rawRegex } : {}),
         ...(prev?.rawExcludeRegex ? { rawExcludeRegex: prev.rawExcludeRegex } : {}),
-        ...(groupRequireAi ? { requireAnyCheck: ['openai', 'claude', 'gemini'] } : {}),
-        ...(groupRequireResi ? { ispTypes: ['residential' as const] } : {}),
+        ...(prev?.onlyAlive !== undefined ? { onlyAlive: prev.onlyAlive } : {}),
+        ...(prev?.preferActualRegion !== undefined
+          ? { preferActualRegion: prev.preferActualRegion }
+          : {}),
+        ...(groupExcludeCnRedirect ? { excludeCnRedirect: true } : {}),
+        ...(groupExcludeCfBlocked ? { excludeCfBlocked: true } : {}),
+        ...(maxFraudScore != null ? { maxFraudScore } : {}),
+        ...(minSurvivingNodes != null ? { minSurvivingNodes } : {}),
+        ...(groupIspTypes.length > 0 ? { ispTypes: groupIspTypes } : {}),
+        ...(groupRequireChecks.length > 0 ? { requireChecks: groupRequireChecks } : {}),
+        ...(groupRequireAnyCheck.length > 0 ? { requireAnyCheck: groupRequireAnyCheck } : {}),
       });
+
+      const hasAnyDynamicFilter =
+        regions.length > 0 ||
+        excludeRegions.length > 0 ||
+        excludeKeywords.length > 0 ||
+        maxMultiplier != null ||
+        groupExcludeCnRedirect ||
+        groupExcludeCfBlocked ||
+        maxFraudScore != null ||
+        minSurvivingNodes != null ||
+        groupIspTypes.length > 0 ||
+        groupRequireChecks.length > 0 ||
+        groupRequireAnyCheck.length > 0;
+
       let nextMembers: ProxyGroupSpec['members'];
       if (existingGroup) {
         const dynIdx = existingGroup.members.findIndex((m) => m.kind === 'dynamic');
@@ -562,7 +782,7 @@ export function StrategyRulesPage({
               ? { kind: 'dynamic', matcher: buildDyn(cur.matcher) }
               : m,
           );
-        } else if (regions.length > 0 || groupRequireAi || groupRequireResi) {
+        } else if (hasAnyDynamicFilter) {
           nextMembers = [...existingGroup.members, { kind: 'dynamic', matcher: buildDyn() }];
         } else {
           nextMembers = existingGroup.members;
@@ -570,16 +790,51 @@ export function StrategyRulesPage({
       } else {
         nextMembers = [{ kind: 'dynamic', matcher: buildDyn() }];
       }
+
+      const nextQualitySort: ProxyGroupSpec['qualitySort'] = groupQsEnabled
+        ? {
+            enabled: true,
+            prioritizeResidential: groupQsPrioritizeResi,
+            preferredChecks: groupQsPreferredChecks,
+          }
+        : undefined;
+
+      let nextHealthCheck: ProxyGroupSpec['healthCheck'];
+      if (groupType !== 'select') {
+        const intervalSec = parseOptionalClampedInt(groupHcIntervalSec, 30, 86400);
+        const toleranceMs = parseOptionalClampedInt(groupHcToleranceMs, 0, 5000);
+        const timeoutMs = parseOptionalClampedInt(groupHcTimeoutMs, 1000, 30000);
+        const maxFailedTimes = parseOptionalClampedInt(groupHcMaxFailedTimes, 1, 10);
+        const prevHc = existingGroup?.healthCheck;
+        const candidate: NonNullable<ProxyGroupSpec['healthCheck']> = {
+          ...(prevHc?.url ? { url: prevHc.url } : {}),
+          ...(prevHc?.lazy !== undefined ? { lazy: prevHc.lazy } : {}),
+          ...(prevHc?.expectedStatus ? { expectedStatus: prevHc.expectedStatus } : {}),
+          ...(intervalSec != null ? { intervalSec } : {}),
+          ...(toleranceMs != null ? { toleranceMs } : {}),
+          ...(timeoutMs != null ? { timeoutMs } : {}),
+          ...(maxFailedTimes != null ? { maxFailedTimes } : {}),
+        };
+        if (Object.keys(candidate).length > 0) {
+          nextHealthCheck = candidate;
+        }
+      }
+
       const spec: ProxyGroupSpec = {
         id,
         name: groupName.trim(),
+        ...(existingGroup?.plainName ? { plainName: existingGroup.plainName } : {}),
         type: groupType,
+        ...(existingGroup?.strategy ? { strategy: existingGroup.strategy } : {}),
+        ...(existingGroup?.icon ? { icon: existingGroup.icon } : {}),
         hidden: existingGroup?.hidden ?? false,
         members: nextMembers,
         dialer: existingGroup?.dialer ?? null,
         foldWhenWeak: existingGroup?.foldWhenWeak ?? false,
         isFoldableRegionGroup: existingGroup?.isFoldableRegionGroup ?? false,
         isFallbackOtherGroup: existingGroup?.isFallbackOtherGroup ?? false,
+        ...(nextQualitySort ? { qualitySort: nextQualitySort } : {}),
+        ...(nextHealthCheck ? { healthCheck: nextHealthCheck } : {}),
       };
       updateIr((prev) => ({
         ...prev,
@@ -590,10 +845,7 @@ export function StrategyRulesPage({
     }
     setAddGroupOpen(false);
     setEditingGroupId(null);
-    setGroupName('');
-    setGroupRegions('');
-    setGroupRequireAi(false);
-    setGroupRequireResi(false);
+    resetGroupFormState();
   };
 
   const handleAddCustomRuleSubmit = (e: FormEvent) => {
@@ -1173,7 +1425,10 @@ export function StrategyRulesPage({
                                               ...b,
                                               ruleMappings: b.ruleMappings.map((item, idx) =>
                                                 idx === mpIdx
-                                                  ? { ...item, target: decodeTargetRef(e.target.value) }
+                                                  ? {
+                                                      ...item,
+                                                      target: decodeTargetRef(e.target.value),
+                                                    }
                                                   : item,
                                               ),
                                             }
@@ -1198,7 +1453,9 @@ export function StrategyRulesPage({
                                         b.port === 17890
                                           ? {
                                               ...b,
-                                              ruleMappings: b.ruleMappings.filter((_, idx) => idx !== mpIdx),
+                                              ruleMappings: b.ruleMappings.filter(
+                                                (_, idx) => idx !== mpIdx,
+                                              ),
                                             }
                                           : b,
                                       ),
@@ -1336,11 +1593,7 @@ export function StrategyRulesPage({
                         onSelect: () => {
                           setEditingGroupId(null);
                           setAddGroupKind('group');
-                          setGroupName('');
-                          setGroupType('url-test');
-                          setGroupRegions('');
-                          setGroupRequireAi(false);
-                          setGroupRequireResi(false);
+                          resetGroupFormState();
                           setAddGroupOpen(true);
                         },
                       },
@@ -1755,7 +2008,9 @@ export function StrategyRulesPage({
                                     <div className="flex flex-wrap items-center gap-1.5">
                                       <span className="text-[11px] text-slate-500">生效平台：</span>
                                       {PLATFORM_OPTIONS.map((plat) => {
-                                        const active = (item.rule.platforms ?? []).includes(plat.id);
+                                        const active = (item.rule.platforms ?? []).includes(
+                                          plat.id,
+                                        );
                                         return (
                                           <button
                                             key={plat.id}
@@ -1981,6 +2236,7 @@ export function StrategyRulesPage({
           setAddGroupOpen(open);
           if (!open) setEditingGroupId(null);
         }}
+        maxWidthClass={addGroupKind === 'group' ? 'max-w-xl' : 'max-w-lg'}
         title={
           editingGroupId
             ? addGroupKind === 'relay'
@@ -2010,45 +2266,468 @@ export function StrategyRulesPage({
 
           {addGroupKind === 'group' ? (
             <>
-              <div className="space-y-1">
-                <label htmlFor="add-grp-type" className="block text-[11px] text-slate-500">
-                  测速 / 选择模式
-                </label>
-                <select
-                  id="add-grp-type"
-                  className="v3-select w-full"
-                  value={groupType}
-                  onChange={(e) => setGroupType(e.target.value as ProxyGroupSpec['type'])}
-                >
-                  <option value="url-test">url-test（自动测速优选）</option>
-                  <option value="select">select（手动选择）</option>
-                  <option value="fallback">fallback（故障转移）</option>
-                  <option value="load-balance">load-balance（负载均衡）</option>
-                </select>
+              <div className="grid gap-2.5 sm:grid-cols-2">
+                <div className="space-y-1">
+                  <label htmlFor="add-grp-type" className="block text-[11px] text-slate-500">
+                    测速 / 选择模式
+                  </label>
+                  <select
+                    id="add-grp-type"
+                    className="v3-select w-full"
+                    value={groupType}
+                    onChange={(e) => setGroupType(e.target.value as ProxyGroupSpec['type'])}
+                  >
+                    <option value="url-test">url-test（自动测速优选）</option>
+                    <option value="select">select（手动选择）</option>
+                    <option value="fallback">fallback（故障转移）</option>
+                    <option value="load-balance">load-balance（负载均衡）</option>
+                  </select>
+                </div>
+                <div className="space-y-1">
+                  <label htmlFor="add-grp-regions" className="block text-[11px] text-slate-500">
+                    匹配地区 ISO2（逗号分隔，留空匹配全部）
+                  </label>
+                  <input
+                    id="add-grp-regions"
+                    className="v3-input w-full font-mono"
+                    value={groupRegions}
+                    onChange={(e) => setGroupRegions(e.target.value)}
+                    placeholder="JP, SG"
+                  />
+                </div>
               </div>
-              <div className="space-y-1">
-                <label htmlFor="add-grp-regions" className="block text-[11px] text-slate-500">
-                  匹配地区 ISO2（逗号分隔，留空匹配全部）
-                </label>
-                <input
-                  id="add-grp-regions"
-                  className="v3-input w-full font-mono"
-                  value={groupRegions}
-                  onChange={(e) => setGroupRegions(e.target.value)}
-                  placeholder="JP, SG"
-                />
-              </div>
-              <div className="flex flex-wrap gap-4 pt-1">
+
+              <div className="flex flex-wrap gap-4 pt-0.5">
                 <V3Switch
-                  checked={groupRequireAi}
+                  checked={AI_DEFAULT_CHECKS.some((c) => groupRequireAnyCheck.includes(c))}
                   label="仅限 AI 解锁节点"
-                  onCheckedChange={setGroupRequireAi}
+                  onCheckedChange={(checked) =>
+                    setGroupRequireAnyCheck((prev) =>
+                      checked
+                        ? Array.from(new Set([...prev, ...AI_DEFAULT_CHECKS]))
+                        : prev.filter(
+                            (id) => !(AI_DEFAULT_CHECKS as readonly string[]).includes(id),
+                          ),
+                    )
+                  }
                 />
                 <V3Switch
-                  checked={groupRequireResi}
+                  checked={groupIspTypes.includes('residential')}
                   label="仅限家宽节点"
-                  onCheckedChange={setGroupRequireResi}
+                  onCheckedChange={(checked) =>
+                    setGroupIspTypes((prev) =>
+                      checked
+                        ? prev.includes('residential')
+                          ? prev
+                          : [...prev, 'residential']
+                        : prev.filter((t) => t !== 'residential'),
+                    )
+                  }
                 />
+              </div>
+
+              {/* Collapsible Advanced Quality Filter & Sort Section */}
+              <div className="rounded-lg border border-slate-200 bg-slate-50/70 dark:border-slate-800 dark:bg-slate-950/40">
+                <button
+                  type="button"
+                  onClick={() => setGroupAdvancedOpen((v) => !v)}
+                  className="flex w-full cursor-pointer items-center justify-between px-3 py-2 text-left text-xs font-semibold text-slate-700 hover:text-slate-900 dark:text-slate-200 dark:hover:text-white"
+                >
+                  <span className="inline-flex items-center gap-1.5">
+                    <span>高级质量筛选与排序</span>
+                    {activeAdvancedFilterCount > 0 && (
+                      <SemanticBadge tone="indigo">
+                        已启用 {activeAdvancedFilterCount} 项
+                      </SemanticBadge>
+                    )}
+                  </span>
+                  {groupAdvancedOpen ? (
+                    <ChevronUp className="h-3.5 w-3.5 text-slate-400" />
+                  ) : (
+                    <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
+                  )}
+                </button>
+
+                {groupAdvancedOpen && (
+                  <div className="space-y-3 border-t border-slate-200 p-3 text-xs dark:border-slate-800">
+                    {/* maxMultiplier */}
+                    <div className="space-y-1.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <label
+                          htmlFor="grp-max-multiplier"
+                          className="text-[11px] font-medium text-slate-600 dark:text-slate-300"
+                        >
+                          倍率上限 (maxMultiplier)
+                        </label>
+                        <div className="flex flex-wrap gap-1">
+                          {MAX_MULTIPLIER_CHIPS.map((chip) => {
+                            const active = groupMaxMultiplier.trim() === chip.value;
+                            return (
+                              <button
+                                key={chip.label}
+                                type="button"
+                                onClick={() => setGroupMaxMultiplier(chip.value)}
+                                className={cn(
+                                  'cursor-pointer rounded border px-1.5 py-0.5 text-[10px] transition-colors',
+                                  active
+                                    ? 'border-indigo-500 bg-indigo-500/12 font-medium text-indigo-700 dark:text-indigo-300'
+                                    : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300',
+                                )}
+                              >
+                                {chip.label}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                      <input
+                        id="grp-max-multiplier"
+                        type="number"
+                        step="0.1"
+                        min="0.1"
+                        className="v3-input w-full font-mono"
+                        value={groupMaxMultiplier}
+                        onChange={(e) => setGroupMaxMultiplier(e.target.value)}
+                        placeholder="留空不限（例如 1.5）"
+                      />
+                    </div>
+
+                    {/* excludeRegions & excludeKeywords */}
+                    <div className="grid gap-2.5 sm:grid-cols-2">
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between gap-1">
+                          <label
+                            htmlFor="grp-ex-regions"
+                            className="text-[11px] font-medium text-slate-600 dark:text-slate-300"
+                          >
+                            排除地区 ISO2
+                          </label>
+                          <button
+                            type="button"
+                            onClick={() => setGroupExcludeRegions('HK, MO, CN, RU, BY, KP, IR')}
+                            className="cursor-pointer rounded border border-amber-500/35 bg-amber-500/10 px-1.5 py-0.5 text-[10px] text-amber-700 hover:bg-amber-500/20 dark:text-amber-300"
+                          >
+                            排除中港俄
+                          </button>
+                        </div>
+                        <input
+                          id="grp-ex-regions"
+                          className="v3-input w-full font-mono"
+                          value={groupExcludeRegions}
+                          onChange={(e) => setGroupExcludeRegions(e.target.value)}
+                          placeholder="HK, MO, CN, RU"
+                        />
+                      </div>
+
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between gap-1">
+                          <label
+                            htmlFor="grp-ex-keywords"
+                            className="text-[11px] font-medium text-slate-600 dark:text-slate-300"
+                          >
+                            排除关键词（逗号分隔）
+                          </label>
+                          <button
+                            type="button"
+                            onClick={() => setGroupExcludeKeywords('高倍, 家宽, 住宅, 3x, 5x')}
+                            className="cursor-pointer rounded border border-amber-500/35 bg-amber-500/10 px-1.5 py-0.5 text-[10px] text-amber-700 hover:bg-amber-500/20 dark:text-amber-300"
+                          >
+                            排除高倍家宽
+                          </button>
+                        </div>
+                        <input
+                          id="grp-ex-keywords"
+                          className="v3-input w-full"
+                          value={groupExcludeKeywords}
+                          onChange={(e) => setGroupExcludeKeywords(e.target.value)}
+                          placeholder="高倍, 家宽, 3x"
+                        />
+                      </div>
+                    </div>
+
+                    {/* Risk Switches + Fraud Score + Min Surviving */}
+                    <div className="flex flex-wrap gap-4">
+                      <V3Switch
+                        checked={groupExcludeCnRedirect}
+                        label="排除送中 (excludeCnRedirect)"
+                        onCheckedChange={setGroupExcludeCnRedirect}
+                      />
+                      <V3Switch
+                        checked={groupExcludeCfBlocked}
+                        label="排除 CF 封锁 (excludeCfBlocked)"
+                        onCheckedChange={setGroupExcludeCfBlocked}
+                      />
+                    </div>
+
+                    <div className="grid gap-2.5 sm:grid-cols-2">
+                      <div className="space-y-1">
+                        <label
+                          htmlFor="grp-max-fraud"
+                          className="block text-[11px] font-medium text-slate-600 dark:text-slate-300"
+                        >
+                          最高欺诈分 (0–100，留空不限)
+                        </label>
+                        <input
+                          id="grp-max-fraud"
+                          type="number"
+                          min={0}
+                          max={100}
+                          className="v3-input w-full font-mono"
+                          value={groupMaxFraudScore}
+                          onChange={(e) => setGroupMaxFraudScore(e.target.value)}
+                          placeholder="不限（推荐 ≤ 35）"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <label
+                          htmlFor="grp-min-surviving"
+                          className="block text-[11px] font-medium text-slate-600 dark:text-slate-300"
+                        >
+                          最低存活保底数 (1–50，默认 2)
+                        </label>
+                        <input
+                          id="grp-min-surviving"
+                          type="number"
+                          min={1}
+                          max={50}
+                          className="v3-input w-full font-mono"
+                          value={groupMinSurvivingNodes}
+                          onChange={(e) => setGroupMinSurvivingNodes(e.target.value)}
+                          placeholder="2"
+                        />
+                      </div>
+                    </div>
+
+                    {/* ISP Types */}
+                    <div className="space-y-1">
+                      <span className="block text-[11px] font-medium text-slate-600 dark:text-slate-300">
+                        限定 ISP 类型（留空不限）
+                      </span>
+                      <div className="flex flex-wrap gap-1.5">
+                        {ISP_TYPE_OPTIONS.map((opt) => {
+                          const active = groupIspTypes.includes(opt.id);
+                          return (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              onClick={() =>
+                                setGroupIspTypes((prev) =>
+                                  prev.includes(opt.id)
+                                    ? prev.filter((x) => x !== opt.id)
+                                    : [...prev, opt.id],
+                                )
+                              }
+                              className={cn(
+                                'cursor-pointer rounded-md border px-2 py-0.5 text-[11px] transition-colors',
+                                active
+                                  ? 'border-emerald-500 bg-emerald-500/12 font-medium text-emerald-700 dark:text-emerald-300'
+                                  : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300',
+                              )}
+                            >
+                              {opt.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* requireChecks & requireAnyCheck */}
+                    <div className="space-y-1">
+                      <span className="block text-[11px] font-medium text-slate-600 dark:text-slate-300">
+                        全满足解锁 (requireChecks)
+                      </span>
+                      <div className="flex flex-wrap gap-1">
+                        {QUALITY_CHECK_OPTIONS.map((chk) => {
+                          const active = groupRequireChecks.includes(chk.id);
+                          return (
+                            <button
+                              key={`req-all-${chk.id}`}
+                              type="button"
+                              onClick={() =>
+                                setGroupRequireChecks((prev) => toggleStringList(prev, chk.id))
+                              }
+                              className={cn(
+                                'cursor-pointer rounded border px-2 py-0.5 font-mono text-[11px] transition-colors',
+                                active
+                                  ? 'border-violet-500 bg-violet-500/12 font-medium text-violet-700 dark:text-violet-300'
+                                  : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300',
+                              )}
+                            >
+                              {chk.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div className="space-y-1">
+                      <span className="block text-[11px] font-medium text-slate-600 dark:text-slate-300">
+                        任一解锁 (requireAnyCheck)
+                      </span>
+                      <div className="flex flex-wrap gap-1">
+                        {QUALITY_CHECK_OPTIONS.map((chk) => {
+                          const active = groupRequireAnyCheck.includes(chk.id);
+                          return (
+                            <button
+                              key={`req-any-${chk.id}`}
+                              type="button"
+                              onClick={() =>
+                                setGroupRequireAnyCheck((prev) => toggleStringList(prev, chk.id))
+                              }
+                              className={cn(
+                                'cursor-pointer rounded border px-2 py-0.5 font-mono text-[11px] transition-colors',
+                                active
+                                  ? 'border-sky-500 bg-sky-500/12 font-medium text-sky-700 dark:text-sky-300'
+                                  : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300',
+                              )}
+                            >
+                              {chk.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* qualitySort */}
+                    <div className="space-y-2 rounded-md border border-slate-200/80 bg-white/80 p-2.5 dark:border-slate-800 dark:bg-slate-900/60">
+                      <div className="flex flex-wrap items-center gap-4">
+                        <V3Switch
+                          checked={groupQsEnabled}
+                          label="启用质量置顶排序 (qualitySort)"
+                          onCheckedChange={setGroupQsEnabled}
+                        />
+                        {groupQsEnabled && (
+                          <V3Switch
+                            checked={groupQsPrioritizeResi}
+                            label="家宽/原生优先"
+                            onCheckedChange={setGroupQsPrioritizeResi}
+                          />
+                        )}
+                      </div>
+
+                      {groupQsEnabled && (
+                        <div className="space-y-1">
+                          <span className="block text-[11px] text-slate-500 dark:text-slate-400">
+                            优先加权解锁项 (preferredChecks)
+                          </span>
+                          <div className="flex flex-wrap gap-1">
+                            {QUALITY_CHECK_OPTIONS.map((chk) => {
+                              const active = groupQsPreferredChecks.includes(chk.id);
+                              return (
+                                <button
+                                  key={`qs-pref-${chk.id}`}
+                                  type="button"
+                                  onClick={() =>
+                                    setGroupQsPreferredChecks((prev) =>
+                                      toggleStringList(prev, chk.id),
+                                    )
+                                  }
+                                  className={cn(
+                                    'cursor-pointer rounded border px-2 py-0.5 font-mono text-[11px] transition-colors',
+                                    active
+                                      ? 'border-indigo-500 bg-indigo-500/12 font-medium text-indigo-700 dark:text-indigo-300'
+                                      : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300',
+                                  )}
+                                >
+                                  {chk.label}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+
+                      {groupType === 'fallback' && (
+                        <p className="rounded border border-emerald-500/30 bg-emerald-500/10 px-2 py-1 text-[11px] text-emerald-700 dark:text-emerald-300">
+                          搭配 fallback：主节点锁定最高分节点，故障时自动顺延，稳 IP 防风控
+                        </p>
+                      )}
+                    </div>
+
+                    {/* healthCheck overrides for url-test / fallback / load-balance */}
+                    {groupType !== 'select' && (
+                      <div className="space-y-1.5 rounded-md border border-slate-200/80 bg-white/80 p-2.5 dark:border-slate-800 dark:bg-slate-900/60">
+                        <span className="block text-[11px] font-medium text-slate-600 dark:text-slate-300">
+                          组级健康检查覆写 (healthCheck，留空跟随方案默认)
+                        </span>
+                        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                          <div className="space-y-0.5">
+                            <label
+                              htmlFor="grp-hc-interval"
+                              className="block text-[10px] text-slate-500"
+                            >
+                              间隔 (s)
+                            </label>
+                            <input
+                              id="grp-hc-interval"
+                              type="number"
+                              min={30}
+                              max={86400}
+                              className="v3-input w-full font-mono"
+                              value={groupHcIntervalSec}
+                              onChange={(e) => setGroupHcIntervalSec(e.target.value)}
+                              placeholder="300"
+                            />
+                          </div>
+                          <div className="space-y-0.5">
+                            <label
+                              htmlFor="grp-hc-tolerance"
+                              className="block text-[10px] text-slate-500"
+                            >
+                              容差 (ms)
+                            </label>
+                            <input
+                              id="grp-hc-tolerance"
+                              type="number"
+                              min={0}
+                              max={5000}
+                              className="v3-input w-full font-mono"
+                              value={groupHcToleranceMs}
+                              onChange={(e) => setGroupHcToleranceMs(e.target.value)}
+                              placeholder="50"
+                            />
+                          </div>
+                          <div className="space-y-0.5">
+                            <label
+                              htmlFor="grp-hc-timeout"
+                              className="block text-[10px] text-slate-500"
+                            >
+                              超时 (ms)
+                            </label>
+                            <input
+                              id="grp-hc-timeout"
+                              type="number"
+                              min={1000}
+                              max={30000}
+                              className="v3-input w-full font-mono"
+                              value={groupHcTimeoutMs}
+                              onChange={(e) => setGroupHcTimeoutMs(e.target.value)}
+                              placeholder="10000"
+                            />
+                          </div>
+                          <div className="space-y-0.5">
+                            <label
+                              htmlFor="grp-hc-maxfail"
+                              className="block text-[10px] text-slate-500"
+                            >
+                              最大失败次
+                            </label>
+                            <input
+                              id="grp-hc-maxfail"
+                              type="number"
+                              min={1}
+                              max={10}
+                              className="v3-input w-full font-mono"
+                              value={groupHcMaxFailedTimes}
+                              onChange={(e) => setGroupHcMaxFailedTimes(e.target.value)}
+                              placeholder="2"
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             </>
           ) : (

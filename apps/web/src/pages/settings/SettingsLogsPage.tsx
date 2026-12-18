@@ -523,8 +523,8 @@ export function SettingsLogsPage() {
                 {legacyInspect && (
                   <div className="rounded border border-emerald-500/30 bg-emerald-500/8 p-2 text-[11px] text-emerald-700 dark:text-emerald-300">
                     校验通过：源 {legacyInspect.counts.sources} · 自建{' '}
-                    {legacyInspect.counts.manualNodes} · 模板 {legacyInspect.counts.templates} · 终端{' '}
-                    {legacyInspect.counts.profiles}
+                    {legacyInspect.counts.manualNodes} · 模板 {legacyInspect.counts.templates} ·
+                    终端 {legacyInspect.counts.profiles}
                   </div>
                 )}
               </div>
@@ -593,7 +593,10 @@ export function SettingsLogsPage() {
 
             {ruleMirror === 'ghproxy' && (
               <div>
-                <label htmlFor="sys-ghproxy-prefix" className="mb-1 block text-[11px] text-slate-500">
+                <label
+                  htmlFor="sys-ghproxy-prefix"
+                  className="mb-1 block text-[11px] text-slate-500"
+                >
                   GHProxy 代理前缀 URL
                 </label>
                 <input
@@ -735,7 +738,10 @@ export function SettingsLogsPage() {
                   />
                 </div>
                 <div>
-                  <label htmlFor="probe-traffic-pct" className="mb-1 block text-[11px] text-slate-500">
+                  <label
+                    htmlFor="probe-traffic-pct"
+                    className="mb-1 block text-[11px] text-slate-500"
+                  >
                     流量耗尽预警（%）
                   </label>
                   <input
@@ -747,7 +753,10 @@ export function SettingsLogsPage() {
                     onChange={(e) =>
                       setProbeDraft({
                         ...probeDraft,
-                        alertOnTrafficPercent: Math.min(100, Math.max(0, Number(e.target.value) || 0)),
+                        alertOnTrafficPercent: Math.min(
+                          100,
+                          Math.max(0, Number(e.target.value) || 0),
+                        ),
                       })
                     }
                     className="v3-input h-8 w-full font-mono text-xs"

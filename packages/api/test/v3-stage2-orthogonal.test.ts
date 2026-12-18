@@ -141,7 +141,10 @@ describe('V3 Stage 2: orthogonal APIs, builtin overrides, ETag, pull log throttl
 
       const pullLogsRes = await app.request('/api/system/audit-logs?category=pull', { headers });
       expect(pullLogsRes.status).toBe(200);
-      const pullLogs = (await pullLogsRes.json()) as { total: number; items: Array<{ category: string }> };
+      const pullLogs = (await pullLogsRes.json()) as {
+        total: number;
+        items: Array<{ category: string }>;
+      };
       expect(pullLogs.total).toBe(2);
       expect(pullLogs.items.every((i) => i.category === 'pull')).toBe(true);
 
@@ -216,7 +219,9 @@ describe('V3 Stage 2: orthogonal APIs, builtin overrides, ETag, pull log throttl
       expect(flatBody.cleaningSource).toBe('template');
 
       // Export subdeck.strategy.v3 & import back
-      const expRes = await app.request(`/api/templates/${builtin.id}/export?format=v3`, { headers });
+      const expRes = await app.request(`/api/templates/${builtin.id}/export?format=v3`, {
+        headers,
+      });
       expect(expRes.status).toBe(200);
       const exported = (await expRes.json()) as StrategyExportV3;
       expect(exported.schema).toBe('subdeck.strategy.v3');
@@ -250,7 +255,10 @@ describe('V3 Stage 2: orthogonal APIs, builtin overrides, ETag, pull log throttl
       // Virtual `config` audit log group includes template/profile/system categories & DELETE clears logs
       const cfgLogsRes = await app.request('/api/system/audit-logs?category=config', { headers });
       expect(cfgLogsRes.status).toBe(200);
-      const cfgLogs = (await cfgLogsRes.json()) as { total: number; items: Array<{ category: string }> };
+      const cfgLogs = (await cfgLogsRes.json()) as {
+        total: number;
+        items: Array<{ category: string }>;
+      };
       expect(cfgLogs.total).toBeGreaterThan(0);
       expect(
         cfgLogs.items.every((i) =>
@@ -394,7 +402,8 @@ describe('V3 Stage 2: orthogonal APIs, builtin overrides, ETag, pull log throttl
         body: JSON.stringify({
           enabled: false,
           cron: '0 4 * * *',
-          alertWebhookUrl: 'https://api.telegram.org/bot12345:SUPER_SECRET_TOKEN/sendMessage?chat_id=1',
+          alertWebhookUrl:
+            'https://api.telegram.org/bot12345:SUPER_SECRET_TOKEN/sendMessage?chat_id=1',
           alertOnExpiryDays: 5,
         }),
       });
@@ -458,9 +467,7 @@ describe('V3 Stage 2: orthogonal APIs, builtin overrides, ETag, pull log throttl
       ).json()) as TemplateDetailDto;
       expect(tplModified.isModified).toBe(true);
       expect(tplModified.officialIr).toBeDefined();
-      expect(
-        tplModified.officialIr?.customRules.some((r) => r.id === 'cr-will-reset'),
-      ).toBe(false);
+      expect(tplModified.officialIr?.customRules.some((r) => r.id === 'cr-will-reset')).toBe(false);
 
       // Masked export must redact probe_config.alertWebhookUrl AND manual node password
       const exportRes = await app.request('/api/backup/config-v3/export', {
@@ -521,9 +528,9 @@ describe('V3 Stage 2: orthogonal APIs, builtin overrides, ETag, pull log throttl
       expect(brokenRes.status).toBe(400);
 
       // Existing source MUST still exist (atomic rollback / upfront validation prevented wipe!)
-      const sourcesAfterFail = (await (
-        await app.request('/api/sources', { headers })
-      ).json()) as { items: Array<{ name: string }> };
+      const sourcesAfterFail = (await (await app.request('/api/sources', { headers })).json()) as {
+        items: Array<{ name: string }>;
+      };
       expect(sourcesAfterFail.items.some((s) => s.name === 'Keep Me Airport')).toBe(true);
 
       // Replace import with overrideIr=null resets built-in override AND clears redacted manual password with warning
@@ -611,7 +618,8 @@ describe('V3 Stage 2: orthogonal APIs, builtin overrides, ETag, pull log throttl
     const dbRuntime = createLocalDbRuntime({ dbPath: ':memory:', autoMigrate: true });
     await seedBuiltinTemplates(dbRuntime);
     const fetchFn: typeof fetch = async (input) => {
-      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      const url =
+        typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
       if (url.includes('Telegram.yaml')) {
         return new Response(
           `payload:\n  - 'DOMAIN-SUFFIX,t.me'\n  - 'IP-CIDR,91.108.4.0/22,no-resolve'\n`,
@@ -876,6 +884,61 @@ proxies:
       expect(syncRes.status).toBe(200);
       expect(seenRequests[0]?.ua).toBe('clash-verge/v2.2.3');
       expect(seenRequests[0]?.ifNoneMatch).toBeNull();
+    } finally {
+      dbRuntime.close?.();
+    }
+  });
+
+  it('applies orthogonal ?multi_port_pack query param on /sub/:token and varies ETag accordingly', async () => {
+    const { app, dbRuntime, headers } = await createAuthedTestEnv();
+    try {
+      await app.request('/api/sources', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          name: 'MultiPort Src',
+          kind: 'subscription',
+          url: 'https://airport.example.com/sub',
+          syncNow: true,
+        }),
+      });
+
+      const profRes = await app.request('/api/profiles', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          name: 'Orthogonal MultiPort',
+          templateId: 'builtin-youko-standard',
+          defaultTarget: 'mihomo',
+        }),
+      });
+      expect(profRes.status).toBe(201);
+      const prof = (await profRes.json()) as ProfileDetailDto;
+
+      const baseRes = await app.request(`/sub/${prof.token}?target=mihomo`);
+      expect(baseRes.status).toBe(200);
+      const baseYaml = await baseRes.text();
+      const baseEtag = baseRes.headers.get('etag');
+      expect(baseYaml).not.toContain('port: 17890');
+      expect(baseYaml).not.toContain('port: 27890');
+
+      const dualRes = await app.request(
+        `/sub/${prof.token}?target=mihomo&multi_port_pack=ai-scraper-dual`,
+      );
+      expect(dualRes.status).toBe(200);
+      const dualYaml = await dualRes.text();
+      const dualEtag = dualRes.headers.get('etag');
+      expect(dualYaml).toContain('port: 17890');
+      expect(dualYaml).toContain('port: 27890');
+      expect(dualEtag).not.toBe(baseEtag);
+
+      const singleRes = await app.request(
+        `/sub/${prof.token}?target=mihomo&multi_port_pack=ai-isolated-single`,
+      );
+      expect(singleRes.status).toBe(200);
+      const singleYaml = await singleRes.text();
+      expect(singleYaml).toContain('port: 17890');
+      expect(singleYaml).not.toContain('port: 27890');
     } finally {
       dbRuntime.close?.();
     }

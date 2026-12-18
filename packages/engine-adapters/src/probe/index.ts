@@ -22,7 +22,12 @@ export {
   runUnlockPlugins,
 } from './node-checks';
 export { shuffleBySubnet24 } from './node-ordering';
-export { type IpPurityResult, lookupIpPurityWithCache } from './plugins/ip-purity/lookup';
+export {
+  IP_CACHE_DEGRADED_TTL_MS,
+  IP_CACHE_TTL_MS,
+  type IpPurityResult,
+  lookupIpPurityWithCache,
+} from './plugins/ip-purity/lookup';
 export type { IpCachePort, IpCacheRecord } from './plugins/ip-purity/port';
 export { PROBE_PLUGIN_INFOS, PROBE_PLUGINS } from './plugins/registry';
 export type { ProbePlugin, ProbePluginContext, ProbePluginExecutionResult } from './plugins/types';

@@ -1,13 +1,7 @@
 import type { CustomRule, RuleOrderEntry, RuleSetBinding, TargetRef } from '@subdeck/shared';
 
 export interface ParsedExcludedRule {
-  type:
-    | 'DOMAIN'
-    | 'DOMAIN-SUFFIX'
-    | 'DOMAIN-KEYWORD'
-    | 'DOMAIN-REGEX'
-    | 'IP-CIDR'
-    | 'IP-CIDR6';
+  type: 'DOMAIN' | 'DOMAIN-SUFFIX' | 'DOMAIN-KEYWORD' | 'DOMAIN-REGEX' | 'IP-CIDR' | 'IP-CIDR6';
   value: string;
   needsNoResolve: boolean;
 }

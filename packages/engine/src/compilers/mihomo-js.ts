@@ -1,8 +1,9 @@
-import { EXCLUDE_REMARKS } from '@subdeck/shared';
+import { EXCLUDE_REMARKS, normalizeRenameStyle } from '@subdeck/shared';
 import yaml from 'yaml';
 import { scoreNodeQuality } from '../graph/matcher';
 import type { ResolvedCompilePlan } from '../graph/types';
 import { computeNodeHealthKey } from '../pipeline/dedup';
+import { extractHealthBadges } from '../pipeline/rename';
 import { mihomoCompiler } from './mihomo';
 import type { CompileOutput, CompilerPlugin } from './types';
 
@@ -121,12 +122,18 @@ export const mihomoJsCompiler: CompilerPlugin = {
     // Build compact inline quality dictionary keyed by server:port:protocol (pure sync JS, zero crypto)
     // Index both inputNodes (including probed dead/deduped nodes) and resolved plan.nodes so client-side
     // global cleaning can enforce stripDeadNodes and exit-IP dedup faithfully.
+    const useGlobalCleaning = plan.cleaningSource === 'global' && Boolean(plan.cleaningConfig);
+    const canonicalStyle = plan.cleaningConfig
+      ? normalizeRenameStyle(plan.cleaningConfig.renameStyle)
+      : undefined;
+
     let healthIndex:
       | Record<string, [number, number, string[], string | null, string | null]>
       | undefined;
     if (plan.nodeHealthMap && plan.nodeHealthMap.size > 0) {
       const idx: Record<string, [number, number, string[], string | null, string | null]> = {};
-      const sourceNodes = plan.inputNodes && plan.inputNodes.length > 0 ? plan.inputNodes : plan.nodes;
+      const sourceNodes =
+        plan.inputNodes && plan.inputNodes.length > 0 ? plan.inputNodes : plan.nodes;
       for (const node of sourceNodes) {
         const h = plan.nodeHealthMap.get(computeNodeHealthKey(node));
         if (!h) continue;
@@ -136,17 +143,28 @@ export const mihomoJsCompiler: CompilerPlugin = {
           prioritizeResidential: true,
           preferredChecks: [],
         });
-        const badges: string[] = [];
-        if (h.ispType === 'residential') badges.push('家宽');
-        if (h.isNativeIp) badges.push('原生');
-        for (const id of ['openai', 'claude', 'gemini', 'netflix', 'disney', 'youtube']) {
-          const c = h.checks[id];
-          if (c?.ok && c.badge && !badges.includes(c.badge)) badges.push(c.badge);
-        }
+        const badgeMode = useGlobalCleaning ? (canonicalStyle ?? 'ai_focused') : 'legacy_clean';
+        const extracted = extractHealthBadges(h, {
+          mode: badgeMode,
+          nominalRegion: node.meta?.detectedRegion,
+          maxStreamBadges: 4,
+        });
+        const badges =
+          badgeMode === 'ai_focused'
+            ? [...extracted.ipAttrTags, ...extracted.aiBadges, ...extracted.riskTags]
+            : badgeMode === 'geek_full' || badgeMode === 'legacy_clean'
+              ? [
+                  ...extracted.ipAttrTags,
+                  ...extracted.aiBadges,
+                  ...extracted.streamBadges,
+                  ...extracted.riskTags,
+                  ...extracted.driftTags,
+                ]
+              : [];
         idx[key] = [
           h.alive ? 1 : 0,
           score,
-          badges.slice(0, 4),
+          badges,
           h.exitIp?.trim().toLowerCase() || null,
           h.exitRegion?.trim().toUpperCase() || null,
         ];
@@ -157,7 +175,6 @@ export const mihomoJsCompiler: CompilerPlugin = {
     }
 
     const templateName = plan.ir.meta.name.replace(/\*\//g, '* /');
-    const useGlobalCleaning = plan.cleaningSource === 'global' && Boolean(plan.cleaningConfig);
     const payload = {
       cleaningSource: plan.cleaningSource,
       ...(useGlobalCleaning
@@ -315,17 +332,19 @@ function cleanClientProxiesGlobal(config, cfg, healthIndex) {
     list = out;
   }
 
-  // 7. Naming style alignment (raw | minimal | region_quality)
-  const style = cfg.renameStyle || 'region_quality';
+  // 7. Naming style alignment (raw | standard | ai_focused | geek_full; legacy minimal/region_quality normalized)
+  const rawStyle = cfg.renameStyle || 'ai_focused';
+  const style =
+    rawStyle === 'minimal' ? 'standard' : rawStyle === 'region_quality' ? 'ai_focused' : rawStyle;
   if (style !== 'raw') {
     list = list.map((p) => {
       let nextName = String(p.name || '').replace(/\\s+/g, ' ').trim();
-      if (style === 'region_quality' && healthIndex) {
+      if ((style === 'ai_focused' || style === 'geek_full') && healthIndex) {
         const entry = healthIndex[proxyHealthKey(p)];
         const badges = entry && Array.isArray(entry[2]) ? entry[2] : [];
         const missing = badges.filter((b) => !nextName.includes(b));
         if (missing.length > 0) {
-          nextName = nextName + ' · ' + missing.join(' ');
+          nextName = nextName + ' | ' + missing.join(' ');
         }
       }
       return nextName === p.name ? p : Object.assign({}, p, { name: nextName });

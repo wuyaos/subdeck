@@ -1,6 +1,9 @@
 export {
+  type BadgeExtractionMode,
   buildCleanBadgeName,
   type CleanBadgeNameInput,
+  type ExtractedHealthBadges,
+  extractHealthBadges,
   sanitizeP1NodeName,
 } from './clean-badges';
 export {
@@ -15,6 +18,7 @@ export {
 export {
   disambiguateNodeNames,
   extractLineTags,
+  formatProtocolShort,
   hasRegionalFlag,
   iso2ToFlagEmoji,
   regionCodeToLabel,

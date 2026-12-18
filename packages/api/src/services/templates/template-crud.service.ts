@@ -1,5 +1,5 @@
-import { validateTemplateIR } from '@subdeck/engine';
 import { computeTemplateIrHash, resolveEffectiveTemplateIrJson } from '@subdeck/db';
+import { validateTemplateIR } from '@subdeck/engine';
 import { StrategyExportV3Schema } from '@subdeck/shared';
 import { generateUuid } from '@subdeck/shared/crypto';
 import { type TemplateIRv1, TemplateIRv1Schema } from '@subdeck/shared/ir';
@@ -15,11 +15,7 @@ import { ApiError } from '../../middleware/error';
 import type { AppDeps } from '../../types';
 import { writeAuditLog } from '../audit';
 import { resolveStore } from '../store';
-import {
-  parseTemplateIr,
-  toTemplateDetailAsync,
-  toTemplateSummaryAsync,
-} from './template-dto';
+import { parseTemplateIr, toTemplateDetailAsync, toTemplateSummaryAsync } from './template-dto';
 
 export async function listTemplates(deps: AppDeps): Promise<{ items: TemplateSummaryDto[] }> {
   const store = resolveStore(deps);
@@ -313,10 +309,7 @@ export async function updateTemplate(
 }
 
 /** POST /api/templates/:id/reset — restore a built-in template override back to official defaults. */
-export async function resetBuiltinTemplate(
-  deps: AppDeps,
-  id: string,
-): Promise<TemplateDetailDto> {
+export async function resetBuiltinTemplate(deps: AppDeps, id: string): Promise<TemplateDetailDto> {
   const store = resolveStore(deps);
   const existing = await store.templates.getTemplateById(id);
   if (!existing) {

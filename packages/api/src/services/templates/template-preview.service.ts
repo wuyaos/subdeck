@@ -2,8 +2,8 @@ import { resolveEffectiveTemplateIrJson } from '@subdeck/db';
 import {
   compileRulesFlat,
   compileTemplate,
-  resolveTemplateGraph,
   type RulesFlatResult,
+  resolveTemplateGraph,
   simulateRoute,
 } from '@subdeck/engine';
 import type { InPlaceCleaningConfig } from '@subdeck/shared';

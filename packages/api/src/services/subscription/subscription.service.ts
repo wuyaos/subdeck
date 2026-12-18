@@ -1,14 +1,18 @@
+import { resolveEffectiveTemplateIrJson } from '@subdeck/db';
 import {
   compileTemplate,
   detectTargetFromUserAgent,
   normalizeTargetAlias,
   resolveEffectivePlatform,
 } from '@subdeck/engine';
-import { resolveEffectiveTemplateIrJson } from '@subdeck/db';
 import type { InPlaceCleaningConfig, PlatformRole } from '@subdeck/shared';
 import { sha256Hex } from '@subdeck/shared/crypto';
 import { TemplateIRv1Schema } from '@subdeck/shared/ir';
-import type { QueryOverrides, TargetFormat } from '@subdeck/shared/models';
+import {
+  MultiPortPackIdSchema,
+  type QueryOverrides,
+  type TargetFormat,
+} from '@subdeck/shared/models';
 import type { Context } from 'hono';
 import { ApiError } from '../../middleware/error';
 import type { AppDeps, AppHonoEnv } from '../../types';
@@ -18,6 +22,7 @@ import {
   parseJsonObject,
   scheduleBackground,
 } from '../../utils/http';
+import { writeAuditLog } from '../audit';
 import {
   aggregateSubscriptionUserinfo,
   computeUpdateIntervalHours,
@@ -26,7 +31,6 @@ import {
 import { loadNodeHealthMap } from '../probes/store';
 import { loadSystemSettings } from '../settings';
 import { syncSourcesWithConcurrency } from '../sources/sync.service';
-import { writeAuditLog } from '../audit';
 import { resolveStore } from '../store';
 import {
   matchesIfNoneMatch,
@@ -101,6 +105,11 @@ export async function handleSubRequest(c: Context<AppHonoEnv>, deps: AppDeps): P
   const fullParam = parseBoolQuery(c.req.query('full'));
   const mirrorParam = parseMirrorQuery(c.req.query('mirror'));
   const platformParam = parsePlatformQuery(c.req.query('platform'));
+  const rawMultiPortPack = c.req.query('multi_port_pack')?.trim().toLowerCase();
+  const parsedMultiPortPack = rawMultiPortPack
+    ? MultiPortPackIdSchema.safeParse(rawMultiPortPack)
+    : undefined;
+  const multiPortPackParam = parsedMultiPortPack?.success ? parsedMultiPortPack.data : undefined;
   const requestedPlatform = resolveProfilePlatform({
     queryParam: platformParam,
     profileDefault: profile.defaultPlatform as PlatformRole | undefined,
@@ -116,6 +125,7 @@ export async function handleSubRequest(c: Context<AppHonoEnv>, deps: AppDeps): P
     ...(fullParam !== undefined ? { full: fullParam } : {}),
     ...(mirrorParam !== undefined ? { ruleMirror: mirrorParam } : {}),
     ...(effectivePlatform !== 'all' ? { platform: effectivePlatform } : {}),
+    ...(multiPortPackParam !== undefined ? { multiPortPack: multiPortPackParam } : {}),
   };
 
   const isDownload = parseBoolQuery(c.req.query('download')) === true;

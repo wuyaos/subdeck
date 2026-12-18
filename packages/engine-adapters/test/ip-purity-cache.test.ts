@@ -1,9 +1,13 @@
 /**
- * IP 纯净度查询：从 packages/api/test/v2-probes-and-sim.test.ts 的 ip_cache 4 源 failover 用例迁入。
+ * IP 纯净度查询：5 级免费 API failover + RIPEstat rir-stats-country 补齐 + 7d/12h 分级缓存 TTL。
  * 查询逻辑依赖 IpCachePort 抽象，这里用内存 port；Drizzle 持久化（createDbIpCachePort）仍在 api 侧测试。
  */
-import { describe, expect, it } from 'vitest';
-import { lookupIpPurityWithCache } from '../src/probe/plugins/ip-purity/lookup';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  IP_CACHE_DEGRADED_TTL_MS,
+  IP_CACHE_TTL_MS,
+  lookupIpPurityWithCache,
+} from '../src/probe/plugins/ip-purity/lookup';
 import type { IpCachePort, IpCacheRecord } from '../src/probe/plugins/ip-purity/port';
 
 function createMemoryIpCache(): IpCachePort & { map: Map<string, IpCacheRecord> } {
@@ -17,13 +21,183 @@ function createMemoryIpCache(): IpCachePort & { map: Map<string, IpCacheRecord> 
   };
 }
 
+function extractUrl(input: Parameters<typeof fetch>[0]): string {
+  return typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+}
+
 describe('lookupIpPurityWithCache', () => {
-  it('falls over across 4 providers (first 3 fail -> 4th ipwho.is succeeds), caches via the port, and serves the second lookup without HTTP', async () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('classifies iplocate.io broadcast hosting IP as hosting & non-native with 7d TTL', async () => {
+    const fixedNow = 1_700_000_000_000;
+    vi.spyOn(Date, 'now').mockReturnValue(fixedNow);
+    const ipCache = createMemoryIpCache();
+    const calledUrls: string[] = [];
+
+    const mockFetch: typeof fetch = async (input) => {
+      const url = extractUrl(input);
+      calledUrls.push(url);
+      if (url.includes('iplocate.io')) {
+        return new Response(
+          JSON.stringify({
+            country_code: 'SG',
+            asn: { country_code: 'HK', type: 'isp' },
+            company: { country_code: 'HK', type: 'hosting' },
+            privacy: { is_hosting: true, is_proxy: false, is_vpn: false, is_abuser: false },
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response('unexpected', { status: 500 });
+    };
+
+    const result = await lookupIpPurityWithCache('198.51.100.10', ipCache, mockFetch);
+    expect(result).toEqual({
+      country: 'SG',
+      ispType: 'hosting',
+      isNative: false,
+      fraudScore: 35,
+      provider: 'iplocate.io',
+    });
+    expect(calledUrls).toHaveLength(1);
+    expect(calledUrls[0]).toContain('iplocate.io');
+    expect(ipCache.map.get('198.51.100.10')?.expiresAt).toBe(fixedNow + IP_CACHE_TTL_MS);
+  });
+
+  it('classifies iplocate.io native residential IP as residential & native with 7d TTL', async () => {
+    const fixedNow = 1_700_000_000_000;
+    vi.spyOn(Date, 'now').mockReturnValue(fixedNow);
+    const ipCache = createMemoryIpCache();
+    const calledUrls: string[] = [];
+
+    const mockFetch: typeof fetch = async (input) => {
+      const url = extractUrl(input);
+      calledUrls.push(url);
+      if (url.includes('iplocate.io')) {
+        return new Response(
+          JSON.stringify({
+            country_code: 'US',
+            asn: { country_code: 'US', type: 'isp' },
+            company: { country_code: 'US', type: 'isp' },
+            privacy: { is_hosting: false, is_proxy: false, is_vpn: false, is_abuser: false },
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response('unexpected', { status: 500 });
+    };
+
+    const result = await lookupIpPurityWithCache('198.51.100.20', ipCache, mockFetch);
+    expect(result).toEqual({
+      country: 'US',
+      ispType: 'residential',
+      isNative: true,
+      fraudScore: 5,
+      provider: 'iplocate.io',
+    });
+    expect(calledUrls).toHaveLength(1);
+    expect(ipCache.map.get('198.51.100.20')?.expiresAt).toBe(fixedNow + IP_CACHE_TTL_MS);
+  });
+
+  it('fails over to proxycheck.io and supplements isNative via RIPEstat with 7d TTL', async () => {
+    const fixedNow = 1_700_000_000_000;
+    vi.spyOn(Date, 'now').mockReturnValue(fixedNow);
+    const ipCache = createMemoryIpCache();
+    const calledUrls: string[] = [];
+    const targetIp = '198.51.100.30';
+
+    const mockFetch: typeof fetch = async (input) => {
+      const url = extractUrl(input);
+      calledUrls.push(url);
+      if (url.includes('proxycheck.io')) {
+        return new Response(
+          JSON.stringify({
+            status: 'ok',
+            [targetIp]: { isocode: 'JP', type: 'Residential', risk: 12 },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes('stat.ripe.net/data/rir-stats-country/data.json')) {
+        return new Response(
+          JSON.stringify({
+            data: { located_resources: [{ resource: targetIp, location: 'JP' }] },
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response('rate limited', { status: 429 });
+    };
+
+    const result = await lookupIpPurityWithCache(targetIp, ipCache, mockFetch);
+    expect(result).toEqual({
+      country: 'JP',
+      ispType: 'residential',
+      isNative: true,
+      fraudScore: 12,
+      provider: 'proxycheck.io',
+    });
+    expect(calledUrls.map((u) => new URL(u).hostname)).toEqual([
+      'www.iplocate.io',
+      'api.ipapi.is',
+      'proxycheck.io',
+      'stat.ripe.net',
+    ]);
+    expect(ipCache.map.get(targetIp)?.expiresAt).toBe(fixedNow + IP_CACHE_TTL_MS);
+  });
+
+  it('fails over to ipquery.io and caches with 12h degraded TTL when RIPEstat fails', async () => {
+    const fixedNow = 1_700_000_000_000;
+    vi.spyOn(Date, 'now').mockReturnValue(fixedNow);
+    const ipCache = createMemoryIpCache();
+    const calledUrls: string[] = [];
+    const targetIp = '2001:db8::40';
+
+    const mockFetch: typeof fetch = async (input) => {
+      const url = extractUrl(input);
+      calledUrls.push(url);
+      if (url.includes('api.ipquery.io')) {
+        return new Response(
+          JSON.stringify({
+            location: { country_code: 'DE' },
+            risk: { is_datacenter: false, is_mobile: true, is_vpn: false, risk_score: 18 },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes('stat.ripe.net')) {
+        throw new Error('RIPEstat timeout');
+      }
+      return new Response('rate limited', { status: 429 });
+    };
+
+    const result = await lookupIpPurityWithCache(targetIp, ipCache, mockFetch);
+    expect(result).toEqual({
+      country: 'DE',
+      ispType: 'mobile',
+      isNative: null,
+      fraudScore: 18,
+      provider: 'ipquery.io',
+    });
+    expect(calledUrls.map((u) => new URL(u).hostname)).toEqual([
+      'www.iplocate.io',
+      'api.ipapi.is',
+      'proxycheck.io',
+      'api.ipquery.io',
+      'stat.ripe.net',
+    ]);
+    expect(ipCache.map.get(targetIp)?.expiresAt).toBe(fixedNow + IP_CACHE_DEGRADED_TTL_MS);
+  });
+
+  it('falls over across all 5 providers (first 4 fail -> 5th ipwho.is succeeds), caches via the port, and serves the second lookup without HTTP', async () => {
+    const fixedNow = 1_700_000_000_000;
+    vi.spyOn(Date, 'now').mockReturnValue(fixedNow);
     const ipCache = createMemoryIpCache();
     const calledUrls: string[] = [];
     const mockFetch: typeof fetch = async (input) => {
-      const url =
-        typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      const url = extractUrl(input);
       calledUrls.push(url);
       if (url.includes('ipwho.is')) {
         return new Response(
@@ -42,10 +216,19 @@ describe('lookupIpPurityWithCache', () => {
     expect(purity1).toMatchObject({
       country: 'JP',
       ispType: 'residential',
+      isNative: null,
       provider: 'ipwho.is',
     });
-    expect(calledUrls.length).toBe(4);
+    expect(calledUrls.map((u) => new URL(u).hostname)).toEqual([
+      'www.iplocate.io',
+      'api.ipapi.is',
+      'proxycheck.io',
+      'api.ipquery.io',
+      'ipwho.is',
+      'stat.ripe.net',
+    ]);
     expect(ipCache.map.get('203.0.113.55')?.country).toBe('JP');
+    expect(ipCache.map.get('203.0.113.55')?.expiresAt).toBe(fixedNow + IP_CACHE_DEGRADED_TTL_MS);
 
     // Second lookup hits ip_cache without calling fetchFn again
     calledUrls.length = 0;
@@ -56,9 +239,14 @@ describe('lookupIpPurityWithCache', () => {
 
   it('returns null and writes nothing to the port when every provider fails', async () => {
     const ipCache = createMemoryIpCache();
-    const mockFetch: typeof fetch = async () => new Response('rate limited', { status: 429 });
+    const calledUrls: string[] = [];
+    const mockFetch: typeof fetch = async (input) => {
+      calledUrls.push(extractUrl(input));
+      return new Response('rate limited', { status: 429 });
+    };
     const purity = await lookupIpPurityWithCache('203.0.113.55', ipCache, mockFetch);
     expect(purity).toBeNull();
+    expect(calledUrls.length).toBe(5);
     expect(ipCache.map.size).toBe(0);
   });
 });

@@ -4,10 +4,24 @@ import type {
   SimulateRouteResponse,
   TargetRef,
 } from '@subdeck/shared';
-import { expandCustomRuleValuesForPlatform, resolvePortCustomRuleTarget, ruleAppliesToPlatform, ruleAppliesToPort } from '../custom-rules';
-import { parseExcludedItem, resolveEffectiveRulePipeline, resolveExcludeBypassTarget } from '../pipeline-order';
+import {
+  expandCustomRuleValuesForPlatform,
+  resolvePortCustomRuleTarget,
+  ruleAppliesToPlatform,
+  ruleAppliesToPort,
+} from '../custom-rules';
+import {
+  parseExcludedItem,
+  resolveEffectiveRulePipeline,
+  resolveExcludeBypassTarget,
+} from '../pipeline-order';
 import { isPrivateIp, parseQuery, type RouteSimulationInput } from './matchers';
-import { matchCustomRuleList, matchRuleSetText, matchSingleRuleLine, resolveTargetMeta } from './subrule-eval';
+import {
+  matchCustomRuleList,
+  matchRuleSetText,
+  matchSingleRuleLine,
+  resolveTargetMeta,
+} from './subrule-eval';
 
 /**
  * Pure-function route simulator supporting main port (`main`) and secondary `PortBinding` ports,
@@ -116,11 +130,7 @@ export function simulateRoute(req: RouteSimulationInput): SimulateRouteResponse 
           const rs = ir.ruleSets.find((r) => r.id === cnId || r.catalogId === cnId);
           const rsContent = rs ? contents[rs.id] : undefined;
           if (rs && rsContent) {
-            const hit = matchRuleSetText(
-              rsContent,
-              rs.sources.mihomo?.behavior ?? 'classical',
-              q,
-            );
+            const hit = matchRuleSetText(rsContent, rs.sources.mihomo?.behavior ?? 'classical', q);
             if (hit) {
               return buildResult(
                 'port-bypass',

@@ -129,7 +129,8 @@ export async function probeExistingSource(
     throw new ApiError(404, 'Source not found', 'NOT_FOUND');
   }
   const url =
-    draft.url?.trim() || (existing.urlEnc ? await decryptAesGcm(existing.urlEnc, deps.appSecret) : '');
+    draft.url?.trim() ||
+    (existing.urlEnc ? await decryptAesGcm(existing.urlEnc, deps.appSecret) : '');
   if (!url) {
     throw new ApiError(400, 'Subscription source has no URL configured.', 'URL_REQUIRED');
   }

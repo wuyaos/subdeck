@@ -19,12 +19,12 @@ import { expandRelayGroups } from './graph/relay';
 import { resolveTemplateGraph } from './graph/resolve';
 
 export { DEFAULT_GHPROXY_PREFIX, rewriteRuleSourceUrl } from './compilers/mirror';
+export { COMPILERS, type CompilerMeta } from './compilers/registry';
 export {
   compileRulesFlat,
   type FlatRuleEntry,
   type RulesFlatResult,
 } from './compilers/rules-flat';
-export { COMPILERS, type CompilerMeta } from './compilers/registry';
 export type { CapabilityLevel, CompileResult, CompilerPlugin } from './compilers/types';
 export {
   type ConvertedRuleSetResult,
@@ -71,18 +71,6 @@ export {
   toJsFlagRegex,
 } from './pipeline/filter';
 export {
-  applyFlagFronting,
-  applySourcePrefix,
-  buildCleanBadgeName,
-  type CleanBadgeNameInput,
-  disambiguateNodeNames,
-  extractLineTags,
-  insertEmojiAfterPrefix,
-  iso2ToFlagEmoji,
-  regionCodeToLabel,
-  sanitizeP1NodeName,
-} from './pipeline/rename';
-export {
   applyVirtualNodePoolFilter,
   type BlockedNodeEntry,
   type InPlaceCleaningResult,
@@ -91,17 +79,26 @@ export {
   type VirtualPoolFilterSpec,
 } from './pipeline/in-place-cleaning';
 export {
+  applyFlagFronting,
+  applySourcePrefix,
+  type BadgeExtractionMode,
+  buildCleanBadgeName,
+  type CleanBadgeNameInput,
+  disambiguateNodeNames,
+  type ExtractedHealthBadges,
+  extractHealthBadges,
+  extractLineTags,
+  formatProtocolShort,
+  insertEmojiAfterPrefix,
+  iso2ToFlagEmoji,
+  regionCodeToLabel,
+  sanitizeP1NodeName,
+} from './pipeline/rename';
+export {
   type PipelineRenameEntry,
   type PipelineRunResult,
   runNodePipeline,
 } from './pipeline/run-pipeline';
-export {
-  type EffectiveRuleEntry,
-  type ParsedExcludedRule,
-  parseExcludedItem,
-  resolveEffectiveRulePipeline,
-  resolveExcludeBypassTarget,
-} from './rules/pipeline-order';
 export {
   ANDROID_PKG_RE,
   detectPlatformFromUserAgent,
@@ -126,6 +123,13 @@ export {
   parseClashRuleEntry,
   type YamlParseError,
 } from './rules/custom-rules-yaml';
+export {
+  type EffectiveRuleEntry,
+  type ParsedExcludedRule,
+  parseExcludedItem,
+  resolveEffectiveRulePipeline,
+  resolveExcludeBypassTarget,
+} from './rules/pipeline-order';
 export {
   isSafePublicHttpUrl,
   type RouteSimulationInput,

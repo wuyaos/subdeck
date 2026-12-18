@@ -5,10 +5,7 @@ import {
 } from '@subdeck/shared/models';
 import { Hono } from 'hono';
 import { parseJsonBody } from '../middleware/error';
-import {
-  exportGlobalConfigV3,
-  importGlobalConfigV3,
-} from '../services/backup/config-v3.service';
+import { exportGlobalConfigV3, importGlobalConfigV3 } from '../services/backup/config-v3.service';
 import { exportFullBackup } from '../services/backup/export.service';
 import { inspectBackupEnvelope, restoreFullBackup } from '../services/backup/restore.service';
 import type { AppDeps, AppHonoEnv } from '../types';
@@ -42,7 +39,6 @@ export function createBackupRoutes(deps: AppDeps): Hono<AppHonoEnv> {
     const counts = await restoreFullBackup(deps, body.backup, body.passphrase);
     return c.json({ ok: true, counts });
   });
-
 
   router.post('/config-v3/export', async (c) => {
     let maskSecrets = true;

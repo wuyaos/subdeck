@@ -95,7 +95,10 @@ export function compileRulesFlat(plan: ResolvedCompilePlan): RulesFlatResult {
     if (rs.catalogId === 'builtin-final' || rs.id === 'builtin-final') continue;
 
     if (rs.excludedItems && rs.excludedItems.length > 0) {
-      const bypassTarget = resolveTargetName(resolveExcludeBypassTarget(rs, finalTarget), groupById);
+      const bypassTarget = resolveTargetName(
+        resolveExcludeBypassTarget(rs, finalTarget),
+        groupById,
+      );
       for (const rawItem of rs.excludedItems) {
         const parsed = parseExcludedItem(rawItem);
         if (!parsed) continue;
@@ -160,8 +163,9 @@ export function compileRulesFlat(plan: ResolvedCompilePlan): RulesFlatResult {
   });
 
   const header = `# SubDeck Rules Flat (${entries.length} rules, cleaning=${plan.cleaningSource})`;
-  const text = [header, ...entries.map((e) => `${String(e.order).padStart(3, ' ')}. ${e.line}`)].join(
-    '\n',
-  );
+  const text = [
+    header,
+    ...entries.map((e) => `${String(e.order).padStart(3, ' ')}. ${e.line}`),
+  ].join('\n');
   return { entries, text };
 }

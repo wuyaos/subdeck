@@ -170,10 +170,9 @@ export async function exportGlobalConfigV3(
 
   const manualNodes = await Promise.all(
     manualRows.map(async (row) => {
-      const decrypted = JSON.parse(await decryptAesGcm(row.nodeConfigEnc, deps.appSecret)) as Record<
-        string,
-        unknown
-      >;
+      const decrypted = JSON.parse(
+        await decryptAesGcm(row.nodeConfigEnc, deps.appSecret),
+      ) as Record<string, unknown>;
       return {
         id: row.id,
         sourceId: row.sourceId,
@@ -196,7 +195,9 @@ export async function exportGlobalConfigV3(
     isBuiltin: row.isBuiltin === 1,
     presetKey: row.presetKey,
     ir: TemplateIRv1Schema.parse(JSON.parse(row.irJson)),
-    overrideIr: row.overrideIrJson ? TemplateIRv1Schema.parse(JSON.parse(row.overrideIrJson)) : null,
+    overrideIr: row.overrideIrJson
+      ? TemplateIRv1Schema.parse(JSON.parse(row.overrideIrJson))
+      : null,
   }));
 
   const profiles = await Promise.all(
@@ -425,7 +426,10 @@ export async function importGlobalConfigV3(
     let proxyEnc: string | null = prev?.upstreamProxyOverrideEnc ?? null;
     if (src.upstreamProxyOverride && src.upstreamProxyOverride !== REDACTED_SECRET_PLACEHOLDER) {
       proxyEnc = await encryptAesGcm(src.upstreamProxyOverride, deps.appSecret);
-    } else if (src.upstreamProxyOverride === null || (src.upstreamProxyOverride === REDACTED_SECRET_PLACEHOLDER && !prev)) {
+    } else if (
+      src.upstreamProxyOverride === null ||
+      (src.upstreamProxyOverride === REDACTED_SECRET_PLACEHOLDER && !prev)
+    ) {
       proxyEnc = null;
     }
 
@@ -530,7 +534,9 @@ export async function importGlobalConfigV3(
   }
 
   // Templates: handle built-in overrides (including clearing stale overrides in replace mode)
-  const importedBuiltinById = new Map(data.templates.filter((t) => t.isBuiltin).map((t) => [t.id, t]));
+  const importedBuiltinById = new Map(
+    data.templates.filter((t) => t.isBuiltin).map((t) => [t.id, t]),
+  );
   for (const existing of existingTemplates) {
     if (existing.isBuiltin !== 1) continue;
     const incoming = importedBuiltinById.get(existing.id);
@@ -704,7 +710,11 @@ export async function importGlobalConfigV3(
       if (existingRow && input.mode === 'merge') {
         try {
           const parsedExisting = JSON.parse(existingRow.valueJson) as unknown;
-          if (parsedExisting && typeof parsedExisting === 'object' && !Array.isArray(parsedExisting)) {
+          if (
+            parsedExisting &&
+            typeof parsedExisting === 'object' &&
+            !Array.isArray(parsedExisting)
+          ) {
             existingObj = parsedExisting as Record<string, unknown>;
           }
         } catch {

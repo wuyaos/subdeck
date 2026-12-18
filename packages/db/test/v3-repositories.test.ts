@@ -29,7 +29,7 @@ describe('V3 Stage 1A repositories & SubDeckStore', () => {
     expect(initial.updatedAt).toBeNull();
     expect(initial.config.stripInfoNodes).toBe(true);
     expect(initial.config.dedupIp).toBe(true);
-    expect(initial.config.renameStyle).toBe('region_quality');
+    expect(initial.config.renameStyle).toBe('ai_focused');
 
     await store.settings.saveCleaningConfig(
       {

@@ -85,7 +85,10 @@ export async function fetchRulesetAsPlainList(
   for (const rawLine of rawText.split(/\r?\n/)) {
     const trimmed = rawLine.trim();
     if (!trimmed || trimmed.startsWith('#') || trimmed === 'payload:') continue;
-    const item = trimmed.replace(/^-\s*/, '').replace(/^['"]|['"]$/g, '').trim();
+    const item = trimmed
+      .replace(/^-\s*/, '')
+      .replace(/^['"]|['"]$/g, '')
+      .trim();
     if (item) out.push(item);
   }
   return out.join('\n');

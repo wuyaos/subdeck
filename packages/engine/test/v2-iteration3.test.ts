@@ -194,9 +194,10 @@ describe('Iteration 3: Quality Filtering, Graceful Degradation, Golden Sort & Mi
     };
     const aiGroup = doc['proxy-groups'].find((g) => g.name === 'AI');
     if (!aiGroup) throw new Error('Expected AI group');
-    // Golden residential node should be first and carry clean badges (no ms/fraud%)
-    expect(aiGroup.proxies[0]).toContain('家宽');
-    expect(aiGroup.proxies[0]).toContain('GPT⁺');
+    // Golden residential node should be first and carry Scheme A clean badges (no superscript ⁺ or ms/fraud%)
+    expect(aiGroup.proxies[0]).toContain('原生家宽');
+    expect(aiGroup.proxies[0]).toContain('GPT');
+    expect(aiGroup.proxies[0]).not.toContain('⁺');
     expect(aiGroup.proxies[0]).not.toContain('ms');
   });
 
@@ -256,8 +257,9 @@ describe('Iteration 3: Quality Filtering, Graceful Degradation, Golden Sort & Mi
     // Dead node filtered (2 alive remain), golden node sorted to index 0 with badges!
     expect(out.proxies).toHaveLength(2);
     expect(out.proxies[0]?.server).toBe('resi.example.com');
-    expect(out.proxies[0]?.name).toContain('家宽');
-    expect(out.proxies[0]?.name).toContain('GPT⁺');
+    expect(out.proxies[0]?.name).toContain('原生家宽');
+    expect(out.proxies[0]?.name).toContain('GPT');
+    expect(out.proxies[0]?.name).not.toContain('⁺');
   });
 
   it('preserves nominal flag/region on exit drift and dynamically includes all non-diagnostic plugin badges (P1-1)', () => {
@@ -323,7 +325,7 @@ describe('Iteration 3: Quality Filtering, Graceful Degradation, Golden Sort & Mi
     expect(finalName).toContain('HK→US');
     expect(finalName).toContain('CP');
     expect(finalName).toContain('Baha');
-    expect(finalName).toContain('Scrape');
+    expect(finalName).toContain('TMDB');
     expect(finalName).toContain('NewSvc');
     expect(finalName).not.toContain('CF:US');
     expect(finalName).not.toContain('NoCN');

@@ -1,7 +1,7 @@
 import {
   DEFAULT_IN_PLACE_CLEANING_CONFIG,
-  OPENCLASH_MULTIPORT_TEMPLATE_IR,
   type NodeHealthDto,
+  OPENCLASH_MULTIPORT_TEMPLATE_IR,
   type ProxyNode,
   type TemplateIRv1,
   YOUKO_STANDARD_TEMPLATE_IR,
@@ -18,7 +18,9 @@ import {
   simulateRoute,
 } from '../src/index';
 
-function makeNode(overrides: Partial<ProxyNode> & { id: string; name: string; server: string }): ProxyNode {
+function makeNode(
+  overrides: Partial<ProxyNode> & { id: string; name: string; server: string },
+): ProxyNode {
   return {
     protocol: 'vless',
     port: 443,
@@ -98,11 +100,26 @@ describe('V3 Stage 1B: dual-path cleaning, dedupIp, and onlyQuality pool filteri
     });
 
     const healthMap = new Map<string, NodeHealthDto>([
-      [computeNodeHealthKey(sameSrcSlow), makeHealth(sameSrcSlow, { exitIp: '1.2.3.4', latencyMs: 120 })],
-      [computeNodeHealthKey(sameSrcFast), makeHealth(sameSrcFast, { exitIp: '1.2.3.4', latencyMs: 80 })],
-      [computeNodeHealthKey(otherSrcFaster), makeHealth(otherSrcFaster, { exitIp: '1.2.3.4', latencyMs: 40 })],
-      [computeNodeHealthKey(soloEntry1), makeHealth(soloEntry1, { exitIp: '5.6.7.8', latencyMs: 180 })],
-      [computeNodeHealthKey(soloEntry2), makeHealth(soloEntry2, { exitIp: '5.6.7.8', latencyMs: 60 })],
+      [
+        computeNodeHealthKey(sameSrcSlow),
+        makeHealth(sameSrcSlow, { exitIp: '1.2.3.4', latencyMs: 120 }),
+      ],
+      [
+        computeNodeHealthKey(sameSrcFast),
+        makeHealth(sameSrcFast, { exitIp: '1.2.3.4', latencyMs: 80 }),
+      ],
+      [
+        computeNodeHealthKey(otherSrcFaster),
+        makeHealth(otherSrcFaster, { exitIp: '1.2.3.4', latencyMs: 40 }),
+      ],
+      [
+        computeNodeHealthKey(soloEntry1),
+        makeHealth(soloEntry1, { exitIp: '5.6.7.8', latencyMs: 180 }),
+      ],
+      [
+        computeNodeHealthKey(soloEntry2),
+        makeHealth(soloEntry2, { exitIp: '5.6.7.8', latencyMs: 60 }),
+      ],
       [computeNodeHealthKey(nNullExit), makeHealth(nNullExit, { exitIp: null })],
     ]);
 
@@ -131,12 +148,12 @@ describe('V3 Stage 1B: dual-path cleaning, dedupIp, and onlyQuality pool filteri
       'n4-sni2',
     ]);
     expect(res.dedupedCount).toBe(3);
-    expect(res.blocked.some((b) => b.node.id === 'same-1' && b.reason === 'dedup_exit_ip:1.2.3.4')).toBe(
-      true,
-    );
-    expect(res.blocked.some((b) => b.node.id === 'same-2' && b.reason === 'dedup_exit_ip:1.2.3.4')).toBe(
-      true,
-    );
+    expect(
+      res.blocked.some((b) => b.node.id === 'same-1' && b.reason === 'dedup_exit_ip:1.2.3.4'),
+    ).toBe(true);
+    expect(
+      res.blocked.some((b) => b.node.id === 'same-2' && b.reason === 'dedup_exit_ip:1.2.3.4'),
+    ).toBe(true);
     expect(res.blocked.some((b) => b.node.id === 'n4-dup' && b.reason === 'dedup_endpoint')).toBe(
       true,
     );
@@ -170,7 +187,11 @@ describe('V3 Stage 1B: dual-path cleaning, dedupIp, and onlyQuality pool filteri
   });
 
   it('keeps global cleaning and template nodePipeline mutually exclusive and reports cleaningSource', () => {
-    const infoNode = makeNode({ id: 'info-1', name: '剩余流量：100GB', server: 'info.example.com' });
+    const infoNode = makeNode({
+      id: 'info-1',
+      name: '剩余流量：100GB',
+      server: 'info.example.com',
+    });
     const goodNode = makeNode({ id: 'hk-1', name: '香港 01', server: 'hk1.example.com' });
 
     // Template explicitly sets excludeInfoNodes: false; global cleaning sets stripInfoNodes: true
@@ -206,7 +227,11 @@ describe('V3 Stage 1B: dual-path cleaning, dedupIp, and onlyQuality pool filteri
   });
 
   it('does not falsely block multiplier-annotated real nodes (3x流量) or ISP/Premium nodes as info_node', () => {
-    const infoNode = makeNode({ id: 'info-1', name: '剩余流量：100GB', server: 'info.example.com' });
+    const infoNode = makeNode({
+      id: 'info-1',
+      name: '剩余流量：100GB',
+      server: 'info.example.com',
+    });
     const sg3x = makeNode({ id: 'sg-1', name: '🇸🇬SG高倍01 3x流量', server: 'sg1.example.com' });
     const twResi = makeNode({
       id: 'tw-1',
@@ -270,7 +295,10 @@ describe('V3 Stage 1B: dual-path cleaning, dedupIp, and onlyQuality pool filteri
         computeNodeHealthKey(nDup2),
         makeHealth(nDup2, { alive: true, exitIp: '1.1.1.1', exitRegion: 'JP' }),
       ],
-      [computeNodeHealthKey(nHk), makeHealth(nHk, { alive: true, exitIp: '2.2.2.2', exitRegion: 'HK' })],
+      [
+        computeNodeHealthKey(nHk),
+        makeHealth(nHk, { alive: true, exitIp: '2.2.2.2', exitRegion: 'HK' }),
+      ],
     ]);
 
     const compiled = compileTemplate({
@@ -316,7 +344,8 @@ describe('V3 Stage 1B: dual-path cleaning, dedupIp, and onlyQuality pool filteri
     expect(out.proxies).toHaveLength(1);
     expect(out.proxies[0]?.server).toBe('jp1.example.com');
     expect(out.proxies[0]?.name).toContain('家宽');
-    expect(out.proxies[0]?.name).toContain('GPT⁺');
+    expect(out.proxies[0]?.name).toContain('GPT');
+    expect(out.proxies[0]?.name).not.toContain('⁺');
 
     // Minimal renameStyle must NOT append quality badges
     const minimalCompiled = compileTemplate({
@@ -337,6 +366,218 @@ describe('V3 Stage 1B: dual-path cleaning, dedupIp, and onlyQuality pool filteri
       proxies: [{ name: '🇯🇵   JP   01', type: 'vless', server: 'jp1.example.com', port: 443 }],
     });
     expect(minOut.proxies[0]?.name).toBe('🇯🇵 JP 01');
+  });
+
+  it('implements Scheme A AI全 aggregation, separate {IP属性}, 送中/CF拦 risk visibility, and all 4 canonical rename styles', () => {
+    const nUsAiAll = makeNode({
+      id: 'us-ai-all',
+      name: '美国 IEPL CN2 家宽 原生 0.5x',
+      protocol: 'hysteria2',
+      server: 'us-ai.example.com',
+      port: 443,
+      password: 'hy2',
+      meta: { sourceId: 'src-a', sourceName: '赔钱机场', isManual: false, detectedRegion: 'US' },
+    });
+    const nSgPartial = makeNode({
+      id: 'sg-partial',
+      name: '新加坡 0.1x 原生家宽',
+      protocol: 'ss',
+      server: 'sg1.example.com',
+      port: 8388,
+      cipher: 'aes-256-gcm',
+      password: 'ss',
+      meta: { sourceId: 'src-a', sourceName: '赔钱机场', isManual: false, detectedRegion: 'SG' },
+    });
+    const nJpApiOnly = makeNode({
+      id: 'jp-api-only',
+      name: '日本 东京 1x 专线 优化 住宅',
+      protocol: 'wireguard',
+      server: 'jp-wg.example.com',
+      port: 51820,
+      wg: { privateKey: 'priv', publicKey: 'pub', ip: '10.0.0.2/32' },
+      meta: { sourceId: 'src-b', sourceName: '花云', isManual: false, detectedRegion: 'JP' },
+    });
+    const nHkUnprobed = makeNode({
+      id: 'hk-unprobed',
+      name: '香港 家宽 原生 住宅 1x',
+      protocol: 'anytls',
+      server: 'hk-raw.example.com',
+      port: 443,
+      password: 'any',
+      meta: { sourceId: 'src-b', sourceName: '花云', isManual: false, detectedRegion: 'HK' },
+    });
+    const nManual = makeNode({
+      id: 'manual-us',
+      name: '自建家宽 US',
+      protocol: 'vless',
+      server: 'home.example.com',
+      port: 443,
+      meta: { sourceId: 'manual', sourceName: 'Manual', isManual: true, detectedRegion: 'US' },
+    });
+
+    const healthMap = new Map<string, NodeHealthDto>([
+      [
+        computeNodeHealthKey(nUsAiAll),
+        makeHealth(nUsAiAll, {
+          exitRegion: 'US',
+          ispType: 'residential',
+          isNativeIp: true,
+          checks: {
+            openai: { ok: true, badge: 'GPT⁺' },
+            claude: { ok: true, badge: 'Claude' },
+            gemini: { ok: true, badge: 'GM' },
+            copilot: { ok: true, badge: 'CP' },
+            netflix: { ok: true, badge: 'NF' },
+            disney: { ok: true, badge: 'D+' },
+            youtube: { ok: true, badge: 'YT' },
+            tiktok: { ok: true, badge: 'TK' },
+            tmdb: { ok: true, badge: 'Scrape' },
+          },
+        }),
+      ],
+      [
+        computeNodeHealthKey(nSgPartial),
+        makeHealth(nSgPartial, {
+          exitRegion: 'SG',
+          ispType: 'hosting',
+          isNativeIp: false,
+          cnRedirect: true,
+          cfStatus: 'blocked',
+          checks: {
+            openai: { ok: true, badge: 'GPT⁺' },
+            claude: { ok: true, badge: 'Claude' },
+            netflix: { ok: true, badge: 'NF*' },
+          },
+        }),
+      ],
+      [
+        computeNodeHealthKey(nJpApiOnly),
+        makeHealth(nJpApiOnly, {
+          exitRegion: 'US',
+          ispType: 'residential',
+          isNativeIp: false,
+          checks: {
+            openai: { ok: true, badge: 'GPT', detail: 'API only' },
+            gemini: { ok: true, badge: 'GM' },
+            abema: { ok: true, badge: 'Abema' },
+            dmm: { ok: true, badge: 'DMM' },
+            x_twitter: { ok: true, badge: 'X' },
+            tmdb: { ok: true, badge: 'Scrape' },
+          },
+        }),
+      ],
+      [
+        computeNodeHealthKey(nManual),
+        makeHealth(nManual, {
+          exitRegion: 'US',
+          ispType: 'hosting',
+          isNativeIp: true,
+          checks: {
+            openai: { ok: true, badge: 'GPT⁺' },
+            claude: { ok: true, badge: 'Claude' },
+            gemini: { ok: true, badge: 'GM' },
+          },
+        }),
+      ],
+    ]);
+
+    const nodes = [nUsAiAll, nSgPartial, nJpApiOnly, nHkUnprobed, nManual];
+
+    // 1. standard (and legacy 'minimal' alias)
+    const stdRes = runInPlaceCleaning(
+      nodes,
+      { ...DEFAULT_IN_PLACE_CLEANING_CONFIG, dedupIp: false, renameStyle: 'standard' },
+      healthMap,
+    );
+    const minAliasRes = runInPlaceCleaning(
+      nodes,
+      { ...DEFAULT_IN_PLACE_CLEANING_CONFIG, dedupIp: false, renameStyle: 'minimal' },
+      healthMap,
+    );
+    expect(stdRes.available.map((n) => n.name)).toEqual(minAliasRes.available.map((n) => n.name));
+    expect(stdRes.available[0]?.name).toBe('🇺🇸 美国 01 [赔钱机场] 0.5x');
+    expect(stdRes.available[1]?.name).toBe('🇸🇬 新加坡 01 [赔钱机场] 0.1x');
+    expect(stdRes.available[2]?.name).toBe('🇯🇵 日本 01 [花云]');
+    expect(stdRes.available[3]?.name).toBe('🇭🇰 香港 01 [花云]');
+    // Manual node keeps handwritten name + leading flag, NO badges in standard
+    expect(stdRes.available[4]?.name).toBe('🇺🇸 自建家宽 US');
+
+    // 2. ai_focused (default, and legacy 'region_quality' alias)
+    const aiRes = runInPlaceCleaning(
+      nodes,
+      { ...DEFAULT_IN_PLACE_CLEANING_CONFIG, dedupIp: false, renameStyle: 'ai_focused' },
+      healthMap,
+    );
+    const rqAliasRes = runInPlaceCleaning(
+      nodes,
+      { ...DEFAULT_IN_PLACE_CLEANING_CONFIG, dedupIp: false, renameStyle: 'region_quality' },
+      healthMap,
+    );
+    expect(aiRes.available.map((n) => n.name)).toEqual(rqAliasRes.available.map((n) => n.name));
+    // Scheme A AI全 + 原生家宽; NO streaming badges (NF/D+/YT), NO CP, NO ⁺ superscript
+    expect(aiRes.available[0]?.name).toBe('🇺🇸 美国 01 [赔钱机场] 0.5x | 原生家宽 AI全');
+    // hosting + non-native omitted in ai_focused; GPT Claude + 送中 CF拦 shown
+    expect(aiRes.available[1]?.name).toBe('🇸🇬 新加坡 01 [赔钱机场] 0.1x | GPT Claude 送中 CF拦');
+    // residential + non-native -> 家宽 (no ·广播); GPT-API omitted, drift omitted, streaming omitted
+    expect(aiRes.available[2]?.name).toBe('🇯🇵 日本 01 [花云] | 家宽 GM');
+    // Unprobed node: marketing words 家宽/原生/住宅 in raw name MUST NOT appear!
+    expect(aiRes.available[3]?.name).toBe('🇭🇰 香港 01 [花云]');
+    // Manual node with preserveManualName appends ` | {tail}` in ai_focused
+    expect(aiRes.available[4]?.name).toBe('🇺🇸 自建家宽 US | 原生 AI全');
+
+    // 3. geek_full
+    const geekRes = runInPlaceCleaning(
+      nodes,
+      { ...DEFAULT_IN_PLACE_CLEANING_CONFIG, dedupIp: false, renameStyle: 'geek_full' },
+      healthMap,
+    );
+    // [HY2], lineTags `IEPL CN2`, 原生家宽 + AI全 CP + 4 stream badges (NF D+ YT TK; TMDB is 5th -> capped), ipAttr NEVER truncated
+    expect(geekRes.available[0]?.name).toBe(
+      '🇺🇸 美国 01 [赔钱机场] [HY2] 0.5x | IEPL CN2 | 原生家宽 AI全 CP NF D+ YT TK',
+    );
+    // [SS], hosting + isNativeIp=false -> 广播, NF*, 送中 CF拦
+    expect(geekRes.available[1]?.name).toBe(
+      '🇸🇬 新加坡 01 [赔钱机场] [SS] 0.1x | 广播 GPT Claude NF* 送中 CF拦',
+    );
+    // [WG], lineTags `专线 优化`, 家宽·广播, GPT-API GM, 4 regional/scrape badges incl. TMDB, JP→US drift
+    expect(geekRes.available[2]?.name).toBe(
+      '🇯🇵 日本 01 [花云] [WG] | 专线 优化 | 家宽·广播 GPT-API GM Abema DMM X TMDB JP→US',
+    );
+    // [ANYTLS], unprobed node has no line-craft tags and no probed tail
+    expect(geekRes.available[3]?.name).toBe('🇭🇰 香港 01 [花云] [ANYTLS]');
+    // Manual node appends ` | {tail}` in geek_full
+    expect(geekRes.available[4]?.name).toBe('🇺🇸 自建家宽 US | 原生 AI全');
+
+    // 4. raw: preserves original names & disambiguates duplicates
+    const dupNode = makeNode({
+      id: 'dup-hk',
+      name: '香港 家宽 原生 住宅 1x',
+      protocol: 'vless',
+      server: 'hk-raw-2.example.com',
+      port: 443,
+    });
+    const rawRes = runInPlaceCleaning(
+      [nHkUnprobed, dupNode],
+      { ...DEFAULT_IN_PLACE_CLEANING_CONFIG, dedupIp: false, renameStyle: 'raw' },
+      healthMap,
+    );
+    expect(rawRes.available[0]?.name).toBe('香港 家宽 原生 住宅 1x');
+    expect(rawRes.available[1]?.name).toBe('香港 家宽 原生 住宅 1x 02');
+
+    // 5. Business & mobile IP attributes
+    const nBiz = makeNode({ id: 'biz', name: 'US Biz', server: 'biz.example.com' });
+    const nMob = makeNode({ id: 'mob', name: 'US Mob', server: 'mob.example.com' });
+    const extraHealth = new Map<string, NodeHealthDto>([
+      [computeNodeHealthKey(nBiz), makeHealth(nBiz, { ispType: 'business', isNativeIp: true })],
+      [computeNodeHealthKey(nMob), makeHealth(nMob, { ispType: 'mobile', isNativeIp: false })],
+    ]);
+    const attrRes = runInPlaceCleaning(
+      [nBiz, nMob],
+      { ...DEFAULT_IN_PLACE_CLEANING_CONFIG, dedupIp: false, renameStyle: 'ai_focused' },
+      extraHealth,
+    );
+    expect(attrRes.available[0]?.name).toBe('🇺🇸 美国 01 | 原生商宽');
+    expect(attrRes.available[1]?.name).toBe('🇺🇸 美国 02 | 移动');
   });
 });
 
@@ -411,7 +652,9 @@ describe('V3 Stage 1B: excludedItems, unified ruleOrder, rules-flat, and shadowr
     const idxExAi = doc.rules.indexOf('DOMAIN-SUFFIX,direct-ai.example.com,DIRECT');
     const idxRsAi = doc.rules.findIndex((r) => r.startsWith('RULE-SET,rs-ai,'));
     const idxCrMid = doc.rules.indexOf('DOMAIN,mid.example.com,REJECT');
-    const idxExCn = doc.rules.findIndex((r) => r.startsWith('DOMAIN-SUFFIX,blocked-cn.example.cn,'));
+    const idxExCn = doc.rules.findIndex((r) =>
+      r.startsWith('DOMAIN-SUFFIX,blocked-cn.example.cn,'),
+    );
     const idxRsCn = doc.rules.findIndex((r) => r.startsWith('RULE-SET,rs-cn,'));
     expect(idxExAi).toBeGreaterThanOrEqual(0);
     expect(idxExAi).toBeLessThan(idxRsAi);
