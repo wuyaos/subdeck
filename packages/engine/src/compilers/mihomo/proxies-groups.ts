@@ -89,6 +89,7 @@ function serializeMihomoTls(node: ResolvedProxyNode, out: Record<string, unknown
   }
   if (tls.alpn?.length) out.alpn = tls.alpn;
   if (tls.fingerprint) out['client-fingerprint'] = tls.fingerprint;
+  if (tls.certFingerprint) out.fingerprint = tls.certFingerprint;
   if (tls.skipCertVerify !== undefined) out['skip-cert-verify'] = tls.skipCertVerify;
   if (tls.reality) {
     out['reality-opts'] = {
@@ -143,6 +144,7 @@ export function serializeMihomoProxy(node: ResolvedProxyNode): Record<string, un
       if (node.upMbps !== undefined) out.up = `${node.upMbps} Mbps`;
       if (node.downMbps !== undefined) out.down = `${node.downMbps} Mbps`;
       if (node.ports) out.ports = node.ports;
+      if (node.hopInterval !== undefined) out['hop-interval'] = node.hopInterval;
       serializeMihomoTls(node, out);
       break;
     case 'tuic':

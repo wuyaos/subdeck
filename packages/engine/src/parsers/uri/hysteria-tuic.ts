@@ -1,5 +1,6 @@
 import type { ProxyNode } from '@subdeck/shared';
 import {
+  getParamCI,
   type ParsedUrlParts,
   parseBandwidthMbps,
   parseTlsFromParams,
@@ -8,15 +9,16 @@ import {
 
 export function parseHysteria2Node(parts: ParsedUrlParts, nodeId: string): ProxyNode | null {
   const password = safeDecodeStrict(parts.userinfo);
-  const obfsType = parts.params.get('obfs');
-  const obfsPass = parts.params.get('obfs-password') ?? undefined;
-  const upMbps = parseBandwidthMbps(
-    parts.params.get('upmbps') ?? parts.params.get('up') ?? undefined,
-  );
-  const downMbps = parseBandwidthMbps(
-    parts.params.get('downmbps') ?? parts.params.get('down') ?? undefined,
-  );
-  const ports = parts.params.get('mport') || parts.params.get('ports') || undefined;
+  const obfsType = getParamCI(parts.params, 'obfs');
+  const obfsPass = getParamCI(parts.params, 'obfs-password');
+  const upMbps = parseBandwidthMbps(getParamCI(parts.params, 'upmbps', 'up'));
+  const downMbps = parseBandwidthMbps(getParamCI(parts.params, 'downmbps', 'down'));
+  const ports = getParamCI(parts.params, 'mport', 'ports') || undefined;
+  const rawHop = getParamCI(parts.params, 'hop-interval', 'hopInterval');
+  const hopInterval =
+    rawHop && /^\d+$/.test(rawHop.trim()) && Number(rawHop.trim()) > 0
+      ? Number(rawHop.trim())
+      : undefined;
   const tls = parseTlsFromParams(parts.params, true);
 
   return {
@@ -33,6 +35,7 @@ export function parseHysteria2Node(parts: ParsedUrlParts, nodeId: string): Proxy
     ...(upMbps !== undefined ? { upMbps } : {}),
     ...(downMbps !== undefined ? { downMbps } : {}),
     ...(ports ? { ports } : {}),
+    ...(hopInterval !== undefined ? { hopInterval } : {}),
     ...(tls ? { tls } : {}),
   };
 }

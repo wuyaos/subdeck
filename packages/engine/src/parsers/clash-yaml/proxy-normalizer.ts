@@ -144,6 +144,13 @@ export function parseClashYamlProxies(
       const downMbps = parseMbps(item.down);
       const ports =
         asString(item.ports) ?? (typeof item.ports === 'number' ? String(item.ports) : undefined);
+      const rawHop = item['hop-interval'];
+      const hopInterval =
+        typeof rawHop === 'number' && Number.isInteger(rawHop) && rawHop > 0
+          ? rawHop
+          : typeof rawHop === 'string' && /^\d+$/.test(rawHop.trim()) && Number(rawHop.trim()) > 0
+            ? Number(rawHop.trim())
+            : undefined;
       const tls = parseClashTls(item, true);
       nodes.push({
         id: nodeId,
@@ -160,6 +167,7 @@ export function parseClashYamlProxies(
         ...(upMbps !== undefined ? { upMbps } : {}),
         ...(downMbps !== undefined ? { downMbps } : {}),
         ...(ports ? { ports } : {}),
+        ...(hopInterval !== undefined ? { hopInterval } : {}),
         ...(tls ? { tls } : {}),
       });
     } else if (rawType === 'tuic') {

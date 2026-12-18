@@ -55,6 +55,7 @@ export const TlsSchema = z.object({
   serverName: z.string().optional(),
   alpn: z.array(z.string()).optional(),
   fingerprint: z.string().optional(),
+  certFingerprint: z.string().optional(),
   skipCertVerify: z.boolean().optional(),
   reality: z
     .object({
@@ -93,6 +94,7 @@ export const ProxyNodeBaseSchema = z.object({
   upMbps: z.number().optional(),
   downMbps: z.number().optional(),
   ports: z.string().optional(),
+  hopInterval: z.number().int().positive().optional(),
   congestionControl: z.enum(['cubic', 'new_reno', 'bbr']).optional(),
   udpRelayMode: z.enum(['native', 'quic']).optional(),
   wg: z

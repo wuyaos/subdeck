@@ -52,29 +52,89 @@ function makeHealth(node: ProxyNode, overrides: Partial<NodeHealthDto> = {}): No
 }
 
 describe('V3 Stage 1B: dual-path cleaning, dedupIp, and onlyQuality pool filtering', () => {
-  it('dedupIp merges same exitIp but NEVER merges distinct unprobed/null-exitIp nodes', () => {
-    const n1 = makeNode({ id: 'n1', name: 'HK 01', server: 'hk1.example.com' });
-    const n2 = makeNode({ id: 'n2', name: 'HK 02', server: 'hk2.example.com' });
-    const n3 = makeNode({ id: 'n3', name: 'JP 01', server: 'jp1.example.com' });
-    const n4 = makeNode({ id: 'n4', name: 'US 01', server: 'us1.example.com' });
-    const n4Dup = makeNode({ id: 'n4-dup', name: 'US 01 dup', server: 'us1.example.com' });
+  it('dedupIp deduplicates exitIp ONLY across different sources (preserving same-source multi-entry & picking faster cross-source) and never merges distinct unprobed/null-exitIp nodes', () => {
+    // Same source (src-1) multi-entry sharing exitIp 1.2.3.4 -> MUST BOTH SURVIVE if alone,
+    // or lose together when a faster cross-source (src-2) wins exitIp 1.2.3.4
+    const sameSrcSlow = makeNode({
+      id: 'same-1',
+      name: 'HK BGP 01',
+      server: 'hk-bgp.example.com',
+      meta: { sourceId: 'src-1', sourceName: 'AirportA', isManual: false },
+    });
+    const sameSrcFast = makeNode({
+      id: 'same-2',
+      name: 'HK IEPL 02',
+      server: 'hk-iepl.example.com',
+      meta: { sourceId: 'src-1', sourceName: 'AirportA', isManual: false },
+    });
+    const otherSrcFaster = makeNode({
+      id: 'other-fast',
+      name: 'HK Fast',
+      server: 'hk-other.example.com',
+      meta: { sourceId: 'src-2', sourceName: 'AirportB', isManual: false },
+    });
+    // Same source (src-3) multi-entry alone on exitIp 5.6.7.8 -> BOTH survive!
+    const soloEntry1 = makeNode({
+      id: 'solo-1',
+      name: 'TW BGP',
+      server: 'tw-bgp.example.com',
+      meta: { sourceId: 'src-3', sourceName: 'AirportC', isManual: false },
+    });
+    const soloEntry2 = makeNode({
+      id: 'solo-2',
+      name: 'TW IEPL',
+      server: 'tw-iepl.example.com',
+      meta: { sourceId: 'src-3', sourceName: 'AirportC', isManual: false },
+    });
+    const nNullExit = makeNode({ id: 'n3', name: 'JP 01', server: 'jp1.example.com' });
+    const nUnprobed = makeNode({ id: 'n4', name: 'US 01', server: 'us1.example.com' });
+    const nExactDup = makeNode({ id: 'n4-dup', name: 'US 01 dup', server: 'us1.example.com' });
+    // Same server:port but DIFFERENT SNI -> MUST NOT collide as dedup_endpoint
+    const nDiffSni = makeNode({
+      id: 'n4-sni2',
+      name: 'US 02 SNI',
+      server: 'us1.example.com',
+      tls: { enabled: true, serverName: 'other-sni.example.com' },
+    });
 
     const healthMap = new Map<string, NodeHealthDto>([
-      [computeNodeHealthKey(n1), makeHealth(n1, { exitIp: '1.2.3.4' })],
-      [computeNodeHealthKey(n2), makeHealth(n2, { exitIp: '1.2.3.4' })],
-      [computeNodeHealthKey(n3), makeHealth(n3, { exitIp: null })],
-      // n4 is completely unprobed (missing from healthMap)
+      [computeNodeHealthKey(sameSrcSlow), makeHealth(sameSrcSlow, { exitIp: '1.2.3.4', latencyMs: 120 })],
+      [computeNodeHealthKey(sameSrcFast), makeHealth(sameSrcFast, { exitIp: '1.2.3.4', latencyMs: 80 })],
+      [computeNodeHealthKey(otherSrcFaster), makeHealth(otherSrcFaster, { exitIp: '1.2.3.4', latencyMs: 40 })],
+      [computeNodeHealthKey(soloEntry1), makeHealth(soloEntry1, { exitIp: '5.6.7.8', latencyMs: 180 })],
+      [computeNodeHealthKey(soloEntry2), makeHealth(soloEntry2, { exitIp: '5.6.7.8', latencyMs: 60 })],
+      [computeNodeHealthKey(nNullExit), makeHealth(nNullExit, { exitIp: null })],
     ]);
 
     const res = runInPlaceCleaning(
-      [n1, n2, n3, n4, n4Dup],
+      [
+        sameSrcSlow,
+        sameSrcFast,
+        otherSrcFaster,
+        soloEntry1,
+        soloEntry2,
+        nNullExit,
+        nUnprobed,
+        nExactDup,
+        nDiffSni,
+      ],
       { ...DEFAULT_IN_PLACE_CLEANING_CONFIG, dedupIp: true, renameStyle: 'raw' },
       healthMap,
     );
 
-    expect(res.available.map((n) => n.id)).toEqual(['n1', 'n3', 'n4']);
-    expect(res.dedupedCount).toBe(2);
-    expect(res.blocked.some((b) => b.node.id === 'n2' && b.reason === 'dedup_exit_ip:1.2.3.4')).toBe(
+    expect(res.available.map((n) => n.id)).toEqual([
+      'other-fast',
+      'solo-1',
+      'solo-2',
+      'n3',
+      'n4',
+      'n4-sni2',
+    ]);
+    expect(res.dedupedCount).toBe(3);
+    expect(res.blocked.some((b) => b.node.id === 'same-1' && b.reason === 'dedup_exit_ip:1.2.3.4')).toBe(
+      true,
+    );
+    expect(res.blocked.some((b) => b.node.id === 'same-2' && b.reason === 'dedup_exit_ip:1.2.3.4')).toBe(
       true,
     );
     expect(res.blocked.some((b) => b.node.id === 'n4-dup' && b.reason === 'dedup_endpoint')).toBe(

@@ -108,6 +108,7 @@ function appendTlsParams(params: URLSearchParams, tls?: TlsConfig): void {
   if (tls.serverName) params.set('sni', tls.serverName);
   if (tls.alpn?.length) params.set('alpn', tls.alpn.join(','));
   if (tls.fingerprint) params.set('fp', tls.fingerprint);
+  if (tls.certFingerprint) params.set('pinSHA256', tls.certFingerprint);
   if (tls.skipCertVerify) params.set('allowInsecure', '1');
 }
 
@@ -196,6 +197,7 @@ export function encodeProxyUri(node: ProxyNode): string | null {
       if (node.upMbps !== undefined) params.set('upmbps', String(node.upMbps));
       if (node.downMbps !== undefined) params.set('downmbps', String(node.downMbps));
       if (node.ports) params.set('mport', node.ports);
+      if (node.hopInterval !== undefined) params.set('hop-interval', String(node.hopInterval));
       appendTlsParams(params, node.tls);
       const q = params.toString();
       return `hysteria2://${encodeURIComponent(node.password ?? '')}@${host}:${node.port}${q ? `?${q}` : ''}#${tag}`;

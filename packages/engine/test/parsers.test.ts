@@ -73,6 +73,39 @@ describe('Parsers: 9 Protocols, Roundtrip, Userinfo & UA Detection', () => {
     }
   });
 
+  it('preserves Hysteria2 pinSHA256/fingerprint cert pinning, hop-interval, and case-insensitive insecure params', () => {
+    const uri =
+      'hysteria2://pass123@hy2.example.com:35000/?sni=www.apple.com&allowInsecure=0&Insecure=1&mport=35000-39000&hop-interval=30&pinSHA256=sha256:abcdef0123456789#HY2%20Test';
+    const parsed = parseProxyUri(uri, 'hy2-1');
+    expect(parsed?.protocol).toBe('hysteria2');
+    expect(parsed?.ports).toBe('35000-39000');
+    expect(parsed?.hopInterval).toBe(30);
+    expect(parsed?.tls?.skipCertVerify).toBe(true);
+    expect(parsed?.tls?.certFingerprint).toBe('sha256:abcdef0123456789');
+
+    const reEncoded = parsed ? encodeProxyUri(parsed) : null;
+    expect(reEncoded).toContain('pinSHA256=');
+    expect(reEncoded).toContain('hop-interval=30');
+
+    const clashYaml = `
+proxies:
+  - name: HY2 Pin
+    type: hysteria2
+    server: hy2.example.com
+    port: 443
+    password: secret
+    sni: www.apple.com
+    fingerprint: abcdef0123456789abcdef0123456789
+    client-fingerprint: chrome
+    hop-interval: 20
+`;
+    const sub = parseSubscription(clashYaml);
+    expect(sub.nodes).toHaveLength(1);
+    expect(sub.nodes[0]?.tls?.certFingerprint).toBe('abcdef0123456789abcdef0123456789');
+    expect(sub.nodes[0]?.tls?.fingerprint).toBe('chrome');
+    expect(sub.nodes[0]?.hopInterval).toBe(20);
+  });
+
   it('parses base64 subscription, legacy ss://, Clash YAML, and Sing-box JSON', () => {
     const legacySs = `ss://${encodeBase64Utf8('chacha20-ietf-poly1305:mypass@1.2.3.4:8888')}#LegacySS`;
     const base64Sub = encodeBase64Utf8(legacySs);

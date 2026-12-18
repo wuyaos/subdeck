@@ -136,7 +136,11 @@ export function parseClashTls(
   const enabled = asBool(raw.tls) ?? defaultEnabled;
   const serverName = asString(raw.servername) ?? asString(raw.sni);
   const alpn = parseStringArray(raw.alpn);
-  const fingerprint = asString(raw['client-fingerprint']) ?? asString(raw.fingerprint);
+  const rawClientFp = asString(raw['client-fingerprint']);
+  const rawFp = asString(raw.fingerprint);
+  const UTLS_BROWSER_FP_RE = /^(chrome|firefox|safari|ios|android|edge|360|qq|random|randomized)$/i;
+  const fingerprint = rawClientFp ?? (rawFp && UTLS_BROWSER_FP_RE.test(rawFp) ? rawFp : undefined);
+  const certFingerprint = rawFp && !UTLS_BROWSER_FP_RE.test(rawFp) ? rawFp : undefined;
   const skipCertVerify = asBool(raw['skip-cert-verify']);
   const realityOpts = asRecord(raw['reality-opts']);
   const pbk = asString(realityOpts?.['public-key']);
@@ -148,6 +152,7 @@ export function parseClashTls(
     !serverName &&
     !alpn &&
     !fingerprint &&
+    !certFingerprint &&
     skipCertVerify === undefined &&
     !reality
   ) {
@@ -159,6 +164,7 @@ export function parseClashTls(
     ...(serverName ? { serverName } : {}),
     ...(alpn ? { alpn } : {}),
     ...(fingerprint ? { fingerprint } : {}),
+    ...(certFingerprint ? { certFingerprint } : {}),
     ...(skipCertVerify !== undefined ? { skipCertVerify } : {}),
     ...(reality ? { reality } : {}),
   };

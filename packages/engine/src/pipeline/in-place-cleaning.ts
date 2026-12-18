@@ -42,8 +42,37 @@ export interface PoolFilterResult {
   diagnostics: Diagnostic[];
 }
 
-function buildFallbackEndpointKey(node: ProxyNode): string {
-  return `endpoint:${node.protocol}:${node.server.trim().toLowerCase()}:${node.port}`;
+function getNodeSourceKey(node: ProxyNode): string {
+  if (node.meta?.isManual) return 'manual';
+  return node.meta?.sourceId?.trim() || 'default';
+}
+
+function rankNodeForCrossSourceDedup(
+  node: ProxyNode,
+  health: NodeHealthDto | undefined,
+  orderIdx: number,
+): [number, number, number, number, number, number] {
+  const manualRank = node.meta?.isManual ? 0 : 1;
+  const aliveRank = health?.alive ? 0 : health ? 2 : 1;
+  const resiRank = health?.ispType === 'residential' ? 0 : 1;
+  const latencyRank =
+    health?.alive && typeof health.latencyMs === 'number' && health.latencyMs > 0
+      ? health.latencyMs
+      : Number.POSITIVE_INFINITY;
+  const mult = node.meta?.detectedMultiplier ?? detectMultiplier(node.name) ?? 1;
+  return [manualRank, aliveRank, resiRank, latencyRank, mult, orderIdx];
+}
+
+function compareCrossSourceRank(
+  a: readonly [number, number, number, number, number, number],
+  b: readonly [number, number, number, number, number, number],
+): number {
+  for (let i = 0; i < a.length; i += 1) {
+    const av = a[i] ?? 0;
+    const bv = b[i] ?? 0;
+    if (av !== bv) return av - bv;
+  }
+  return 0;
 }
 
 function buildCleaningPipeline(config: InPlaceCleaningConfig): NodePipeline {
@@ -157,22 +186,84 @@ export function runInPlaceCleaning(
 
   const filteredOutCount = inputNodeCount - afterFilter.length;
 
-  // Step 3: Exit-IP deduplication with safe fallback for null exitIp
+  // Step 3: Exact-config dedup + cross-source exit-IP deduplication (preserves same-source multi-entry lines)
   let surviving: ProxyNode[];
   let dedupedCount = 0;
   if (config.dedupIp && afterFilter.length > 1) {
-    const seen = new Set<string>();
-    surviving = [];
+    // 3a. Deduplicate exact identical transport+credential clones (distinct SNI/creds on same IP:port stay intact)
+    const seenEndpoints = new Set<string>();
+    const afterEndpointDedup: ProxyNode[] = [];
     for (const node of afterFilter) {
-      const health = nodeHealthMap?.get(computeNodeHealthKey(node));
-      const exitIp = health?.exitIp?.trim().toLowerCase();
-      const key = exitIp ? `exit:${exitIp}` : buildFallbackEndpointKey(node);
-      if (seen.has(key)) {
+      const epKey = computeNodeHealthKey(node);
+      if (seenEndpoints.has(epKey)) {
         dedupedCount += 1;
-        blocked.push({ node, reason: exitIp ? `dedup_exit_ip:${exitIp}` : 'dedup_endpoint' });
+        blocked.push({ node, reason: 'dedup_endpoint' });
         continue;
       }
-      seen.add(key);
+      seenEndpoints.add(epKey);
+      afterEndpointDedup.push(node);
+    }
+
+    // 3b. Cross-source exit-IP deduplication:
+    // - Multiple distinct entry lines within the SAME source sharing an exitIp are NEVER merged.
+    // - When DIFFERENT sources collide on the same probed exitIp, keep the best-scoring source
+    //   (manual > alive > residential > lowest latency > lowest multiplier) and block duplicates from other sources.
+    const exitIpGroups = new Map<
+      string,
+      Map<string, { nodes: ProxyNode[]; bestRank: ReturnType<typeof rankNodeForCrossSourceDedup> }>
+    >();
+
+    for (let idx = 0; idx < afterEndpointDedup.length; idx += 1) {
+      const node = afterEndpointDedup[idx];
+      if (!node) continue;
+      const health = nodeHealthMap?.get(computeNodeHealthKey(node));
+      const exitIp = health?.exitIp?.trim().toLowerCase();
+      if (!exitIp) continue;
+      const srcKey = getNodeSourceKey(node);
+      const rank = rankNodeForCrossSourceDedup(node, health, idx);
+      let bySrc = exitIpGroups.get(exitIp);
+      if (!bySrc) {
+        bySrc = new Map();
+        exitIpGroups.set(exitIp, bySrc);
+      }
+      const existing = bySrc.get(srcKey);
+      if (!existing) {
+        bySrc.set(srcKey, { nodes: [node], bestRank: rank });
+      } else {
+        existing.nodes.push(node);
+        if (compareCrossSourceRank(rank, existing.bestRank) < 0) {
+          existing.bestRank = rank;
+        }
+      }
+    }
+
+    const droppedNodeIds = new Map<string, string>();
+    for (const [exitIp, bySrc] of exitIpGroups) {
+      if (bySrc.size <= 1) continue; // Same-source multi-entry: keep all!
+      let winnerSrc = '';
+      let winnerRank: ReturnType<typeof rankNodeForCrossSourceDedup> | null = null;
+      for (const [srcKey, entry] of bySrc) {
+        if (!winnerRank || compareCrossSourceRank(entry.bestRank, winnerRank) < 0) {
+          winnerSrc = srcKey;
+          winnerRank = entry.bestRank;
+        }
+      }
+      for (const [srcKey, entry] of bySrc) {
+        if (srcKey === winnerSrc) continue;
+        for (const loser of entry.nodes) {
+          droppedNodeIds.set(loser.id, `dedup_exit_ip:${exitIp}`);
+        }
+      }
+    }
+
+    surviving = [];
+    for (const node of afterEndpointDedup) {
+      const dropReason = droppedNodeIds.get(node.id);
+      if (dropReason) {
+        dedupedCount += 1;
+        blocked.push({ node, reason: dropReason });
+        continue;
+      }
       surviving.push(node);
     }
   } else {

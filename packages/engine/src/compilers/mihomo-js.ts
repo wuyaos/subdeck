@@ -290,7 +290,17 @@ function cleanClientProxiesGlobal(config, cfg, healthIndex) {
     }
   }
 
-  // 5. Exit-IP deduplication (unprobed / null exitIp falls back to server:port:type and never collides)
+  // 5. Sort golden nodes to the top BEFORE exit-IP dedup so higher-quality nodes win collisions
+  if (healthIndex && list.length > 1) {
+    const scored = list.map((p, idx) => {
+      const entry = healthIndex[proxyHealthKey(p)];
+      return { p, idx, score: entry ? entry[1] : 10, badges: entry ? entry[2] : [] };
+    });
+    scored.sort((a, b) => (b.score !== a.score ? b.score - a.score : a.idx - b.idx));
+    list = scored.map((s) => s.p);
+  }
+
+  // 6. Exit-IP deduplication (unprobed / null exitIp falls back to server:port:type and never collides)
   if (cfg.dedupIp && list.length > 1) {
     const seen = new Set();
     const out = [];
@@ -303,16 +313,6 @@ function cleanClientProxiesGlobal(config, cfg, healthIndex) {
       out.push(p);
     }
     list = out;
-  }
-
-  // 6. Sort golden nodes to the top when healthIndex is present (stable tie-break by original index)
-  if (healthIndex && list.length > 1) {
-    const scored = list.map((p, idx) => {
-      const entry = healthIndex[proxyHealthKey(p)];
-      return { p, idx, score: entry ? entry[1] : 10, badges: entry ? entry[2] : [] };
-    });
-    scored.sort((a, b) => (b.score !== a.score ? b.score - a.score : a.idx - b.idx));
-    list = scored.map((s) => s.p);
   }
 
   // 7. Naming style alignment (raw | minimal | region_quality)

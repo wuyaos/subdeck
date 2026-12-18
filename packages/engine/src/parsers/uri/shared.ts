@@ -16,6 +16,21 @@ export function safeDecodeStrict(value: string): string {
   }
 }
 
+export function getParamCI(params: URLSearchParams, ...names: string[]): string | undefined {
+  for (const name of names) {
+    const direct = params.get(name);
+    if (direct !== null) return direct;
+  }
+  const wanted = new Set(names.map((n) => n.toLowerCase()));
+  let matched: string | undefined;
+  params.forEach((val, key) => {
+    if (matched === undefined && wanted.has(key.toLowerCase())) {
+      matched = val;
+    }
+  });
+  return matched;
+}
+
 export function parseBoolParam(val: string | undefined): boolean | undefined {
   if (val === undefined) return undefined;
   const lower = val.trim().toLowerCase();
@@ -198,22 +213,27 @@ export function parseTlsFromParams(
         ? true
         : defaultEnabled;
 
-  const serverName = params.get('sni') || params.get('peer') || undefined;
-  const alpnRaw = params.get('alpn');
+  const serverName = getParamCI(params, 'sni', 'peer') || undefined;
+  const alpnRaw = getParamCI(params, 'alpn');
   const alpn = alpnRaw
     ? alpnRaw
         .split(',')
         .map((s) => s.trim())
         .filter(Boolean)
     : undefined;
-  const fingerprint = params.get('fp') || params.get('fingerprint') || undefined;
+  const fingerprint = getParamCI(params, 'fp', 'fingerprint') || undefined;
+  const certFingerprint = getParamCI(params, 'pinSHA256', 'pin-sha256', 'pinsha256') || undefined;
+  const insecureCandidates = [
+    parseBoolParam(getParamCI(params, 'allowInsecure')),
+    parseBoolParam(getParamCI(params, 'insecure')),
+    parseBoolParam(getParamCI(params, 'allow_insecure')),
+    parseBoolParam(getParamCI(params, 'skip-cert-verify')),
+  ].filter((v): v is boolean => v !== undefined);
   const skipCertVerify =
-    parseBoolParam(params.get('allowInsecure') ?? undefined) ??
-    parseBoolParam(params.get('insecure') ?? undefined) ??
-    parseBoolParam(params.get('allow_insecure') ?? undefined);
+    insecureCandidates.length === 0 ? undefined : insecureCandidates.some(Boolean);
 
-  const pbk = params.get('pbk') || undefined;
-  const sid = params.get('sid') || undefined;
+  const pbk = getParamCI(params, 'pbk') || undefined;
+  const sid = getParamCI(params, 'sid') || undefined;
   const reality =
     security === 'reality' || pbk
       ? { publicKey: pbk ?? '', ...(sid ? { shortId: sid } : {}) }
@@ -224,6 +244,7 @@ export function parseTlsFromParams(
     !serverName &&
     !alpn &&
     !fingerprint &&
+    !certFingerprint &&
     skipCertVerify === undefined &&
     !reality
   ) {
@@ -235,6 +256,7 @@ export function parseTlsFromParams(
     ...(serverName ? { serverName } : {}),
     ...(alpn && alpn.length > 0 ? { alpn } : {}),
     ...(fingerprint ? { fingerprint } : {}),
+    ...(certFingerprint ? { certFingerprint } : {}),
     ...(skipCertVerify !== undefined ? { skipCertVerify } : {}),
     ...(reality ? { reality } : {}),
   };
