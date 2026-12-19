@@ -69,6 +69,13 @@ function applyLocalColumnMigrations(sqlite: DatabaseSync): void {
   execIdempotentAlter(sqlite, 'ALTER TABLE `profiles` ADD COLUMN `pool_id` text;');
   // Created after `pool_id` is guaranteed to exist on pre-existing local databases.
   sqlite.exec('CREATE INDEX IF NOT EXISTS `idx_profiles_pool` ON `profiles` (`pool_id`);');
+  execIdempotentAlter(
+    sqlite,
+    'ALTER TABLE `node_health` ADD COLUMN `consecutive_failures` integer DEFAULT 0 NOT NULL;',
+  );
+  execIdempotentAlter(sqlite, 'ALTER TABLE `node_health` ADD COLUMN `circuit_open_since` integer;');
+  execIdempotentAlter(sqlite, 'ALTER TABLE `node_health` ADD COLUMN `ewma_latency_ms` integer;');
+  execIdempotentAlter(sqlite, 'ALTER TABLE `node_health` ADD COLUMN `last_latency_at` integer;');
 }
 
 /**

@@ -37,6 +37,10 @@ export function rowToNodeHealthDto(row: NodeHealthRow): NodeHealthDto {
     speedKbps: row.speedKbps,
     checks,
     checkedAt: row.checkedAt,
+    consecutiveFailures: row.consecutiveFailures,
+    circuitOpenSince: row.circuitOpenSince,
+    ewmaLatencyMs: row.ewmaLatencyMs,
+    lastLatencyAt: row.lastLatencyAt,
   };
 }
 
@@ -73,7 +77,34 @@ const UPTIME_SCORE_EMA_SQL = sql`CAST(ROUND(${nodeHealth.uptimeScore} * 0.8 + CA
  * probe; the richer `NULL`-able facts use `COALESCE` so a failed lookup never erases a previous value.
  * `uptimeScore` follows the in-place EMA above instead of the incoming DTO value.
  */
-export function upsertNodeHealth(runtime: DbRuntime, item: NodeHealthDto): DbStatement {
+export interface UpsertNodeHealthOptions {
+  /** Consecutive failures required to open the circuit breaker and mark alive=false (default 2). */
+  circuitBreakerThreshold?: number;
+  /** Time-decay window in ms for arithmetic TD-EWMA latency smoothing (default 3600000 = 1h). */
+  latencyDecayWindowMs?: number;
+}
+
+const DEFAULT_CIRCUIT_BREAKER_THRESHOLD = 2;
+const DEFAULT_LATENCY_DECAY_WINDOW_MS = 3_600_000;
+
+export function upsertNodeHealth(
+  runtime: DbRuntime,
+  item: NodeHealthDto,
+  options: UpsertNodeHealthOptions = {},
+): DbStatement {
+  const threshold = Math.max(
+    1,
+    Math.floor(options.circuitBreakerThreshold ?? DEFAULT_CIRCUIT_BREAKER_THRESHOLD),
+  );
+  const decayWindowMs = Math.max(
+    1,
+    Math.floor(options.latencyDecayWindowMs ?? DEFAULT_LATENCY_DECAY_WINDOW_MS),
+  );
+  const initialConsecutiveFailures = item.alive ? 0 : 1;
+  const initialCircuitOpenSince = !item.alive && threshold <= 1 ? item.checkedAt : null;
+  const initialEwmaLatency = item.alive && item.latencyMs !== null ? item.latencyMs : null;
+  const initialLastLatencyAt = item.alive && item.latencyMs !== null ? item.checkedAt : null;
+
   return runtime.db
     .insert(nodeHealth)
     .values({
@@ -92,11 +123,15 @@ export function upsertNodeHealth(runtime: DbRuntime, item: NodeHealthDto): DbSta
       speedKbps: item.speedKbps,
       checksJson: JSON.stringify(item.checks ?? {}),
       checkedAt: item.checkedAt,
+      consecutiveFailures: initialConsecutiveFailures,
+      circuitOpenSince: initialCircuitOpenSince,
+      ewmaLatencyMs: initialEwmaLatency,
+      lastLatencyAt: initialLastLatencyAt,
     })
     .onConflictDoUpdate({
       target: nodeHealth.dedupKey,
       set: {
-        alive: sql`excluded.alive`,
+        alive: sql`CASE WHEN excluded.alive = 1 THEN 1 WHEN ${nodeHealth.consecutiveFailures} + 1 >= ${threshold} THEN 0 ELSE ${nodeHealth.alive} END`,
         latencyMs: sql`excluded.latency_ms`,
         uptimeScore: UPTIME_SCORE_EMA_SQL,
         exitIp: sql`COALESCE(excluded.exit_ip, ${nodeHealth.exitIp})`,
@@ -110,6 +145,10 @@ export function upsertNodeHealth(runtime: DbRuntime, item: NodeHealthDto): DbSta
         speedKbps: sql`COALESCE(excluded.speed_kbps, ${nodeHealth.speedKbps})`,
         checksJson: sql`excluded.checks_json`,
         checkedAt: sql`excluded.checked_at`,
+        consecutiveFailures: sql`CASE WHEN excluded.alive = 1 THEN 0 ELSE ${nodeHealth.consecutiveFailures} + 1 END`,
+        circuitOpenSince: sql`CASE WHEN excluded.alive = 1 THEN NULL WHEN ${nodeHealth.consecutiveFailures} + 1 >= ${threshold} THEN COALESCE(${nodeHealth.circuitOpenSince}, excluded.checked_at) ELSE ${nodeHealth.circuitOpenSince} END`,
+        ewmaLatencyMs: sql`CASE WHEN excluded.alive = 1 AND excluded.latency_ms IS NOT NULL THEN CASE WHEN ${nodeHealth.ewmaLatencyMs} IS NULL OR ${nodeHealth.lastLatencyAt} IS NULL THEN excluded.latency_ms ELSE CAST(ROUND(${nodeHealth.ewmaLatencyMs} + (excluded.latency_ms - ${nodeHealth.ewmaLatencyMs}) * (MAX(0, excluded.checked_at - ${nodeHealth.lastLatencyAt}) * 1.0 / (MAX(0, excluded.checked_at - ${nodeHealth.lastLatencyAt}) + ${decayWindowMs}))) AS INTEGER) END ELSE ${nodeHealth.ewmaLatencyMs} END`,
+        lastLatencyAt: sql`CASE WHEN excluded.alive = 1 AND excluded.latency_ms IS NOT NULL THEN excluded.checked_at ELSE ${nodeHealth.lastLatencyAt} END`,
       },
     });
 }
@@ -121,13 +160,13 @@ export function upsertNodeHealth(runtime: DbRuntime, item: NodeHealthDto): DbSta
 export async function upsertNodeHealthBatch(
   runtime: DbRuntime,
   items: readonly NodeHealthDto[],
-  options: { allowDirtyWrite?: boolean } = {},
+  options: { allowDirtyWrite?: boolean } & UpsertNodeHealthOptions = {},
 ): Promise<{ written: number; skippedDirtyWrite: boolean }> {
   if (items.length === 0) return { written: 0, skippedDirtyWrite: false };
   if (!options.allowDirtyWrite && shouldSkipDirtyHealthWrite(items)) {
     return { written: 0, skippedDirtyWrite: true };
   }
-  await runtime.runBatch(items.map((item) => upsertNodeHealth(runtime, item)));
+  await runtime.runBatch(items.map((item) => upsertNodeHealth(runtime, item, options)));
   return { written: items.length, skippedDirtyWrite: false };
 }
 

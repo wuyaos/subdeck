@@ -526,6 +526,7 @@ describe('@subdeck/db repositories', () => {
           checks: {},
           checkedAt: 200,
         }),
+        { circuitBreakerThreshold: 1 },
       );
 
       expect((await loadNodeHealthMap(rt)).get('k1')).toMatchObject({

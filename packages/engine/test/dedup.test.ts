@@ -1,6 +1,6 @@
 import type { ProxyNode } from '@subdeck/shared';
 import { describe, expect, it } from 'vitest';
-import { deduplicateNodes } from '../src/pipeline/dedup.js';
+import { computeNodeHealthKey, deduplicateNodes } from '../src/pipeline/dedup.js';
 
 function makeVlessWsNode(overrides: Partial<ProxyNode> = {}): ProxyNode {
   return {
@@ -185,5 +185,32 @@ describe('deduplicateNodes (server_port_type_creds)', () => {
     const res = deduplicateNodes(all, defaultOptions);
     expect(res.nodes).toHaveLength(all.length);
     expect(res.dedupedCount).toBe(0);
+  });
+});
+
+describe('dedup — credential & rename health fingerprint', () => {
+  it('distinguishes residential proxies with same password but different usernames', () => {
+    const a = {
+      id: 'n1',
+      name: 'US Home A',
+      protocol: 'http' as const,
+      server: '198.51.100.10',
+      port: 8080,
+      username: 'userA',
+      password: 'shared-password',
+    };
+    const b = {
+      ...a,
+      id: 'n2',
+      name: 'US Home B',
+      username: 'userB',
+    };
+    const renamedA = {
+      ...a,
+      id: 'n3',
+      name: '🇺🇸 家宽 2x [Renamed]',
+    };
+    expect(computeNodeHealthKey(a)).not.toBe(computeNodeHealthKey(b));
+    expect(computeNodeHealthKey(a)).toBe(computeNodeHealthKey(renamedA));
   });
 });

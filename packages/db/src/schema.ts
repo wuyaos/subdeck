@@ -176,6 +176,10 @@ export const nodeHealth = sqliteTable(
     speedKbps: integer('speed_kbps'),
     checksJson: text('checks_json').notNull().default('{}'),
     checkedAt: integer('checked_at').notNull(),
+    consecutiveFailures: integer('consecutive_failures').notNull().default(0),
+    circuitOpenSince: integer('circuit_open_since'),
+    ewmaLatencyMs: integer('ewma_latency_ms'),
+    lastLatencyAt: integer('last_latency_at'),
   },
   (table) => [index('idx_node_health_checked_at').on(table.checkedAt)],
 );

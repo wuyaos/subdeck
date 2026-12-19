@@ -53,7 +53,7 @@ export function parseProxyUri(rawLine: string, nodeId: string): ProxyNode | null
     return parseWireGuardNode(parts, nodeId);
   }
 
-  if (scheme === 'socks5' || scheme === 'socks') {
+  if (scheme === 'socks5' || scheme === 'socks' || scheme === 'socks5h') {
     return parseSocksNode(parts, nodeId);
   }
 

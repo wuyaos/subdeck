@@ -56,6 +56,10 @@ export const NodeHealthSchema = z.object({
   speedKbps: z.number().int().nullable(),
   checks: z.record(ProbeCheckResultSchema).default({}),
   checkedAt: z.number().int(),
+  consecutiveFailures: z.number().int().min(0).optional(),
+  circuitOpenSince: z.number().int().nullable().optional(),
+  ewmaLatencyMs: z.number().int().nullable().optional(),
+  lastLatencyAt: z.number().int().nullable().optional(),
 });
 export type NodeHealth = z.infer<typeof NodeHealthSchema>;
 
@@ -113,6 +117,8 @@ export const ProbeConfigSchema = z.object({
   concurrency: z.number().int().min(1).max(48).default(24),
   timeoutMs: z.number().int().min(1000).max(30000).default(8000),
   enabledPlugins: z.array(ProbePluginIdSchema).default([...DEFAULT_PROBE_PLUGIN_IDS]),
+  circuitBreakerThreshold: z.number().int().min(1).max(10).default(2),
+  latencyDecayWindowMs: z.number().int().min(60_000).max(86_400_000).default(3_600_000),
   /** 只允许测活而不跑插件的维度子集；为空表示全部维度。 */
   dimensions: z.array(ProbeDimensionIdSchema).optional(),
   alertWebhookUrl: z.string().url().optional(),

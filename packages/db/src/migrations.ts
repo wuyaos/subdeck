@@ -149,7 +149,11 @@ CREATE TABLE IF NOT EXISTS \`node_health\` (
   \`fraud_score\` integer,
   \`speed_kbps\` integer,
   \`checks_json\` text DEFAULT '{}' NOT NULL,
-  \`checked_at\` integer NOT NULL
+  \`checked_at\` integer NOT NULL,
+  \`consecutive_failures\` integer DEFAULT 0 NOT NULL,
+  \`circuit_open_since\` integer,
+  \`ewma_latency_ms\` integer,
+  \`last_latency_at\` integer
 );
 CREATE INDEX IF NOT EXISTS \`idx_node_health_checked_at\` ON \`node_health\` (\`checked_at\`);
 

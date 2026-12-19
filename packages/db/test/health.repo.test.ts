@@ -115,3 +115,51 @@ describe('health.repo — uptime score EMA', () => {
     expect(await scoreOf(rt, 'f')).toBe(80);
   });
 });
+
+describe('health.repo — circuit breaker & TD-EWMA latency', () => {
+  const runtimes: DbRuntime[] = [];
+  const open = (): DbRuntime => {
+    const runtime = createLocalDbRuntime({ dbPath: ':memory:' });
+    runtimes.push(runtime);
+    return runtime;
+  };
+
+  afterEach(() => {
+    while (runtimes.length > 0) {
+      runtimes.pop()?.close?.();
+    }
+  });
+
+  it('keeps alive=true on single failure and opens circuit breaker on consecutive threshold', async () => {
+    const rt = open();
+    await upsertNodeHealth(rt, health('cb', { alive: true, latencyMs: 100, checkedAt: 1_000 }));
+
+    // 1st failure (< threshold 2): alive stays true, consecutiveFailures=1, circuitOpenSince=null
+    await upsertNodeHealth(rt, health('cb', { alive: false, latencyMs: null, checkedAt: 2_000 }));
+    const afterOne = (await loadNodeHealthMap(rt)).get('cb');
+    expect(afterOne?.alive).toBe(true);
+    expect(afterOne?.consecutiveFailures).toBe(1);
+    expect(afterOne?.circuitOpenSince).toBeNull();
+    expect(afterOne?.ewmaLatencyMs).toBe(100);
+
+    // 2nd consecutive failure (>= threshold 2): circuit opens, alive becomes false
+    await upsertNodeHealth(rt, health('cb', { alive: false, latencyMs: null, checkedAt: 3_000 }));
+    const afterTwo = (await loadNodeHealthMap(rt)).get('cb');
+    expect(afterTwo?.alive).toBe(false);
+    expect(afterTwo?.consecutiveFailures).toBe(2);
+    expect(afterTwo?.circuitOpenSince).toBe(3_000);
+
+    // Single success resets circuit breaker and updates TD-EWMA latency
+    // dt = 3_600_000 (equals decayWindowMs) => alpha = 0.5 => round(100 + (200 - 100) * 0.5) = 150
+    await upsertNodeHealth(
+      rt,
+      health('cb', { alive: true, latencyMs: 200, checkedAt: 1_000 + 3_600_000 }),
+    );
+    const recovered = (await loadNodeHealthMap(rt)).get('cb');
+    expect(recovered?.alive).toBe(true);
+    expect(recovered?.consecutiveFailures).toBe(0);
+    expect(recovered?.circuitOpenSince).toBeNull();
+    expect(recovered?.ewmaLatencyMs).toBe(150);
+    expect(recovered?.lastLatencyAt).toBe(1_000 + 3_600_000);
+  });
+});

@@ -63,6 +63,102 @@ function parseUriLines(text: string, idPrefix: string): { nodes: ProxyNode[]; wa
   return { nodes, warnings };
 }
 
+function isValidIpv4(host: string): boolean {
+  const parts = host.split('.');
+  if (parts.length !== 4) return false;
+  for (const part of parts) {
+    if (!/^(?:0|[1-9]\d{0,2})$/.test(part)) return false;
+    const n = Number(part);
+    if (n < 0 || n > 255) return false;
+  }
+  return true;
+}
+
+function isValidIpv6Bracketed(host: string): boolean {
+  return /^[0-9a-fA-F:]+$/.test(host) && host.includes(':');
+}
+
+function parsePlainProxyLine(rawLine: string, nodeId: string): ProxyNode | null {
+  const line = rawLine.trim();
+  if (!line || line.startsWith('#') || line.startsWith('//') || line.includes('://')) return null;
+
+  let server: string;
+  let rest: string;
+  if (line.startsWith('[')) {
+    const closeIdx = line.indexOf(']');
+    if (closeIdx <= 1 || line[closeIdx + 1] !== ':') return null;
+    server = line.slice(1, closeIdx);
+    if (!isValidIpv6Bracketed(server)) return null;
+    rest = line.slice(closeIdx + 2);
+  } else {
+    const firstColon = line.indexOf(':');
+    if (firstColon <= 0) return null;
+    server = line.slice(0, firstColon);
+    if (!isValidIpv4(server)) return null;
+    rest = line.slice(firstColon + 1);
+  }
+
+  let portStr: string;
+  let username: string | undefined;
+  let password: string | undefined;
+
+  const restFirstColon = rest.indexOf(':');
+  if (restFirstColon < 0) {
+    portStr = rest;
+  } else {
+    portStr = rest.slice(0, restFirstColon);
+    const credPart = rest.slice(restFirstColon + 1);
+    const credColon = credPart.indexOf(':');
+    if (credColon < 0) return null;
+    username = credPart.slice(0, credColon);
+    password = credPart.slice(credColon + 1);
+    if (!username || !password) return null;
+  }
+
+  if (!/^\d{1,5}$/.test(portStr)) return null;
+  const port = Number(portStr);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) return null;
+
+  return {
+    id: nodeId,
+    name: `${server}:${port}`,
+    protocol: 'http',
+    server,
+    port,
+    ...(username ? { username } : {}),
+    ...(password ? { password } : {}),
+  };
+}
+
+function parsePlainProxyLines(
+  text: string,
+  idPrefix: string,
+): { nodes: ProxyNode[]; warnings: string[] } | null {
+  const lines = text
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l.length > 0 && !l.startsWith('#') && !l.startsWith('//'));
+
+  if (lines.length === 0) return null;
+
+  const nodes: ProxyNode[] = [];
+  const warnings: string[] = [];
+
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i];
+    if (line === undefined) continue;
+    const parsed = parsePlainProxyLine(line, `${idPrefix}:${i}`);
+    if (parsed) {
+      nodes.push(parsed);
+    } else {
+      warnings.push(`Skipped unrecognized plain proxy line at line ${i + 1}`);
+    }
+  }
+
+  if (nodes.length === 0) return null;
+  return { nodes, warnings };
+}
+
 /**
  * Parse a raw subscription payload (Clash YAML, Sing-box JSON, Base64 URI list, or raw URI list)
  * into canonical `ProxyNode[]`.
@@ -109,6 +205,16 @@ export function parseSubscription(input: string, sourceMeta?: ParseSourceMeta): 
     };
   }
 
+  // 3b. Plain-text static proxy list (IP:PORT or IP:PORT:USER:PASS, IPv4 / [IPv6])
+  const plainRes = parsePlainProxyLines(trimmed, idPrefix);
+  if (plainRes) {
+    return {
+      format: 'uri-list',
+      nodes: attachMeta(plainRes.nodes, sourceMeta),
+      warnings: plainRes.warnings,
+    };
+  }
+
   // 4. Base64-encoded payload (URI list, Clash YAML, or Sing-box JSON)
   const decoded = decodeBase64Utf8(trimmed);
   if (decoded) {
@@ -139,6 +245,14 @@ export function parseSubscription(input: string, sourceMeta?: ParseSourceMeta): 
         format: 'base64-uri',
         nodes: attachMeta(uriRes.nodes, sourceMeta),
         warnings: uriRes.warnings,
+      };
+    }
+    const decPlain = parsePlainProxyLines(decTrimmed, idPrefix);
+    if (decPlain) {
+      return {
+        format: 'base64-uri',
+        nodes: attachMeta(decPlain.nodes, sourceMeta),
+        warnings: decPlain.warnings,
       };
     }
   }

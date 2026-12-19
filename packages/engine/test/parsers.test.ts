@@ -239,3 +239,54 @@ proxies:
     expect(parseUpdateIntervalHeader('invalid')).toBeNull();
   });
 });
+
+describe('parsers — socks5h and plain-text static residential proxies', () => {
+  it('parses socks5h:// URIs alongside standard socks5://', () => {
+    const parsed = parseSubscription('socks5h://alice:secret@203.0.113.5:1080#JP-Home');
+    expect(parsed.nodes).toHaveLength(1);
+    expect(parsed.nodes[0]).toMatchObject({
+      protocol: 'socks5',
+      server: '203.0.113.5',
+      port: 1080,
+      username: 'alice',
+      password: 'secret',
+      name: 'JP-Home',
+    });
+  });
+
+  it('parses plain IP:PORT, IP:PORT:USER:PASS, [IPv6]:PORT:USER:PASS and Base64-wrapped lists', () => {
+    const raw = [
+      '198.51.100.1:8080',
+      '198.51.100.2:8081:resuser:respass',
+      '[2001:db8::1]:3128:v6user:v6pass',
+    ].join('\n');
+
+    const direct = parseSubscription(raw);
+    expect(direct.format).toBe('uri-list');
+    expect(direct.nodes).toHaveLength(3);
+    expect(direct.nodes[0]).toMatchObject({ protocol: 'http', server: '198.51.100.1', port: 8080 });
+    expect(direct.nodes[1]).toMatchObject({
+      protocol: 'http',
+      server: '198.51.100.2',
+      port: 8081,
+      username: 'resuser',
+      password: 'respass',
+    });
+    expect(direct.nodes[2]).toMatchObject({
+      protocol: 'http',
+      server: '2001:db8::1',
+      port: 3128,
+      username: 'v6user',
+      password: 'v6pass',
+    });
+
+    const b64 = parseSubscription(Buffer.from(raw, 'utf8').toString('base64'));
+    expect(b64.format).toBe('base64-uri');
+    expect(b64.nodes).toHaveLength(3);
+  });
+
+  it('does not misclassify invalid IPv4 or arbitrary key:value text as plain proxies', () => {
+    const invalid = parseSubscription('999.1.1.1:8080\nfoo:bar\n<html>hello</html>');
+    expect(invalid.nodes).toHaveLength(0);
+  });
+});
