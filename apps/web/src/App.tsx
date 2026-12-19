@@ -117,6 +117,7 @@ function SubDeckConsole() {
     <V3Shell
       brandingTitle={settingsQuery.data?.brandingTitle ?? 'SubDeck'}
       probeRunning={probeRunning}
+      testNoAuth={Boolean(auth.testNoAuth)}
       onLogout={handleLogout}
     >
       <Suspense fallback={<PageLoadingFallback />}>

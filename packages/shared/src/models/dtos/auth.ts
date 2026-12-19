@@ -5,6 +5,8 @@ import { RuleMirrorSchema } from './profiles';
 export const AuthStatusDtoSchema = z.object({
   initialized: z.boolean(),
   authenticated: z.boolean(),
+  /** 仅本地环回 TEST_NO_AUTH=true 测试模式为 true；生产环境始终未设置。 */
+  testNoAuth: z.boolean().optional(),
   user: z
     .object({
       id: z.string(),

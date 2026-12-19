@@ -33,6 +33,24 @@ export function createAuthRoutes(deps: AppDeps): Hono<AppHonoEnv> {
   });
 
   router.get('/status', async (c) => {
+    if (deps.testNoAuth) {
+      const sessionUser = await readSessionUser(c, deps);
+      const dto: AuthStatusDto = {
+        initialized: true,
+        authenticated: true,
+        testNoAuth: true,
+        ...(sessionUser
+          ? {
+              user: {
+                id: sessionUser.id,
+                username: sessionUser.username,
+              },
+            }
+          : {}),
+      };
+      return c.json(dto);
+    }
+
     const initialized = await store.users.hasAnyUser();
     const sessionUser = initialized ? await readSessionUser(c, deps) : null;
 
@@ -86,6 +104,9 @@ export function createAuthRoutes(deps: AppDeps): Hono<AppHonoEnv> {
     const sessionUser = c.get('user');
     if (!sessionUser) {
       throw new ApiError(401, 'Authentication required', 'UNAUTHORIZED');
+    }
+    if (deps.testNoAuth && sessionUser.id === 'test-no-auth') {
+      throw new ApiError(403, '免密测试模式下不可修改密码', 'TEST_NO_AUTH_MODE');
     }
 
     const body = ChangePasswordRequestSchema.parse(await parseJsonBody(c));

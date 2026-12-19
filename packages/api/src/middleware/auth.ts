@@ -9,10 +9,20 @@ import { ApiError } from './error';
 export const SESSION_COOKIE_NAME = 'subdeck_session';
 export const SESSION_TTL_SECONDS = 7 * 24 * 60 * 60;
 
+export const TEST_NO_AUTH_USER: AuthenticatedUser = {
+  id: 'test-no-auth',
+  username: 'test-admin',
+  role: 'admin',
+  sessionVersion: 0,
+};
+
 export async function readSessionUser(
   c: Context<AppHonoEnv>,
   deps: AppDeps,
 ): Promise<AuthenticatedUser | null> {
+  if (deps.testNoAuth) {
+    return TEST_NO_AUTH_USER;
+  }
   const token = getCookie(c, SESSION_COOKIE_NAME);
   if (!token) return null;
 

@@ -25,6 +25,7 @@ import { useTheme } from '@/lib/theme';
 export interface V3ShellProps {
   brandingTitle?: string;
   probeRunning?: boolean;
+  testNoAuth?: boolean;
   onLogout: () => void;
   children: ReactNode;
 }
@@ -43,6 +44,7 @@ const SIDEBAR_STORAGE_KEY = 'subdeck:sidebar-collapsed';
 export function V3Shell({
   brandingTitle = 'SubDeck',
   probeRunning = false,
+  testNoAuth = false,
   onLogout,
   children,
 }: V3ShellProps) {
@@ -264,15 +266,17 @@ export function V3Shell({
                 <Moon className="h-3.5 w-3.5" />
               )}
             </button>
-            <button
-              type="button"
-              onClick={onLogout}
-              title="退出登录"
-              aria-label="退出登录"
-              className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-slate-500 hover:bg-rose-500/10 hover:text-rose-600 dark:text-slate-400 dark:hover:text-rose-400"
-            >
-              <LogOut className="h-3.5 w-3.5" />
-            </button>
+            {!testNoAuth && (
+              <button
+                type="button"
+                onClick={onLogout}
+                title="退出登录"
+                aria-label="退出登录"
+                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-slate-500 hover:bg-rose-500/10 hover:text-rose-600 dark:text-slate-400 dark:hover:text-rose-400"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+              </button>
+            )}
           </div>
         </div>
       </aside>
@@ -293,6 +297,14 @@ export function V3Shell({
           </div>
 
           <div className="flex shrink-0 items-center gap-1.5">
+            {testNoAuth && (
+              <span
+                title="当前以 TEST_NO_AUTH=true 启动（仅限本机环回测试）"
+                className="inline-flex h-6 items-center whitespace-nowrap rounded-md border border-amber-500/40 bg-amber-500/15 px-2 text-[11px] font-medium text-amber-700 dark:text-amber-300"
+              >
+                测试模式 · 免密
+              </span>
+            )}
             {/* Live Sources & Probe pill -> /nodes */}
             <button
               type="button"

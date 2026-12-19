@@ -98,6 +98,11 @@ export interface AppDeps {
    * 云元数据与链路本地地址（169.254.0.0/16、fe80::/10）无论开关状态始终拦截。
    */
   allowPrivateUpstream?: boolean;
+  /**
+   * 仅本地环回测试模式（server-node `TEST_NO_AUTH=true`）使用：跳过控制台登录鉴权。
+   * 生产环境与 Cloudflare Workers 绝不开启。
+   */
+  testNoAuth?: boolean;
   createProxyFetch?: (proxyUrl: string) => typeof fetch;
   probeAdapter?: ProbeAdapter;
   rulesetCache?: RulesetCache;

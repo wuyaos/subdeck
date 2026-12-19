@@ -16,6 +16,7 @@ import { createManagedCoreProbeAdapter } from '@subdeck/engine-adapters';
 import { generateRandomToken } from '@subdeck/shared/crypto';
 import { Cron } from 'croner';
 import { ProxyAgent, fetch as undiciFetch } from 'undici';
+import { resolveBindConfig } from './auth-mode';
 import {
   createProbeScheduler,
   createSourceSyncScheduler,
@@ -143,7 +144,12 @@ async function resolveStartupProbeConfig(
 
 async function main(): Promise<void> {
   const port = Number(process.env.PORT || '3000');
-  const hostname = process.env.HOST || '0.0.0.0';
+  const { hostname, testNoAuth } = resolveBindConfig(process.env);
+  if (testNoAuth) {
+    console.warn(
+      `[subdeck] WARNING: TEST_NO_AUTH=true active on loopback (${hostname}:${port}) — console authentication is bypassed for local testing.`,
+    );
+  }
   const dbPath = process.env.DB_PATH || './data/subdeck.db';
   const appSecret = resolveAppSecret(dbPath);
 
@@ -184,6 +190,7 @@ async function main(): Promise<void> {
     runtime: typeof (globalThis as { Bun?: unknown }).Bun !== 'undefined' ? 'bun' : 'node',
     version: process.env.npm_package_version ?? '0.1.0',
     allowPrivateUpstream,
+    ...(testNoAuth ? { testNoAuth: true } : {}),
     createProxyFetch: proxyFetchFactory,
     probeAdapter,
     probeScheduler,
