@@ -92,7 +92,11 @@ describe('subscription sync failure snapshot preservation', () => {
       }),
     });
     expect(createRes.status).toBe(201);
-    const created = (await createRes.json()) as { id: string; nodeCount: number; lastStatus: string };
+    const created = (await createRes.json()) as {
+      id: string;
+      nodeCount: number;
+      lastStatus: string;
+    };
     expect(created.nodeCount).toBe(3);
     expect(created.lastStatus).toBe('ok');
 

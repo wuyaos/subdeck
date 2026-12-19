@@ -88,6 +88,9 @@ export const PreviewTemplateResponseSchema = z.object({
   topology: TopologyGraphSchema,
   stats: CompileStatsSchema,
   clientView: ClientViewSnapshotSchema.optional(),
+  previewNodes: z
+    .array(z.object({ key: z.string(), name: z.string(), source: z.string() }))
+    .optional(),
   cleaningSource: z.enum(['global', 'template']).optional(),
 });
 export type PreviewTemplateResponse = z.infer<typeof PreviewTemplateResponseSchema>;

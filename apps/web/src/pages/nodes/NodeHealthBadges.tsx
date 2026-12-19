@@ -99,12 +99,7 @@ function DisneyMark() {
         strokeWidth="1.4"
         strokeLinecap="round"
       />
-      <path
-        d="M8 7.5v5M5.5 10h5"
-        stroke="currentColor"
-        strokeWidth="1.6"
-        strokeLinecap="round"
-      />
+      <path d="M8 7.5v5M5.5 10h5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
     </svg>
   );
 }
@@ -112,7 +107,15 @@ function DisneyMark() {
 function YouTubeMark() {
   return (
     <svg viewBox="0 0 16 16" fill="none" className={ICON_CLS} aria-hidden="true">
-      <rect x="1.5" y="3.3" width="13" height="9.4" rx="2.4" stroke="currentColor" strokeWidth="1.4" />
+      <rect
+        x="1.5"
+        y="3.3"
+        width="13"
+        height="9.4"
+        rx="2.4"
+        stroke="currentColor"
+        strokeWidth="1.4"
+      />
       <path d="M6.7 6.1 10.6 8l-3.9 1.9V6.1Z" fill="currentColor" />
     </svg>
   );
@@ -141,8 +144,21 @@ function BiliMark() {
         strokeWidth="1.4"
         strokeLinecap="round"
       />
-      <rect x="2.2" y="4.5" width="11.6" height="8.5" rx="2" stroke="currentColor" strokeWidth="1.4" />
-      <path d="M5.8 7.8v1.8M10.2 7.8v1.8" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+      <rect
+        x="2.2"
+        y="4.5"
+        width="11.6"
+        height="8.5"
+        rx="2"
+        stroke="currentColor"
+        strokeWidth="1.4"
+      />
+      <path
+        d="M5.8 7.8v1.8M10.2 7.8v1.8"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+      />
     </svg>
   );
 }
@@ -302,7 +318,9 @@ export function NodeHealthBadges({ node }: { node: InspectedNodeItemDto }) {
       label: isGoogleSorry ? 'G拦' : '送中',
       tone: 'rose',
       icon: <AlertTriangle className={ICON_CLS} />,
-      title: isGoogleSorry ? 'Google 触发人机验证 (/sorry/)' : 'Google/YouTube 重定向至中国大陆/香港',
+      title: isGoogleSorry
+        ? 'Google 触发人机验证 (/sorry/)'
+        : 'Google/YouTube 重定向至中国大陆/香港',
     });
   }
   if (health?.cfStatus === 'blocked') {
@@ -467,6 +485,7 @@ export function NodeHealthBadges({ node }: { node: InspectedNodeItemDto }) {
     return <span className="text-[11px] text-slate-400">—</span>;
   }
 
+  const detail = buildNodeHealthTooltip(node);
   const renderBadge = (b: BadgeSpec) => (
     <SemanticBadge
       key={b.key}
@@ -483,9 +502,24 @@ export function NodeHealthBadges({ node }: { node: InspectedNodeItemDto }) {
   );
 
   return (
-    <div className="space-y-1" title={buildNodeHealthTooltip(node)}>
-      {row1.length > 0 && <div className="flex flex-wrap items-center gap-1">{row1.map(renderBadge)}</div>}
-      {row2.length > 0 && <div className="flex flex-wrap items-center gap-1">{row2.map(renderBadge)}</div>}
+    <div className="min-w-0 max-w-full space-y-1" title={detail}>
+      {row1.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1">{row1.map(renderBadge)}</div>
+      )}
+      {row2.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1">
+          {row2.slice(0, 3).map(renderBadge)}
+          {row2.length > 3 && <SemanticBadge tone="neutral">+{row2.length - 3}</SemanticBadge>}
+        </div>
+      )}
+      {health && detail && (
+        <details className="text-[11px] text-slate-500 dark:text-slate-400">
+          <summary className="cursor-pointer">体检详情</summary>
+          <div className="w-full max-w-72 whitespace-pre-wrap break-all rounded-lg bg-slate-500/5 p-2">
+            {detail}
+          </div>
+        </details>
+      )}
     </div>
   );
 }

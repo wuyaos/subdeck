@@ -69,7 +69,12 @@ function parseRuleLines(
       value = parts[1];
       if (parts.some((p) => p.toLowerCase() === 'no-resolve')) {
         noResolve = true;
-      } else if (type === 'IP-CIDR' || type === 'IP-CIDR6' || type === 'IP-ASN' || type === 'GEOIP') {
+      } else if (
+        type === 'IP-CIDR' ||
+        type === 'IP-CIDR6' ||
+        type === 'IP-ASN' ||
+        type === 'GEOIP'
+      ) {
         noResolve = true;
       }
     } else if (isIpv4Cidr(stripped)) {
@@ -147,9 +152,7 @@ export function AddCustomRuleDialog({
   );
 
   const togglePort = (id: string) => {
-    setSelectedPorts((prev) =>
-      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
-    );
+    setSelectedPorts((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   };
 
   const handleSubmit = (e: FormEvent) => {
@@ -767,7 +770,11 @@ export function AddCustomRuleSetDialog({
           </div>
         )}
 
-        <V3Switch checked={noResolve} label="IP 规则免 DNS 解析 (no-resolve)" onCheckedChange={setNoResolve} />
+        <V3Switch
+          checked={noResolve}
+          label="IP 规则免 DNS 解析 (no-resolve)"
+          onCheckedChange={setNoResolve}
+        />
 
         {error && (
           <p className="rounded border border-rose-300/60 bg-rose-500/10 px-2.5 py-1.5 text-xs text-rose-600 dark:text-rose-300">

@@ -43,12 +43,7 @@ export function buildOpenClashRuleSets(excludedIds: ReadonlySet<string>): RuleSe
     }
     result.push(binding);
 
-    if (
-      entry.id === 'oc-ai' &&
-      mcxAiEntry &&
-      !insertedMcxAi &&
-      !excludedIds.has(mcxAiEntry.id)
-    ) {
+    if (entry.id === 'oc-ai' && mcxAiEntry && !insertedMcxAi && !excludedIds.has(mcxAiEntry.id)) {
       result.push(toRuleSetBinding(mcxAiEntry));
       insertedMcxAi = true;
     }

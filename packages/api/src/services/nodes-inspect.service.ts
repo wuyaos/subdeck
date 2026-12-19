@@ -6,6 +6,7 @@ import {
   runInPlaceCleaning,
 } from '@subdeck/engine';
 import type { Diagnostic, InPlaceCleaningConfig, NodeHealthDto, ProxyNode } from '@subdeck/shared';
+import { ApiError } from '../middleware/error';
 import type { AppDeps } from '../types';
 import { parseJsonArray } from '../utils/http';
 import { gatherNodesForCompile } from './compile';
@@ -50,6 +51,9 @@ export interface InspectNodesResult {
     filteredOut: number;
     deduped: number;
     matched: number;
+    alive?: number;
+    untested?: number;
+    blockReasons?: Record<string, number>;
   };
   cleaningConfig: InPlaceCleaningConfig;
   poolMissingHealthCount: number;
@@ -74,6 +78,10 @@ export async function inspectCleanedNodes(
     loadNodeHealthMap(deps.dbRuntime),
     query.poolId ? store.pools.getNodePoolById(query.poolId) : Promise.resolve(undefined),
   ]);
+
+  if (query.poolId && !pool) {
+    throw new ApiError(404, '节点池不存在', 'NOT_FOUND');
+  }
 
   const poolSourceIds = pool ? parseJsonArray<string>(pool.sourceIdsJson) : [];
   const targetSourceIds =
@@ -110,6 +118,18 @@ export async function inspectCleanedNodes(
     diagnostics.push(...poolResult.diagnostics);
   }
 
+  let alive = 0,
+    untested = 0;
+  for (const node of availableNodes) {
+    const health = nodeHealthMap.get(computeNodeHealthKey(node));
+    if (!health) untested++;
+    else if (health.alive) alive++;
+  }
+  const blockReasons: Record<string, number> = {};
+  for (const { reason } of cleaned.blocked) {
+    const key = reason.split(':')[0] ?? reason;
+    blockReasons[key] = (blockReasons[key] ?? 0) + 1;
+  }
   const toItem = (
     node: ProxyNode,
     status: 'available' | 'blocked',
@@ -191,6 +211,9 @@ export async function inspectCleanedNodes(
       filteredOut: cleaned.filteredOutCount,
       deduped: cleaned.dedupedCount,
       matched,
+      alive,
+      untested,
+      blockReasons,
     },
     cleaningConfig,
     poolMissingHealthCount,

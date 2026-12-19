@@ -79,8 +79,6 @@ function emitMihomoRuleSet(
   }
 }
 
-
-
 export function buildRules(plan: ResolvedCompilePlan): string[] {
   const { ir, groups, groupById, ruleSets, customRules, finalTarget, dnsProxyGroupId } = plan;
   const rules: string[] = [];

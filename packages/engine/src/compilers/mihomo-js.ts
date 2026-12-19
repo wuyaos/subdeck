@@ -216,10 +216,8 @@ export const mihomoJsCompiler: CompilerPlugin = {
       | Record<string, [number, number, string[], string | null, string | null, number]>
       | undefined;
     if (plan.nodeHealthMap && plan.nodeHealthMap.size > 0) {
-      const idx: Record<
-        string,
-        [number, number, string[], string | null, string | null, number]
-      > = {};
+      const idx: Record<string, [number, number, string[], string | null, string | null, number]> =
+        {};
       const sourceNodes =
         plan.inputNodes && plan.inputNodes.length > 0 ? plan.inputNodes : plan.nodes;
       for (const node of sourceNodes) {

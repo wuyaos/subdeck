@@ -9,13 +9,16 @@
 ## 一、V3 核心设计哲学与全局视觉规范（Design System）
 
 ### 1.1 四层正交数据模型（Orthogonal Pipeline）
+
 将原先混杂在单一 `TemplateIRv1` 里的职责解耦为四层正交结构（底层通过兼容桥接继续驱动现有 DAG 解析与多端编译器，确保零回归）：
+
 1. **接入与原地清洗层（Sources & In-Place Cleaning）**：管理多机场订阅（`sources`）与自建单节点（`manual_nodes`），由全局持久化配置 `system_settings['cleaning_config']` 统一驱动伪节点滤除、死节点隔离、同落地 IP/特征去重、超倍率剔除与统一国旗/净度重命名（自建节点默认保留原始备注名，绝不将 `ms`、`MB/s` 等波动数值写入节点名）。
 2. **虚拟节点池层（Virtual Node Pools，`node_pools`）**：聚合一个或多个启用源、自建节点集合与净度筛选条件（如「全部洗后可用池」「主力日常双机场池」「高纯净家宽与自建池」），向下游屏蔽具体机场差异。既存未绑定 `pool_id` 的 V2 Profile 无缝回退读取自身 `source_ids_json` / `manual_node_ids_json`。
 3. **分流方案与规则层（Routing Schemes & Rules）**：包含**官方内置方案**与**自定义方案**（支持直接原地修改内置/自定义规则并写入增量覆盖列 `override_ir_json`，支持一键恢复默认），统一承载**方案级多端口映射（`7890` / `17890` / `27890`，兼容 `openclash-multiport` 多规则映射）**、**代理分组与链式代理（`RelayGroupSpec`）**、**规则优先级流水线**、**常见域名/IP 端口命中测试**、**客户端分组模拟预览**与**编译汇总文件预览**，并支持脱离私有订阅密钥的 `subdeck.strategy.v3` 纯方案 JSON 导入导出。
 4. **多端输出与编译层（Multi-Client Outputs，`profiles`）**：按终端设备将 `[虚拟节点池 × 分流方案]` 正交配对，主推四类常用客户端格式（`Mihomo / OpenClash YAML`、`Sing-box 1.12+ JSON`、`Mihomo JS 覆写脚本`、`Shadowrocket`），并完整保留现有 `Surge` / `Loon` / `Quantumult X` / `Base64` 后端目标兼容；提供终端级覆写开关（`Fake-IP / Redir-Host`、多端口并发监听、IPv6 双栈）与不可关闭的只读防断网保护指示（空分组防断网自动降级 `empty-guard`）。
 
 ### 1.2 全局统一布局与交互人机规范（HCI & Ergonomics）
+
 1. **单行可折叠侧边导航栏与真实状态顶栏（展开 `164px` / 折叠 `56px` / `< 720px` 常驻 `48px` 图标轨）**：
    - 顶栏仅保留图标、`SubDeck`、`V3` 徽标与折叠开关单行展示（沿用 `localStorage['subdeck:sidebar-collapsed']` 持久化），严禁堆砌口号与底部多行冗余统计框；视口 `< 720px` 时左侧默认保持 **`48px` 纯图标侧栏**（常驻全部 6 个导航图标及外观/登出图标，支持单指一键切换），点击菜单按钮可平滑展开为 `196px` 浮层抽屉查看完整中文标签。
    - 顶部操作栏右侧严禁放置静态装饰徽标，仅渲染由实时状态派生且可点击直跳的状态胶囊：1）**订阅源与测活胶囊**（`⟳ 测活中` / `▲ N 源预警 · M 可用` / `● X/Y 源正常 · M 可用`，点击直达 `/nodes`）；2）**MCP 运行态胶囊**（`MCP 已停用` / `MCP 只读 7/18` / `MCP 7读/X写`，X 为已授权写域内的工具数，上限 11，点击直达 `/mcp`）。
@@ -50,7 +53,7 @@
      - `/outputs/:profileId?`
      - `/mcp`（支持 `?tab=catalog|skill|rollback`）
      - `/settings`（支持 `?tab=logs|backup`）
-     实现刷新不丢失当前页、浏览器前进/后退与跨页直达闭环。
+       实现刷新不丢失当前页、浏览器前进/后退与跨页直达闭环。
 6. **Cloudflare Workers + D1 管理员鉴权闭环（`AuthScreen`）**：
    - 为安全公网部署于 Cloudflare Workers，全站受 `/api/auth/{status,setup,login,logout,password}` 与 Web Crypto `HMAC-SHA256` 签名的 `HttpOnly; SameSite=Lax; Secure` 会话 Cookie（`subdeck_session`）保护。
    - **首次初始化模式（Setup）**：引导创建管理员并设置 ≥ 10 位管理员密码（**仅用于登录鉴权**，以 PBKDF2-SHA256 哈希存入 `users` 表；修改密码不触发任何数据重加密）。
@@ -62,6 +65,7 @@
 ## 二、六大一级模块详细功能与交互契约
 
 ### 2.1 模块一：总览面板（`OverviewPage`）
+
 1. **顶部四列等高统一骨架指标卡**：
    - 统一三段式结构：`[图标 + 4字标题 | 右上单枚语义状态标]` → `[大号等宽主数值 + 简短单位]` → `[顶部分割线底栏：左明细 | 右关键指标]`，点击卡片直跳对应模块。
    - 覆盖四维核心态势：`接入订阅源`、`洗后可用节点`、`分流方案库`、`多端分发出口`。
@@ -72,6 +76,7 @@
    - 右侧按语义标签（`mcp` / `pull` / `sync` / `probe` / `alert`）展示最近 4～5 条系统动态。
 
 ### 2.2 模块二：节点池（`NodesPoolPage`）
+
 1. **左栏（主列表）**：
    - **订阅源卡片列表**：面板头 `+ 导入` 文字按钮（弹窗支持机场订阅 URL + 单节点 URI 批量粘贴）；每卡展示状态圆点、名称、启停开关及单行配额/到期摘要，**仅在快照回退态**显示琥珀色 `同步` 按钮。
    - **虚拟节点池卡片列表**：基于 `node_pools` 表管理多个虚拟池（勾选来源组合、是否纳入自建节点、`onlyQuality` 家宽/自建筛选及地区约束），实时显示洗后可用节点数。
@@ -82,6 +87,7 @@
    - **去冗余四列节点表**：固定为 `洗后节点名称`（仅 `multiplier > 1.0x` 时附加琥珀色倍率标，移除原「在线率/倍率」冗余列）、`来源与协议`、`IP 属性与解锁`（`自建` / `🏠 家宽` / `🌐 原生` / `AI` / `流媒体` / `净度`）、`延迟状态`（四格 SVG 信号柱 + 分级延迟标）。
 
 ### 2.3 模块三：策略规则（`StrategyRulesPage`）
+
 1. **左栏（主列表）**：
    - **分流方案卡片列表**：顶栏一个 `+ 新增 ▾` 下拉（新建空白方案 / 导入 `.json`）；每卡展示方案名、`内置` / `内置·已改` / `自定义` 语义标、开启端口数/链式代理标、分组与规则数。
    - **规则集仓库**：不再单独占用左栏入口卡，改为右栏视图 `<select>` 中的「规则集仓库」选项（复用现有 `RULESET_CATALOG` + 规则镜像测试，展示行为格式、`🛡 免DNS解析` 标记与单行同步状态）。
@@ -96,6 +102,7 @@
    - **子视图 3 — `汇总文件预览`**：通过格式 `<select>` 切换 `Mihomo YAML` / `Sing-box JSON` / `Mihomo JS` / `汇总规则表（rules-flat）`，基于 `LiveCompiledCodePane` 提供关键字高亮检索、复制与下载。
 
 ### 2.4 模块四：多端输出（`OutputsPage`）
+
 - **左 3 栏**：输出终端 `.master-card` 列表（在线绿点、终端名、格式标签、所绑分流方案、节点数）。
 - **右 9 栏**：
   - **格式选择器**：单个格式 `<select>`，`<optgroup>`「主流客户端」含 `Mihomo YAML`、`Sing-box JSON`、`Mihomo 覆写 JS`、`Shadowrocket .conf`；「兼容格式」含 `Shadowrocket 节点订阅（URI）`、`Surge`、`Loon`、`Quantumult X`、`Base64 URI`。
@@ -104,6 +111,7 @@
   - **分发区**：订阅 URL 只读框 + `复制订阅` 主按钮；二维码 / 下载配置 / 模拟拉取 / 轮换 Token 收进 `操作 ▾` 菜单；`Fake-IP / Redir-Host`、多端口并发、IPv6 收进 `编译选项 ▾` 展开条（`空组防断网` 只读锁定徽标常驻）；下方嵌入带行号检索的实时编译源码面板。
 
 ### 2.5 模块五：独立「MCP 接入」模块（`McpAccessPage`）
+
 - **纯外部 Agent 接入定位**：系统绝不内置大模型聊天框或页内调优弹窗，仅暴露标准远程 MCP HTTP 端点供外部 Agent（Claude Code、Codex、Cursor、Gemini CLI 等）调用。
 - **左 5 栏**：
   1. **MCP 服务端点与接入配置卡**：顶栏总开关；下方提供 `HTTP 远程`（`POST /api/mcp` + Bearer Header）、`Stdio 桥接 CLI`（基于标准 `npx -y mcp-remote <url> --header "Authorization: Bearer <token>"`，无需维护第二套本地 CLI 源码）及 `MCP JSON` 三种片段，用一个 `<select>` 切换，配 `复制`、`轮换密钥` 两个文字按钮。
@@ -114,6 +122,7 @@
   3. **`外部变更回滚`**：按时间线展示 `mcp_snapshots` 中的外部变更前快照与工具调用摘要，提供一键「回滚」。
 
 ### 2.6 模块六：设置与日志（`SettingsLogsPage`）
+
 - **运行与审计日志（兼容既有分类，已定）**：`audit_logs.category` 继续沿用现有取值 `auth / source / template / profile / manual_node / backup / system`，V3 只**新增** `mcp / pull / probe / alert` 四个值，不改写历史数据。前端用一个分类 `<select>` 过滤：`全部 | MCP 调用(mcp) | 客户端拉取(pull) | 订阅同步(source) | 节点测活(probe) | 回退预警(alert) | 登录安全(auth) | 配置变更(config = template ∪ profile ∪ manual_node ∪ backup ∪ system)`；`GET /api/system/audit-logs?category=` 同时接受单个取值与 `config` 分组名，历史日志在新筛选下全部可见。右上角提供 `清空` 按钮（`DELETE /api/system/audit-logs`）。
 - **订阅拉取日志节流（已定）**：`/sub/:token` 写入 `category: 'pull'` 时，**同一 `profileId + UA` 10 分钟内最多 1 条**（依据现有 `profiles.last_access_at / last_access_ua` 判断，无需新表）；日志通过 `executionCtx.waitUntil`（Workers）或不等待的 Promise（Node）异步落库，**不阻塞订阅响应**，控制 D1 写入量。
 - **全局配置导入导出与系统巡检**：支持 `subdeck.config.v3` 全局 JSON 导出（带 **`脱敏导出模式`** 开关：开启掩码上游 URL、自建密码、终端 Token 与 MCP Token，显示绿色 `🛡 已脱敏`；关闭显示琥珀色 `⚠ 含原始密钥`）与 `merge | replace` 导入；同时保留既有 AES-GCM 加密备份端点向后兼容。右侧保留自动同步、规则镜像测速与告警 Webhook 设置。
@@ -123,13 +132,15 @@
 ## 三、数据库迁移规划与前向兼容性方案（Zero-Downtime Upgrade）
 
 > 严格遵守 `@subdeck/db` 已锁定的迁移链路约束（见 `packages/db/test/d1-migration-chain.test.ts` 与 `packages/db/test/local-column-migration.test.ts`）：**绝不修改 `0000_initial.sql`、`0001_v2_node_health.sql`、`0002_profile_default_platform.sql` 三个已发布迁移文件**。所有结构变更必须以 `0003_v3_orthogonal_mcp.sql` 追加，并保证四处完全同构：
-> 1) `packages/db/src/schema.ts`（Drizzle ORM 定义）  
-> 2) `packages/db/src/migrations.ts`（本地新库 `INITIAL_SCHEMA_SQL`）  
-> 3) `packages/db/drizzle/0003_v3_orthogonal_mcp.sql`（Cloudflare D1 迁移链）  
-> 4) `packages/db/src/adapter-local.ts`（`applyLocalColumnMigrations` 对存量本地 `.db` 执行幂等 `ALTER TABLE`）
+> 1. `packages/db/src/schema.ts`（Drizzle ORM 定义）
+> 2. `packages/db/src/migrations.ts`（本地新库 `INITIAL_SCHEMA_SQL`）
+> 3. `packages/db/drizzle/0003_v3_orthogonal_mcp.sql`（Cloudflare D1 迁移链）
+> 4. `packages/db/src/adapter-local.ts`（`applyLocalColumnMigrations` 对存量本地 `.db` 执行幂等 `ALTER TABLE`）
 
 ### 3.1 新增数据表与增量列定义（`0003_v3_orthogonal_mcp.sql`）
+
 1. **新增表 `node_pools`**（虚拟节点池）：
+
    ```sql
    CREATE TABLE IF NOT EXISTS `node_pools` (
      `id` text PRIMARY KEY NOT NULL,
@@ -148,6 +159,7 @@
    CREATE INDEX IF NOT EXISTS `idx_node_pools_sort` ON `node_pools` (`sort_order`);
    ```
 2. **新增表 `mcp_snapshots`**（写前轻量化配置还原点）：
+
    ```sql
    CREATE TABLE IF NOT EXISTS `mcp_snapshots` (
      `id` text PRIMARY KEY NOT NULL,
@@ -158,22 +170,28 @@
    );
    CREATE INDEX IF NOT EXISTS `idx_mcp_snapshots_created_at` ON `mcp_snapshots` (`created_at`);
    ```
+
    - **体量与安全红线**：`payload_json` **仅保存配置态轻量实体**（`cleaning_config`、`system_settings`、`node_pools`、`templates` 元数据及 `ir_json`/`override_ir_json`、`profiles`、`sources` 基本配置），**严禁包含**动辄数 MB 的 `source_snapshots` 节点原文、`node_health`、`ip_cache` 与 **`users` 管理员凭据表**；每次写入后自动裁剪保留最近 **20 条**快照。
    - **凭据字段一律剔除（已定）**：`profiles.token_hash` / `token_enc`、`mcp_config` 的 `tokenHash` / `tokenPrefix` / `secret_enc`、`sources` 的加密订阅 URL 与 `manual_nodes` 凭据既不写入快照，回滚时也保持数据库当前值不变——防止把已轮换作废（可能已泄漏）的 Token 或旧凭据恢复回来。
 3. **存量表增量列（`templates` 与 `profiles`）**：
+
    ```sql
    ALTER TABLE `templates` ADD COLUMN `override_ir_json` text;
    ALTER TABLE `templates` ADD COLUMN `override_base_hash` text;
    ALTER TABLE `profiles` ADD COLUMN `pool_id` text;
    CREATE INDEX IF NOT EXISTS `idx_profiles_pool` ON `profiles` (`pool_id`);
    ```
+
    - Note：本地 `applyLocalColumnMigrations(sqlite)` 同样逐条执行上述三句 `ALTER TABLE` 并仅吞掉 `duplicate column name` 错误；新索引通过 `CREATE INDEX IF NOT EXISTS` 在 `INITIAL_SCHEMA_SQL` 与 `0003` 中双端一致落库。
    - **D1 上线步骤**：部署 Workers 前执行 `wrangler d1 migrations apply <DB_NAME> --remote`。`d1-migration-chain.test.ts` 必须通过 `0000 -> 0001 -> 0002 -> 0003` 顺序执行并与 `createLocalDbRuntime` 结构指纹 100% 一致。
 
 ### 3.2 `system_settings` 新增键规范
+
 沿用现有 `system_settings` KV 表与 `settings.repo.ts` 读写范式，新增 2 个配置键：
+
 - **`cleaning_config`**（`value_json` 存储 `InPlaceCleaningConfigSchema`）：全局原地清洗与重命名开关默认值（`stripInfoNodes: true, stripDeadNodes: true, dedupIp: true, maxRate: 0, regions: [], renameStyle: 'region_quality', preserveManualName: true`）。
 - **`mcp_config`**（`value_json` 存储开关与权限域；`secret_enc` 存储经 `appSecret` AES-GCM 加密的独立 MCP Bearer Token）：
+
   ```ts
   export interface StoredMcpConfig {
     enabled: boolean;
@@ -187,6 +205,7 @@
   ```
 
 ### 3.3 前向兼容性与防缓存陈旧规则（Zero-Regression）
+
 1. **内置方案 `seed.ts` 与 `override_ir_json` 共存**：
    - `seedBuiltinTemplates` 比对官方基准变化时，**只更新 `ir_json` / `name` / `description` / `preset_key`，严禁覆盖或清空 `override_ir_json`**。
    - `toTemplateDetail` / `compileTemplate` 读取有效 IR 时优先取 `override_ir_json`（解析回退 `ir_json`），并向前端返回 `isModified: row.overrideIrJson !== null`。
@@ -204,13 +223,14 @@
 ## 四、核心数据契约、IR 扩展与编译对齐（`@subdeck/shared` & `@subdeck/engine`）
 
 ### 4.1 原地节点清洗与虚拟节点池（`packages/shared/src/schemas/v3-orthogonal.schema.ts`）
+
 ```ts
 export const InPlaceCleaningConfigSchema = z.object({
   stripInfoNodes: z.boolean().default(true),
   stripDeadNodes: z.boolean().default(true),
   dedupIp: z.boolean().default(true),
-  maxRate: z.number().min(0).default(0),          // 0 = 不限；> 0 表示剔除高于该计费倍率的节点
-  regions: z.array(z.string()).default([]),       // 空数组 = 全部地区；非空为 ISO2 白名单
+  maxRate: z.number().min(0).default(0), // 0 = 不限；> 0 表示剔除高于该计费倍率的节点
+  regions: z.array(z.string()).default([]), // 空数组 = 全部地区；非空为 ISO2 白名单
   renameStyle: z.enum(['region_quality', 'minimal', 'raw']).default('region_quality'),
   preserveManualName: z.boolean().default(true),
 });
@@ -222,7 +242,7 @@ export const NodePoolDtoSchema = z.object({
   sourceIds: z.array(z.string()).default([]),
   includeAllManualNodes: z.boolean().default(true),
   manualNodeIds: z.array(z.string()).default([]),
-  onlyQuality: z.boolean().default(false),        // true = 仅家宽 (ispType === 'residential') 或自建 (isManual)
+  onlyQuality: z.boolean().default(false), // true = 仅家宽 (ispType === 'residential') 或自建 (isManual)
   regions: z.array(z.string()).default([]),
   excludeRegions: z.array(z.string()).default([]),
   sortOrder: z.number().int().default(0),
@@ -232,7 +252,9 @@ export const NodePoolDtoSchema = z.object({
 ```
 
 ### 4.2 桥接扩展 `TemplateIRv1` 与方案导出包 `subdeck.strategy.v3`
+
 **架构决策**：不推翻已稳定运行的 `TemplateIRv1Schema`，而是在 `TemplateIRv1` 上做向后兼容的增量扩展，并提供无损映射工具给 V3 UI 与 `subdeck.strategy.v3` 导入导出：
+
 1. **IR 增量字段（全部带安全默认值，不破坏旧 JSON 解析）**：
    - `RuleSetBindingSchema` 新增：
      - `excludedItems: z.array(z.string().min(1)).default([])`（域名/关键词/IP CIDR 字符串，支持 `example.com` 或 `DOMAIN-SUFFIX,example.com` 语法）
@@ -243,6 +265,7 @@ export const NodePoolDtoSchema = z.object({
    - 对外导出包含 `{ schema: 'subdeck.strategy.v3', exportedAt, strategy: { name, description, ir } }`（或携带适配后的 `ports / slots / ruleGroups` 精简投影），校验通过 `TemplateIRv1Schema` + `validateTemplateIR` 后写入自定义模板，**零私有源与凭据泄漏风险**。
 
 ### 4.3 `subdeck.config.v3` 全局脱敏/全量迁移契约
+
 - `maskSecrets: boolean`（默认 `true`）：
   - 脱敏字段清单：`sources[].url`、`sources[].upstreamProxyOverride`、自建 `manualNodes[].config` 凭据（`uuid`/`password`/`username`/`wg.privateKey`）、`profiles[].token`、`mcpConfig.token` 与 `systemSettings` 中密钥字段，统一替换为 `***REDACTED***`。
   - **导入保护**：`mode: 'merge'` 时若检测到凭据值为 `***REDACTED***` 且本地同 ID 实体已存在有效凭据，**保留本地既有密钥不被掩码覆盖**；`mode: 'replace'` 遇到含脱敏占位符的备份包时在预览期强制提示 `警告：源字段含脱敏占位符，对应源导入后需重新填入订阅链接`。
@@ -252,6 +275,7 @@ export const NodePoolDtoSchema = z.object({
 ## 五、全局 MCP Server 18 项工具完整契约与双运行时安全边界
 
 ### 5.1 协议栈、双运行时与安全铁律
+
 1. **传输协议**：`POST /api/mcp`（标准 MCP JSON-RPC 2.0 over `Streamable HTTP`，处理 `initialize`、`notifications/initialized`、`tools/list`、`tools/call`），全部使用标准 Web API（`Request`/`Response`/Zod），**零 `node:*`、零第三方重型 MCP SDK**，在 Node 24+ Docker 与 Cloudflare Workers + D1 上同等原生运行。另有管理端路由 `GET/PATCH /api/mcp/settings`、`POST /api/mcp/rotate-token`、`GET /api/mcp/snapshots`、`POST /api/mcp/rollback`、`GET /api/mcp/skill.md`（走管理员 Cookie `requireAuth`）。
 2. **独立 Bearer 鉴权与权限域拦截**：
    - `/api/mcp` 走独立 `requireMcpAuth`：校验 `mcp_config.enabled === true` 且 `Authorization: Bearer <token>` 与库内 `tokenHash` 恒定时间匹配（`constantTimeEqualString`），**绝不与管理员登录 Cookie 混用**。
@@ -268,38 +292,39 @@ export const NodePoolDtoSchema = z.object({
 
 #### 域 1：节点与订阅池（`writeNodesAndPools` 控制本域写工具）
 
-| 工具标识 | 权限 | 入参 Zod / JSON 参数契约 | 返回字段与核心行为 |
-| :--- | :---: | :--- | :--- |
-| `subdeck_list_sources` | `READ` | `{ includeDisabled?: boolean }` | 返回全部订阅源（脱敏：不含明文 URL）同步状态、流量已用/总量、到期时间戳、节点数与关联自建节点摘要 |
-| `subdeck_inspect_nodes` | `READ` | `{ poolId?: string, sourceId?: string, status?: 'available' \| 'blocked' \| 'all', region?: string, onlyQuality?: boolean, onlyAi?: boolean, keyword?: string, limit?: number }` | 返回应用全局 `cleaning_config` + 虚拟池后的节点明细（洗后名、拦截原因、来源、协议、地区、倍率、`exitIp`/`ispType`/`isNativeIp`/`fraudScore`/`latencyMs`/解锁徽章）及计数统计 |
-| `subdeck_upsert_source` | `WRITE` | `{ mode: 'subscription' \| 'manual_uri', id?: string, name?: string, url?: string, urisInput?: string, enabled?: boolean, syncIntervalMin?: number, prefixTag?: string \| null, sourceId?: string \| null, syncNow?: boolean }` | 导入/更新机场订阅（URL 经 AES-GCM 加密存库，可选同步拉取）或批量解析导入单节点 URI 至 `manual_nodes`；写入前自动快照 |
-| `subdeck_sync_and_probe` | `WRITE` | `{ sourceIds?: string[], runProbe?: boolean, pluginIds?: string[], speedTest?: boolean }` | 同步指定或全部启用订阅源（失败保持快照回退并记审计）；`runProbe` 时按运行时触发异步后台测活或返回 Workers 降级提示 |
-| `subdeck_update_cleaning` | `WRITE` | `Partial<InPlaceCleaningConfig>`（`stripInfoNodes`, `stripDeadNodes`, `dedupIp`, `maxRate`, `regions`, `renameStyle`, `preserveManualName`） | 增量合并并持久化 `system_settings['cleaning_config']`；同步使后续 `/sub/:token` ETag 失效；返回更新后配置与洗后对比统计 |
-| `subdeck_manage_pools` | `WRITE` | `{ action: 'list' \| 'create' \| 'update' \| 'delete', id?: string, name?: string, description?: string, sourceIds?: string[], includeAllManualNodes?: boolean, manualNodeIds?: string[], onlyQuality?: boolean, regions?: string[], excludeRegions?: string[] }` | 增删改查 `node_pools` 虚拟池；删除池时检查或将引用 Profile 安全设为 `pool_id = null` 并记录审计 |
+| 工具标识                  |  权限   | 入参 Zod / JSON 参数契约                                                                                                                                                                                                                                          | 返回字段与核心行为                                                                                                                                                           |
+| :------------------------ | :-----: | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `subdeck_list_sources`    | `READ`  | `{ includeDisabled?: boolean }`                                                                                                                                                                                                                                   | 返回全部订阅源（脱敏：不含明文 URL）同步状态、流量已用/总量、到期时间戳、节点数与关联自建节点摘要                                                                            |
+| `subdeck_inspect_nodes`   | `READ`  | `{ poolId?: string, sourceId?: string, status?: 'available' \| 'blocked' \| 'all', region?: string, onlyQuality?: boolean, onlyAi?: boolean, keyword?: string, limit?: number }`                                                                                  | 返回应用全局 `cleaning_config` + 虚拟池后的节点明细（洗后名、拦截原因、来源、协议、地区、倍率、`exitIp`/`ispType`/`isNativeIp`/`fraudScore`/`latencyMs`/解锁徽章）及计数统计 |
+| `subdeck_upsert_source`   | `WRITE` | `{ mode: 'subscription' \| 'manual_uri', id?: string, name?: string, url?: string, urisInput?: string, enabled?: boolean, syncIntervalMin?: number, prefixTag?: string \| null, sourceId?: string \| null, syncNow?: boolean }`                                   | 导入/更新机场订阅（URL 经 AES-GCM 加密存库，可选同步拉取）或批量解析导入单节点 URI 至 `manual_nodes`；写入前自动快照                                                         |
+| `subdeck_sync_and_probe`  | `WRITE` | `{ sourceIds?: string[], runProbe?: boolean, pluginIds?: string[], speedTest?: boolean }`                                                                                                                                                                         | 同步指定或全部启用订阅源（失败保持快照回退并记审计）；`runProbe` 时按运行时触发异步后台测活或返回 Workers 降级提示                                                           |
+| `subdeck_update_cleaning` | `WRITE` | `Partial<InPlaceCleaningConfig>`（`stripInfoNodes`, `stripDeadNodes`, `dedupIp`, `maxRate`, `regions`, `renameStyle`, `preserveManualName`）                                                                                                                      | 增量合并并持久化 `system_settings['cleaning_config']`；同步使后续 `/sub/:token` ETag 失效；返回更新后配置与洗后对比统计                                                      |
+| `subdeck_manage_pools`    | `WRITE` | `{ action: 'list' \| 'create' \| 'update' \| 'delete', id?: string, name?: string, description?: string, sourceIds?: string[], includeAllManualNodes?: boolean, manualNodeIds?: string[], onlyQuality?: boolean, regions?: string[], excludeRegions?: string[] }` | 增删改查 `node_pools` 虚拟池；删除池时检查或将引用 Profile 安全设为 `pool_id = null` 并记录审计                                                                              |
 
 #### 域 2：分流方案与规则集（`writeStrategies` 控制本域写工具）
 
-| 工具标识 | 权限 | 入参 Zod / JSON 参数契约 | 返回字段与核心行为 |
-| :--- | :---: | :--- | :--- |
-| `subdeck_list_strategies` | `READ` | `{ id?: string, includeRules?: boolean }` | 返回官方内置（含 `isBuiltin`、`isModified`）与自定义分流方案列表及指定方案的多端口绑定、普通/链式分组与规则集流水线 |
-| `subdeck_simulate_route` | `READ` | `{ schemeId: string, queries: Array<{ input: string, portId?: 'main' \| '17890' \| '27890' \| string, platform?: 'all' \| 'desktop' \| 'router' \| 'mobile' }> }` | 批量模拟给定域名/IP 在各端口上的真实命中结果（含 `excludedItems` 前置豁免命中、`matchSource`、命中规则与实际落地/两跳链式出口） |
-| `subdeck_upsert_policy_slot` | `WRITE` | `{ schemeId: string, action: 'upsert' \| 'delete', slotId: string, kind?: 'group' \| 'relay', name?: string, groupType?: 'select' \| 'url-test' \| 'fallback' \| 'load-balance', regions?: string[], requireAi?: boolean, requireResi?: boolean, dialerGroupId?: string, landingNodeIds?: string[], isolateLandingNodes?: boolean }` | 在指定方案（若内置则写入 `override_ir_json`）中增删改普通策略分组或链式代理组，并自动运行 `validateTemplateIR` DAG 环路检测 |
-| `subdeck_upsert_rule_group` | `WRITE` | `{ schemeId: string, action: 'upsert_ruleset' \| 'delete_ruleset' \| 'upsert_custom' \| 'delete_custom' \| 'reorder', itemId?: string, target?: TargetRef, enabled?: boolean, noResolve?: boolean, excludedItems?: string[], excludeTarget?: TargetRef, customRule?: { type: CustomRuleType, value: string, position?: 'top' \| 'before-final', platforms?: DevicePlatform[] }, orderedIds?: Array<{ kind: 'ruleset' \| 'custom', id: string }> }` | 原地增删改规则集绑定、免 DNS 开关、内置规则集排除项、自定义规则及统一排序；不弹窗拦截内置方案 |
-| `subdeck_config_multi_port` | `WRITE` | `{ schemeId: string, finalTarget?: TargetRef, ports?: Array<{ port: 17890 \| 27890 \| number, enabled?: boolean, routingMode?: 'direct-proxy' \| 'sub-rules', target?: TargetRef, bypassLanAndCn?: boolean }> }` | 配置方案 `7890` 默认兜底目标，及 `17890`/`27890` 等多端口启停、路由模式与默认转发组（保留既有细分 `ruleMappings`） |
-| `subdeck_io_strategy` | `WRITE` | `{ action: 'export' \| 'import' \| 'clone' \| 'reset_builtin', schemeId?: string, nameOverride?: string, payload?: unknown }` | 导出无密钥的 `subdeck.strategy.v3` JSON、导入新方案、克隆副本或将已微调的内置方案 `override_ir_json` 清空恢复默认 |
+| 工具标识                     |  权限   | 入参 Zod / JSON 参数契约                                                                                                                                                                                                                                                                                                                                                                                                                           | 返回字段与核心行为                                                                                                              |
+| :--------------------------- | :-----: | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------ |
+| `subdeck_list_strategies`    | `READ`  | `{ id?: string, includeRules?: boolean }`                                                                                                                                                                                                                                                                                                                                                                                                          | 返回官方内置（含 `isBuiltin`、`isModified`）与自定义分流方案列表及指定方案的多端口绑定、普通/链式分组与规则集流水线             |
+| `subdeck_simulate_route`     | `READ`  | `{ schemeId: string, queries: Array<{ input: string, portId?: 'main' \| '17890' \| '27890' \| string, platform?: 'all' \| 'desktop' \| 'router' \| 'mobile' }> }`                                                                                                                                                                                                                                                                                  | 批量模拟给定域名/IP 在各端口上的真实命中结果（含 `excludedItems` 前置豁免命中、`matchSource`、命中规则与实际落地/两跳链式出口） |
+| `subdeck_upsert_policy_slot` | `WRITE` | `{ schemeId: string, action: 'upsert' \| 'delete', slotId: string, kind?: 'group' \| 'relay', name?: string, groupType?: 'select' \| 'url-test' \| 'fallback' \| 'load-balance', regions?: string[], requireAi?: boolean, requireResi?: boolean, dialerGroupId?: string, landingNodeIds?: string[], isolateLandingNodes?: boolean }`                                                                                                               | 在指定方案（若内置则写入 `override_ir_json`）中增删改普通策略分组或链式代理组，并自动运行 `validateTemplateIR` DAG 环路检测     |
+| `subdeck_upsert_rule_group`  | `WRITE` | `{ schemeId: string, action: 'upsert_ruleset' \| 'delete_ruleset' \| 'upsert_custom' \| 'delete_custom' \| 'reorder', itemId?: string, target?: TargetRef, enabled?: boolean, noResolve?: boolean, excludedItems?: string[], excludeTarget?: TargetRef, customRule?: { type: CustomRuleType, value: string, position?: 'top' \| 'before-final', platforms?: DevicePlatform[] }, orderedIds?: Array<{ kind: 'ruleset' \| 'custom', id: string }> }` | 原地增删改规则集绑定、免 DNS 开关、内置规则集排除项、自定义规则及统一排序；不弹窗拦截内置方案                                   |
+| `subdeck_config_multi_port`  | `WRITE` | `{ schemeId: string, finalTarget?: TargetRef, ports?: Array<{ port: 17890 \| 27890 \| number, enabled?: boolean, routingMode?: 'direct-proxy' \| 'sub-rules', target?: TargetRef, bypassLanAndCn?: boolean }> }`                                                                                                                                                                                                                                   | 配置方案 `7890` 默认兜底目标，及 `17890`/`27890` 等多端口启停、路由模式与默认转发组（保留既有细分 `ruleMappings`）              |
+| `subdeck_io_strategy`        | `WRITE` | `{ action: 'export' \| 'import' \| 'clone' \| 'reset_builtin', schemeId?: string, nameOverride?: string, payload?: unknown }`                                                                                                                                                                                                                                                                                                                      | 导出无密钥的 `subdeck.strategy.v3` JSON、导入新方案、克隆副本或将已微调的内置方案 `override_ir_json` 清空恢复默认               |
 
 #### 域 3：多端输出与全局运维（`writeOutputsAndSys` 控制本域写工具）
 
-| 工具标识 | 权限 | 入参 Zod / JSON 参数契约 | 返回字段与核心行为 |
-| :--- | :---: | :--- | :--- |
-| `subdeck_get_overview` | `READ` | `{}` | 返回四维核心统计（源/池/方案/终端）、预警摘要（过期 ≤ 3 天、配额 ≥ 80%、快照回退源、黄金节点跌破阈值）、MCP 运行态及最近 10 条动态 |
-| `subdeck_compile_preview` | `READ` | `{ schemeId?: string, profileId?: string, poolId?: string, target: 'mihomo' \| 'singbox' \| 'mihomo-js' \| 'shadowrocket' \| 'shadowrocket-conf' \| 'surge' \| 'loon' \| 'quanx' \| 'base64' \| 'rules-flat', platform?: 'all' \| 'desktop' \| 'router' \| 'mobile' }` | 对方案或终端执行无副作用编译预览；支持返回完整配置文件内容或 `rules-flat` 结构化规则表、`diagnostics` 与空分组裁剪报告 |
-| `subdeck_query_logs` | `READ` | `{ category?: 'all' \| 'mcp' \| 'pull' \| 'source' \| 'probe' \| 'alert' \| 'auth' \| 'config' \| 'template' \| 'profile' \| 'manual_node' \| 'backup' \| 'system', limit?: number, offset?: number }` | 按类别检索结构化审计日志，用于 Agent 自查回溯 |
-| `subdeck_upsert_output` | `WRITE` | `{ action: 'create' \| 'update' \| 'delete' \| 'rotate_token', profileId?: string, name?: string, poolId?: string \| null, schemeId?: string, defaultTarget?: ProfileTarget, defaultPlatform?: PlatformRole, dnsMode?: 'fake-ip' \| 'redir-host', ipv6?: boolean, multiPortEnabled?: boolean, enabled?: boolean }` | 创建或更新输出终端的 `[poolId × schemeId]` 绑定与覆写开关（返回值仅暴露 `tokenPrefix`，不返回完整订阅 URL 密钥以防泄漏） |
-| `subdeck_io_global_config` | `WRITE` | `{ action: 'export' \| 'import', mode?: 'merge' \| 'replace', configPayload?: unknown }` | **导出强制 `maskSecrets: true`（只返回脱敏配置）**；导入支持 `subdeck.config.v3` 增量合并或替换（自动保护既有本地密钥） |
-| `subdeck_rollback_snapshot` | `WRITE` | `{ action: 'list' \| 'rollback', snapshotId?: string, limit?: number }` | 列出近期配置态还原点，或按 `snapshotId` 原子回滚配置态（自动排除 `users` 表与全部 Token / 凭据字段，并写回滚审计日志） |
+| 工具标识                    |  权限   | 入参 Zod / JSON 参数契约                                                                                                                                                                                                                                                                                           | 返回字段与核心行为                                                                                                                 |
+| :-------------------------- | :-----: | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------- |
+| `subdeck_get_overview`      | `READ`  | `{}`                                                                                                                                                                                                                                                                                                               | 返回四维核心统计（源/池/方案/终端）、预警摘要（过期 ≤ 3 天、配额 ≥ 80%、快照回退源、黄金节点跌破阈值）、MCP 运行态及最近 10 条动态 |
+| `subdeck_compile_preview`   | `READ`  | `{ schemeId?: string, profileId?: string, poolId?: string, target: 'mihomo' \| 'singbox' \| 'mihomo-js' \| 'shadowrocket' \| 'shadowrocket-conf' \| 'surge' \| 'loon' \| 'quanx' \| 'base64' \| 'rules-flat', platform?: 'all' \| 'desktop' \| 'router' \| 'mobile' }`                                             | 对方案或终端执行无副作用编译预览；支持返回完整配置文件内容或 `rules-flat` 结构化规则表、`diagnostics` 与空分组裁剪报告             |
+| `subdeck_query_logs`        | `READ`  | `{ category?: 'all' \| 'mcp' \| 'pull' \| 'source' \| 'probe' \| 'alert' \| 'auth' \| 'config' \| 'template' \| 'profile' \| 'manual_node' \| 'backup' \| 'system', limit?: number, offset?: number }`                                                                                                             | 按类别检索结构化审计日志，用于 Agent 自查回溯                                                                                      |
+| `subdeck_upsert_output`     | `WRITE` | `{ action: 'create' \| 'update' \| 'delete' \| 'rotate_token', profileId?: string, name?: string, poolId?: string \| null, schemeId?: string, defaultTarget?: ProfileTarget, defaultPlatform?: PlatformRole, dnsMode?: 'fake-ip' \| 'redir-host', ipv6?: boolean, multiPortEnabled?: boolean, enabled?: boolean }` | 创建或更新输出终端的 `[poolId × schemeId]` 绑定与覆写开关（返回值仅暴露 `tokenPrefix`，不返回完整订阅 URL 密钥以防泄漏）           |
+| `subdeck_io_global_config`  | `WRITE` | `{ action: 'export' \| 'import', mode?: 'merge' \| 'replace', configPayload?: unknown }`                                                                                                                                                                                                                           | **导出强制 `maskSecrets: true`（只返回脱敏配置）**；导入支持 `subdeck.config.v3` 增量合并或替换（自动保护既有本地密钥）            |
+| `subdeck_rollback_snapshot` | `WRITE` | `{ action: 'list' \| 'rollback', snapshotId?: string, limit?: number }`                                                                                                                                                                                                                                            | 列出近期配置态还原点，或按 `snapshotId` 原子回滚配置态（自动排除 `users` 表与全部 Token / 凭据字段，并写回滚审计日志）             |
 
 ### 5.3 可选配套全局 `SKILL.md` 导出规范（`GET /api/mcp/skill.md`）
+
 - 除内置默认架构与安全操作规范（先读后写、四层正交边界、`no-resolve` 与双端口 `simulateRoute` 验证、`compile_preview` 验真、异常处理 `rollback_snapshot`）外，前端「可选配套 Skill」页支持按需勾选约束模块与附加自定义运维指令，后端动态拼装标准 `SKILL.md` Markdown 文本并返回 `Content-Disposition: attachment; filename="SKILL.md"`。
 
 ---
@@ -307,6 +332,7 @@ export const NodePoolDtoSchema = z.object({
 ## 六、真实仓库架构映射、硬红线与分阶段原子化实施路线图
 
 ### 6.1 架构红线（去掉机械行数限制，聚焦真实架构与性能护栏）
+
 1. **解除单文件机械行数硬上限**：
    - 在 `packages/engine/src/__tests__/architecture.test.ts` 中移除 `LINE_BUDGET_RULES`（不再强制 `apps/web` ≤ 320/280 行或后端 ≤ 350/200 行，同步更新 `docs/architecture/MONOREPO_BOUNDARIES.md`），避免为了卡行数而把内聚逻辑强行撕成碎文件。代码组织以职责清晰、高内聚低耦合为唯一准则。
 2. **双运行时零污染与跨端依赖红线（继续强校验）**：
@@ -318,15 +344,15 @@ export const NodePoolDtoSchema = z.object({
 
 ### 6.2 分阶段原子化落地计划（Stage 1 拆为 1A / 1B，每阶段独立验收并 Commit）
 
-| 阶段 | 交付主题 | 核心涉及包与目录 | 阶段完成标志与独立验收要点 |
-| :--- | :--- | :--- | :--- |
-| **Stage 1A** | **解除行数限制、DB 迁移链与数据契约（不改变任何编译输出）** | `packages/engine/src/__tests__/architecture.test.ts`、`docs/architecture/MONOREPO_BOUNDARIES.md`、`packages/shared/src/schemas/v3-orthogonal.schema.ts`、`packages/db/{drizzle/0003_v3_orthogonal_mcp.sql,src/}` | 1) 移除 `LINE_BUDGET_RULES`（保留跨端边界断言）；2) `0003` 迁移（`node_pools`、`mcp_snapshots`、`templates.override_ir_json / override_base_hash`、`profiles.pool_id`）四处同构，`d1-migration-chain.test.ts` 与 `local-column-migration.test.ts` 全绿；3) `cleaning_config` / `mcp_config` 存取、`node_pools` 与内置覆盖（含 `/reset` 的 `revision + 1` 与 `upstreamChanged`）repo 层单测；4) 存量 Profile / 模板的编译输出与升级前逐字节一致（快照比对） |
-| **Stage 1B** | **编译器能力对齐** | `packages/shared/src/ir/`、`packages/engine/src/` | 1) 清洗双路径（有 `poolId` → 全局 `cleaning_config`；无 `poolId` → 模板 `nodePipeline`）与 `dedupIp`（`exitIp` 优先，空 IP 回退 `server:port:protocol`，不误并）；2) `excludedItems` / `excludeTarget`、统一 `ruleOrder`（编译器与 `simulateRoute` 共用同一序列）、`rules-flat`；3) 新增 `shadowrocket-conf` 编译器，`shadowrocket` 输出保持不变；4) `onlyQuality` 缺少体检数据时的 `diagnostics` 告警；以上与老 `TemplateIRv1` 兼容单测全绿 |
-| **Stage 2** | **正交 CRUD API、`subdeck.strategy.v3` / `config.v3` 与日志增强** | `packages/api/src/routes/{sources,templates,profiles,backup,system}.routes.ts`、`packages/api/src/services/` | 1) 新增 `/api/pools`、`/api/settings/cleaning`、`/api/templates/:id/reset`、`GET/DELETE /api/system/audit-logs?category=...`（兼容既有分类 + `config` 分组）；2) `/sub/:token` 接入 `pool_id` 解析、ETag 指纹联动与 `pull` 审计日志（同 `profileId + UA` 10 分钟 1 条，`waitUntil` 异步写入）；3) `subdeck.strategy.v3` 与 `subdeck.config.v3`（脱敏导入保护）API 测试全绿 |
-| **Stage 3** | **双运行时全局 MCP Server（18 工具 + 独立鉴权 + 轻量快照回滚）** | `packages/db/src/repositories/mcp.repo.ts`、`packages/api/src/routes/mcp.routes.ts`、`packages/api/src/services/mcp/` | 1) `POST /api/mcp`（Bearer Token 独立鉴权 + JSON-RPC 2.0）与 `mcp` 管理端点实现；2) 18 工具入参/出参校验、三域写权限拦截、`autoSnapshotOnWrite`（上限 20 条，不含大快照与任何 Token / 凭据字段，回滚不恢复已轮换 Token）、MCP 强制脱敏与 Workers 测活降级单测全绿；3) `GET /api/mcp/skill.md` 通过 |
-| **Stage 4** | **前端 V3 成熟底座（Radix UI + AuthGate + URL 路由）与「总览面板」「节点池」干净重写** | `apps/web/package.json`、`apps/web/src/{App.tsx,components/ui/,components/layout/,pages/{auth,overview,nodes}/}` | 1) 引入 `radix-ui` + History URL 路由器与 V3 设计原语（`.panel-card`、`.master-card`、`DropdownMenu`、绿启灰关 `.ui-switch`、全站实时顶栏状态胶囊），清理 hand-rolled 旧 UI；2) 重写 `AuthScreen`（适配 CF Workers D1 首次初始化 ≥10 位密码 / 登录）及 `164px ↔ 56px ↔ <720px 常驻 48px 图标轨（可展开 196px 抽屉）` 单行侧边栏、竖屏 `≤540px` 横滑主卡片/堆叠卡片表、四列 `OverviewPage`；3) 重写两栏 `NodesPoolPage`（`清洗策略 ▾` 收口条 + 四列节点表 + SSE `useProbeStream`） |
-| **Stage 5** | **「策略规则」工作台干净重写** | `apps/web/src/pages/strategies/` | 1) 按 V3 两栏收口规范重装 `/strategies/:schemeId?`，单一视图 `<select>`（含编排 / 分组 / 汇总 / 规则集仓库）+ `操作 ▾` 菜单，支持内置方案原地微调与恢复默认；2) 实现可展开多端口摘要条、`[+ 添加分组 ▾]`、点击行展开编辑与升降优先级（去掉每行多枚按钮）、`<select>` + `<optgroup>` 端口命中测试及四格式汇总 `<select>` |
-| **Stage 6** | **「多端输出」「MCP 接入」「设置与日志」重写与全仓总验收** | `apps/web/src/pages/{outputs,mcp,settings}/` | 1) 重写 `OutputsPage`（`<optgroup>` 客户端 `<select>` + `操作 ▾` + `[节点池 × 分流方案]` 正交绑定 + `[编译选项 ▾]` 与 `empty-guard` 只读保护）；2) 懒加载 `McpAccessPage`（`<select>` 接入片段 + 三域开关 + 18 工具表）；3) 重写 `SettingsLogsPage`（日志分类 `<select>` + 管理员改密/会话安全卡 + 脱敏备份）；4) 清理淘汰 V2 死文件，验证 `pnpm lint`（0 a11y 告警）、`tsc --noEmit`、`architecture.test.ts`、`pnpm test`、`pnpm build`（主入口 `≤ 60 kB`）全绿 |
+| 阶段         | 交付主题                                                                               | 核心涉及包与目录                                                                                                                                                                                                 | 阶段完成标志与独立验收要点                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| :----------- | :------------------------------------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Stage 1A** | **解除行数限制、DB 迁移链与数据契约（不改变任何编译输出）**                            | `packages/engine/src/__tests__/architecture.test.ts`、`docs/architecture/MONOREPO_BOUNDARIES.md`、`packages/shared/src/schemas/v3-orthogonal.schema.ts`、`packages/db/{drizzle/0003_v3_orthogonal_mcp.sql,src/}` | 1) 移除 `LINE_BUDGET_RULES`（保留跨端边界断言）；2) `0003` 迁移（`node_pools`、`mcp_snapshots`、`templates.override_ir_json / override_base_hash`、`profiles.pool_id`）四处同构，`d1-migration-chain.test.ts` 与 `local-column-migration.test.ts` 全绿；3) `cleaning_config` / `mcp_config` 存取、`node_pools` 与内置覆盖（含 `/reset` 的 `revision + 1` 与 `upstreamChanged`）repo 层单测；4) 存量 Profile / 模板的编译输出与升级前逐字节一致（快照比对）                        |
+| **Stage 1B** | **编译器能力对齐**                                                                     | `packages/shared/src/ir/`、`packages/engine/src/`                                                                                                                                                                | 1) 清洗双路径（有 `poolId` → 全局 `cleaning_config`；无 `poolId` → 模板 `nodePipeline`）与 `dedupIp`（`exitIp` 优先，空 IP 回退 `server:port:protocol`，不误并）；2) `excludedItems` / `excludeTarget`、统一 `ruleOrder`（编译器与 `simulateRoute` 共用同一序列）、`rules-flat`；3) 新增 `shadowrocket-conf` 编译器，`shadowrocket` 输出保持不变；4) `onlyQuality` 缺少体检数据时的 `diagnostics` 告警；以上与老 `TemplateIRv1` 兼容单测全绿                                      |
+| **Stage 2**  | **正交 CRUD API、`subdeck.strategy.v3` / `config.v3` 与日志增强**                      | `packages/api/src/routes/{sources,templates,profiles,backup,system}.routes.ts`、`packages/api/src/services/`                                                                                                     | 1) 新增 `/api/pools`、`/api/settings/cleaning`、`/api/templates/:id/reset`、`GET/DELETE /api/system/audit-logs?category=...`（兼容既有分类 + `config` 分组）；2) `/sub/:token` 接入 `pool_id` 解析、ETag 指纹联动与 `pull` 审计日志（同 `profileId + UA` 10 分钟 1 条，`waitUntil` 异步写入）；3) `subdeck.strategy.v3` 与 `subdeck.config.v3`（脱敏导入保护）API 测试全绿                                                                                                        |
+| **Stage 3**  | **双运行时全局 MCP Server（18 工具 + 独立鉴权 + 轻量快照回滚）**                       | `packages/db/src/repositories/mcp.repo.ts`、`packages/api/src/routes/mcp.routes.ts`、`packages/api/src/services/mcp/`                                                                                            | 1) `POST /api/mcp`（Bearer Token 独立鉴权 + JSON-RPC 2.0）与 `mcp` 管理端点实现；2) 18 工具入参/出参校验、三域写权限拦截、`autoSnapshotOnWrite`（上限 20 条，不含大快照与任何 Token / 凭据字段，回滚不恢复已轮换 Token）、MCP 强制脱敏与 Workers 测活降级单测全绿；3) `GET /api/mcp/skill.md` 通过                                                                                                                                                                                |
+| **Stage 4**  | **前端 V3 成熟底座（Radix UI + AuthGate + URL 路由）与「总览面板」「节点池」干净重写** | `apps/web/package.json`、`apps/web/src/{App.tsx,components/ui/,components/layout/,pages/{auth,overview,nodes}/}`                                                                                                 | 1) 引入 `radix-ui` + History URL 路由器与 V3 设计原语（`.panel-card`、`.master-card`、`DropdownMenu`、绿启灰关 `.ui-switch`、全站实时顶栏状态胶囊），清理 hand-rolled 旧 UI；2) 重写 `AuthScreen`（适配 CF Workers D1 首次初始化 ≥10 位密码 / 登录）及 `164px ↔ 56px ↔ <720px 常驻 48px 图标轨（可展开 196px 抽屉）` 单行侧边栏、竖屏 `≤540px` 横滑主卡片/堆叠卡片表、四列 `OverviewPage`；3) 重写两栏 `NodesPoolPage`（`清洗策略 ▾` 收口条 + 四列节点表 + SSE `useProbeStream`） |
+| **Stage 5**  | **「策略规则」工作台干净重写**                                                         | `apps/web/src/pages/strategies/`                                                                                                                                                                                 | 1) 按 V3 两栏收口规范重装 `/strategies/:schemeId?`，单一视图 `<select>`（含编排 / 分组 / 汇总 / 规则集仓库）+ `操作 ▾` 菜单，支持内置方案原地微调与恢复默认；2) 实现可展开多端口摘要条、`[+ 添加分组 ▾]`、点击行展开编辑与升降优先级（去掉每行多枚按钮）、`<select>` + `<optgroup>` 端口命中测试及四格式汇总 `<select>`                                                                                                                                                           |
+| **Stage 6**  | **「多端输出」「MCP 接入」「设置与日志」重写与全仓总验收**                             | `apps/web/src/pages/{outputs,mcp,settings}/`                                                                                                                                                                     | 1) 重写 `OutputsPage`（`<optgroup>` 客户端 `<select>` + `操作 ▾` + `[节点池 × 分流方案]` 正交绑定 + `[编译选项 ▾]` 与 `empty-guard` 只读保护）；2) 懒加载 `McpAccessPage`（`<select>` 接入片段 + 三域开关 + 18 工具表）；3) 重写 `SettingsLogsPage`（日志分类 `<select>` + 管理员改密/会话安全卡 + 脱敏备份）；4) 清理淘汰 V2 死文件，验证 `pnpm lint`（0 a11y 告警）、`tsc --noEmit`、`architecture.test.ts`、`pnpm test`、`pnpm build`（主入口 `≤ 60 kB`）全绿                  |
 
 ---
 
@@ -334,17 +360,17 @@ export const NodePoolDtoSchema = z.object({
 
 > 依据对照真实代码的审核结论修订。下列条目为已定规则，后续阶段按此执行；正文对应章节已同步修改。
 
-| # | 问题 | 决议 | 正文位置 |
-| :-: | :--- | :--- | :--- |
-| 1 | 初始化页称「管理员密码派生 AES 主密钥」，与代码不符 | 加密主密钥是运行时注入的 `APP_SECRET`；管理员密码只用于登录，改密码不重加密数据；CF 部署必须 `wrangler secret put APP_SECRET`，更换前须先做口令加密备份 | 1.2 第 6 条 |
-| 2 | MCP 工具计数写成 6 读 | 18 个工具 = 7 READ + 11 WRITE（节点 2+4、策略 2+4、输出 3+3）；顶栏写数按已授权写域实时计算，上限 11 | 1.2 第 1 条、5.2 |
-| 3 | `?target=shadowrocket` 改为 `.conf` 会破坏老订阅 | `shadowrocket` 输出保持纯 URI 不变；新增 `shadowrocket-conf` target 输出完整 `.conf` | 2.4、5.2、Stage 1B |
-| 4 | 快照回滚可能恢复已轮换的 Token | 快照不保存、回滚不恢复任何 Token / 凭据字段（Profile Token、MCP Token、订阅 URL、自建节点凭据） | 3.1、5.1、Stage 3 |
-| 5 | 日志新分类与既有 `category` 取值不一致 | 保留既有取值，只新增 `mcp / pull / probe / alert`；前端新增 `config` 分组覆盖 template/profile/manual_node/backup/system | 2.6、5.2、Stage 2 |
-| 6 | 全局清洗与模板 `nodePipeline` 两个来源 | 有 `poolId` 只用全局 `cleaning_config`；无 `poolId` 只用模板 `nodePipeline`；互斥、不合并，并返回 `cleaningSource` | 3.3 第 2 条 |
-| 7 | CF Workers 无体检数据时高纯净池为空 | 自建节点始终入池；缺 `ispType` 的订阅节点严格不入池；界面显示 `▲ 缺少体检数据`，编译输出 `diagnostics` 告警，不静默生成空分组 | 2.2 |
-| 8 | 内置方案微调后收不到官方更新 | 新增 `templates.override_base_hash`；官方基线变化时返回 `upstreamChanged` 并提示「官方已更新」，由用户选择查看差异或恢复默认；`/reset` 同样 `revision + 1` | 3.1、3.3 第 1 条 |
-| 9 | 每次拉取写日志放大 D1 写入 | 同 `profileId + UA` 10 分钟最多 1 条，依据现有 `last_access_at / last_access_ua` 判断，`waitUntil` 异步写入不阻塞响应 | 2.6、Stage 2 |
-| 10 | Stage 1 范围过大 | 拆为 Stage 1A（迁移 + 数据契约，编译输出不变）与 Stage 1B（编译器能力） | 6.2 |
-| 11 | 第二章仍是旧版按钮 / Tab 交互 | 2.1–2.6 已统一为下拉、折叠与 `操作 ▾` 收口写法 | 第二章 |
-| 12 | 原型按分组筛选后上下移动规则会与隐藏规则互换 | 上下移动只在当前可见规则间交换 | 2.3、原型 |
+|  #  | 问题                                                | 决议                                                                                                                                                       | 正文位置           |
+| :-: | :-------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------- | :----------------- |
+|  1  | 初始化页称「管理员密码派生 AES 主密钥」，与代码不符 | 加密主密钥是运行时注入的 `APP_SECRET`；管理员密码只用于登录，改密码不重加密数据；CF 部署必须 `wrangler secret put APP_SECRET`，更换前须先做口令加密备份    | 1.2 第 6 条        |
+|  2  | MCP 工具计数写成 6 读                               | 18 个工具 = 7 READ + 11 WRITE（节点 2+4、策略 2+4、输出 3+3）；顶栏写数按已授权写域实时计算，上限 11                                                       | 1.2 第 1 条、5.2   |
+|  3  | `?target=shadowrocket` 改为 `.conf` 会破坏老订阅    | `shadowrocket` 输出保持纯 URI 不变；新增 `shadowrocket-conf` target 输出完整 `.conf`                                                                       | 2.4、5.2、Stage 1B |
+|  4  | 快照回滚可能恢复已轮换的 Token                      | 快照不保存、回滚不恢复任何 Token / 凭据字段（Profile Token、MCP Token、订阅 URL、自建节点凭据）                                                            | 3.1、5.1、Stage 3  |
+|  5  | 日志新分类与既有 `category` 取值不一致              | 保留既有取值，只新增 `mcp / pull / probe / alert`；前端新增 `config` 分组覆盖 template/profile/manual_node/backup/system                                   | 2.6、5.2、Stage 2  |
+|  6  | 全局清洗与模板 `nodePipeline` 两个来源              | 有 `poolId` 只用全局 `cleaning_config`；无 `poolId` 只用模板 `nodePipeline`；互斥、不合并，并返回 `cleaningSource`                                         | 3.3 第 2 条        |
+|  7  | CF Workers 无体检数据时高纯净池为空                 | 自建节点始终入池；缺 `ispType` 的订阅节点严格不入池；界面显示 `▲ 缺少体检数据`，编译输出 `diagnostics` 告警，不静默生成空分组                              | 2.2                |
+|  8  | 内置方案微调后收不到官方更新                        | 新增 `templates.override_base_hash`；官方基线变化时返回 `upstreamChanged` 并提示「官方已更新」，由用户选择查看差异或恢复默认；`/reset` 同样 `revision + 1` | 3.1、3.3 第 1 条   |
+|  9  | 每次拉取写日志放大 D1 写入                          | 同 `profileId + UA` 10 分钟最多 1 条，依据现有 `last_access_at / last_access_ua` 判断，`waitUntil` 异步写入不阻塞响应                                      | 2.6、Stage 2       |
+| 10  | Stage 1 范围过大                                    | 拆为 Stage 1A（迁移 + 数据契约，编译输出不变）与 Stage 1B（编译器能力）                                                                                    | 6.2                |
+| 11  | 第二章仍是旧版按钮 / Tab 交互                       | 2.1–2.6 已统一为下拉、折叠与 `操作 ▾` 收口写法                                                                                                             | 第二章             |
+| 12  | 原型按分组筛选后上下移动规则会与隐藏规则互换        | 上下移动只在当前可见规则间交换                                                                                                                             | 2.3、原型          |

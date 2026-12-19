@@ -1,4 +1,4 @@
-import type { AppBatchItem, SourceRow } from '@subdeck/db';
+import type { AppBatchItem, DbRuntime, SourceRow } from '@subdeck/db';
 import { parseSubscription, parseSubscriptionName, parseUserinfoHeader } from '@subdeck/engine';
 import { EXCLUDE_REMARKS } from '@subdeck/shared';
 import { decryptAesGcm, encryptAesGcm, generateUuid, sha256Hex } from '@subdeck/shared/crypto';
@@ -15,7 +15,30 @@ export interface SyncSourceOptions {
   force?: boolean;
 }
 
-export async function syncSource(
+const inFlightSyncsByRuntime = new WeakMap<DbRuntime, Map<string, Promise<SourceSyncResult>>>();
+
+export function syncSource(
+  deps: AppDeps,
+  sourceId: string,
+  options: SyncSourceOptions = {},
+): Promise<SourceSyncResult> {
+  let bySource = inFlightSyncsByRuntime.get(deps.dbRuntime);
+  if (!bySource) {
+    bySource = new Map();
+    inFlightSyncsByRuntime.set(deps.dbRuntime, bySource);
+  }
+  const existing = bySource.get(sourceId);
+  if (existing) {
+    return existing;
+  }
+  const promise = syncSourceImpl(deps, sourceId, options).finally(() => {
+    bySource?.delete(sourceId);
+  });
+  bySource.set(sourceId, promise);
+  return promise;
+}
+
+async function syncSourceImpl(
   deps: AppDeps,
   sourceId: string,
   options: SyncSourceOptions = {},

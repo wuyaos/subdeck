@@ -81,13 +81,19 @@ export function extractUpstreamQualityTags(rawName: string): UpstreamExtractedQu
     checks.openai = { ok: true, badge: 'GPT' };
   }
   if (/\bClaude\b(?!\s*[✗✘×✕!！?？])/i.test(rawName)) checks.claude = { ok: true, badge: 'Claude' };
-  if (/\b(?:GM|Gemini)\b(?!\s*[✗✘×✕!！?？])/i.test(rawName)) checks.gemini = { ok: true, badge: 'GM' };
-  if (/\b(?:CP|Copilot)\b(?!\s*[✗✘×✕!！?？])/i.test(rawName)) checks.copilot = { ok: true, badge: 'CP' };
-  if (/(?:\bNF\b|Netflix)(?!\s*[✗✘×✕!！?？])/i.test(rawName)) checks.netflix = { ok: true, badge: 'NF' };
+  if (/\b(?:GM|Gemini)\b(?!\s*[✗✘×✕!！?？])/i.test(rawName))
+    checks.gemini = { ok: true, badge: 'GM' };
+  if (/\b(?:CP|Copilot)\b(?!\s*[✗✘×✕!！?？])/i.test(rawName))
+    checks.copilot = { ok: true, badge: 'CP' };
+  if (/(?:\bNF\b|Netflix)(?!\s*[✗✘×✕!！?？])/i.test(rawName))
+    checks.netflix = { ok: true, badge: 'NF' };
   if (/(?:D\+|Disney)(?!\s*[✗✘×✕!！?？])/i.test(rawName)) checks.disney = { ok: true, badge: 'D+' };
-  if (/(?:\bYT\b|YouTube)(?!\s*[✗✘×✕!！?？])/i.test(rawName)) checks.youtube = { ok: true, badge: 'YT' };
-  if (/(?:\bTK\b|TikTok)(?!\s*[✗✘×✕!！?？])/i.test(rawName)) checks.tiktok = { ok: true, badge: 'TK' };
-  if (/(?:\bBili\b|哔哩)(?!\s*[✗✘×✕!！?？])/i.test(rawName)) checks.bilibili_hmt = { ok: true, badge: 'Bili' };
+  if (/(?:\bYT\b|YouTube)(?!\s*[✗✘×✕!！?？])/i.test(rawName))
+    checks.youtube = { ok: true, badge: 'YT' };
+  if (/(?:\bTK\b|TikTok)(?!\s*[✗✘×✕!！?？])/i.test(rawName))
+    checks.tiktok = { ok: true, badge: 'TK' };
+  if (/(?:\bBili\b|哔哩)(?!\s*[✗✘×✕!！?？])/i.test(rawName))
+    checks.bilibili_hmt = { ok: true, badge: 'Bili' };
 
   const ispType = /家宽|住宅|ISP|Resi/i.test(rawName) ? 'residential' : undefined;
   const isNativeIp = /原生/.test(rawName) ? true : undefined;

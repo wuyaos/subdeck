@@ -36,5 +36,6 @@ export interface CompileResult {
   topology: TopologyGraph;
   stats: CompileStats;
   clientView: ClientViewSnapshot;
+  previewNodes?: Array<{ key: string; name: string; source: string }>;
   cleaningSource: 'global' | 'template';
 }

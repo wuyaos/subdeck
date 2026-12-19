@@ -1,5 +1,70 @@
-import type { NodeHealthDto, NodeHealthListResponse, SourceHealthScorecard } from '@subdeck/shared';
+import type {
+  ProbeStreamEvent,
+  NodeHealthDto,
+  NodeHealthListResponse,
+  SourceHealthScorecard,
+} from '@subdeck/shared';
 import type { InspectNodesResponseDto } from '@/api/endpoints/v3.api';
+
+/** The scheduler sends cumulative work across both passes. Show each pass separately. */
+export function phaseProgress(ev: ProbeStreamEvent) {
+  const deep = ev.phase === 2;
+  const total = (deep ? ev.aliveTotal : ev.total) ?? 0;
+  const done = ev.type === 'start' ? 0 : (ev.completed ?? 0) - (deep ? (ev.total ?? 0) : 0);
+  return {
+    phase: deep ? (2 as const) : (1 as const),
+    completed: Math.min(total, Math.max(0, done)),
+    total,
+    alive: ev.aliveCount ?? (deep ? total : 0),
+    current: ev.nodeName,
+  };
+}
+
+export interface ProbeDoneToast {
+  level: 'success' | 'warn' | 'info';
+  title: string;
+  detail: string;
+}
+
+export function formatProbeDoneToast(ev: ProbeStreamEvent): ProbeDoneToast | null {
+  if (ev.aborted) {
+    if (ev.skippedDirtyWrite) {
+      return {
+        level: 'warn',
+        title: '已停止检测',
+        detail: '存活样本不足 10%，本次结果未写入数据库',
+      };
+    }
+    const saved = ev.written ?? ev.total ?? 0;
+    if (saved === 0) {
+      return {
+        level: 'info',
+        title: '已停止检测',
+        detail: '尚未产出可落库的检测结果',
+      };
+    }
+    return {
+      level: 'success',
+      title: '已停止检测',
+      detail: `已保留 ${saved} 条结果`,
+    };
+  }
+  if (ev.alive !== undefined && ev.total !== undefined) {
+    if (ev.skippedDirtyWrite) {
+      return {
+        level: 'warn',
+        title: '存活率低于 10%，已跳过覆盖历史体检数据',
+        detail: `存活 ${ev.alive}/${ev.total}`,
+      };
+    }
+    return {
+      level: 'success',
+      title: '节点体检完成',
+      detail: `存活 ${ev.alive}/${ev.total}`,
+    };
+  }
+  return null;
+}
 
 export interface ProbeStreamPatch {
   type: 'liveness' | 'progress';

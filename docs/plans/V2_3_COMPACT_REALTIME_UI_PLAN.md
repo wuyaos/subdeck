@@ -26,16 +26,17 @@
 
 ## 二、4 阶段微创执行路线图（爆炸半径隔离）
 
-| 阶段 | 核心任务 | 触碰源码文件数 | 上下文与风险隔离策略 |
-| :--- | :--- | :---: | :--- |
-| **Stage 1** | **纯数据流与状态同步 4 个真 Bug 修复** | 6 个源码 + 2 个单测 | **零布局重构**，仅修 API 参数、SSE 增量缓存合并与防抖重算 |
-| **Stage 2** | **全局紧凑控制台密度 + 订阅源直跳体检** | 8 个源码 + 1 个单测 | 给出**精确 Tailwind 类名映射表**，完全不碰 `TemplatesPage` |
-| **Stage 3** | **节点清洗沙盒默认真实源 + 全量可检索对照** | 3 个源码 + 1 个单测 | 100% 封闭在 `features/templates/pipeline-sandbox/` 目录内 |
-| **Stage 4** | **`TemplatesPage` 单行吸顶工作台 + 全 Tab 实时检视** | 6 个源码 | 复用既有 `TemplateSidebarList` 进抽屉，固定 JSX 树防输入失焦 |
+| 阶段        | 核心任务                                             |   触碰源码文件数    | 上下文与风险隔离策略                                         |
+| :---------- | :--------------------------------------------------- | :-----------------: | :----------------------------------------------------------- |
+| **Stage 1** | **纯数据流与状态同步 4 个真 Bug 修复**               | 6 个源码 + 2 个单测 | **零布局重构**，仅修 API 参数、SSE 增量缓存合并与防抖重算    |
+| **Stage 2** | **全局紧凑控制台密度 + 订阅源直跳体检**              | 8 个源码 + 1 个单测 | 给出**精确 Tailwind 类名映射表**，完全不碰 `TemplatesPage`   |
+| **Stage 3** | **节点清洗沙盒默认真实源 + 全量可检索对照**          | 3 个源码 + 1 个单测 | 100% 封闭在 `features/templates/pipeline-sandbox/` 目录内    |
+| **Stage 4** | **`TemplatesPage` 单行吸顶工作台 + 全 Tab 实时检视** |      6 个源码       | 复用既有 `TemplateSidebarList` 进抽屉，固定 JSX 树防输入失焦 |
 
 ## 三、Stage 1：纯数据流与状态同步 4 个真 Bug 修复（零布局改动）
 
 ### 1.1 Bug 1（P0）：实时预览与导出 JS 在默认“全部启用源”时传了 `sourceIds: []`
+
 - **根因**：后端 `packages/api/src/services/compile.ts` 的 `gatherNodesForCompile` 仅在 `options.sourceIds.length > 0` 时读取机场订阅快照。前端 `ClientVisualGraph.tsx` 在默认 `sourceFilter === 'all'` 时传了 `sourceIds: []`，`useTemplateEditorActions.ts` 的 `exportJsMutation` 传了 `sourceIds: []` 与 `includeAllManualNodes: false`。
 - **确定性实现契约**：
   1. **新建** `apps/web/src/features/templates/lib/resolve-preview-sources.ts`（预算 ≤ 40 行）：`sourceFilter === 'all'` 时返回全部 `s.enabled` 的 `s.id` 数组，否则返回 `[sourceFilter]`。
@@ -43,6 +44,7 @@
   3. **修改** `apps/web/src/features/templates/hooks/useTemplateEditorActions.ts`（`exportJsMutation`）：读取缓存或 `await api.listSources()`，传入 `sourceIds: resolveEffectiveSourceIds(sources, 'all')` 与 `includeAllManualNodes: true`。
 
 ### 1.2 Bug 2（P1）：SSE 体检流丢弃 `ev.result` 导致表格静止 + 单源体检分母失真
+
 - **确定性实现契约（严防定时器竞态、Pass 1 存活徽章闪白与离线徽章残留）**：
   1. **新建** `apps/web/src/features/probes/lib/merge-probe-stream.ts`（预算 ≤ 165 行）：
      - **`liveness` 帧**：`result.alive === false` 时置 `alive: false, latencyMs: null, checks: result.checks, checkedAt: result.checkedAt`（对齐后端 `health.repo.ts` 清空失效解锁徽章）；`result.alive === true` 且旧 `node.health` 存在时仅刷新 `alive: true, latencyMs, checkedAt`，100% 保留旧 `checks`、`ispType`、`isNativeIp`、`fraudScore`、`exitIp`、`speedKbps`、`uptimeScore`。
@@ -52,9 +54,11 @@
   3. **修改** `apps/web/src/features/probes/components/NodeQualityExplorer.tsx`：`onProbeSource` 传入单源 `totalNodes`。
 
 ### 1.3 Bug 3（P1）：`InlineRouteSimulator` 修改规则/端口后残留过期结果
+
 - **修改** `apps/web/src/features/templates/routing/InlineRouteSimulator.tsx`（预算 ≤ 180 行）：引入 `reqSeqRef` 单调序号与 `hasSimulatedRef`，监听 `[ir, portId, platform]` 以 250ms 防抖自动重新请求 `api.simulateRoute`。
 
 ### 1.4 Bug 4（P2）：`TemplateEditorTabs` 显式透传 `isReadOnly` 提示
+
 - **修改** `TemplateEditorTabs.tsx` 与 `TemplatesPage.tsx`：显式展示内置只读预设提示与 `[立即克隆]` 按钮。
 
 ## 四、Stage 2：全局紧凑控制台密度 + 订阅源直跳体检闭环

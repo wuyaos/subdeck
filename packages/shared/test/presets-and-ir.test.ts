@@ -140,7 +140,9 @@ describe('TemplateIRv1 Built-in Presets & Group ID Integrity', () => {
 
     // Key ordering & anti-split-brain invariants
     const ocLanIdx = OPENCLASH_GENERAL_TEMPLATE_IR.ruleSets.findIndex((r) => r.id === 'acl-lan');
-    const ocFbIdx = OPENCLASH_GENERAL_TEMPLATE_IR.ruleSets.findIndex((r) => r.id === 'bm7-facebook');
+    const ocFbIdx = OPENCLASH_GENERAL_TEMPLATE_IR.ruleSets.findIndex(
+      (r) => r.id === 'bm7-facebook',
+    );
     expect(ocLanIdx).toBeGreaterThanOrEqual(0);
     expect(ocLanIdx).toBeLessThan(ocFbIdx);
 

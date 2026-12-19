@@ -240,6 +240,18 @@ export async function deleteSource(deps: AppDeps, id: string): Promise<{ ok: tru
 
   const now = Date.now();
   const allProfiles = await store.profiles.listAllProfiles();
+  const soleSourceProfiles = allProfiles.filter((profile) => {
+    if (profile.poolId) return false;
+    const sourceIds = parseJsonArray<string>(profile.sourceIdsJson);
+    return sourceIds.length === 1 && sourceIds[0] === id;
+  });
+  if (soleSourceProfiles.length > 0) {
+    throw new ApiError(
+      409,
+      `请先在多端输出中调整以下终端的订阅源绑定：${soleSourceProfiles.map((p) => p.name).join('、')}`,
+      'SOURCE_IN_USE',
+    );
+  }
   const statements: AppBatchItem[] = [];
 
   for (const profile of allProfiles) {

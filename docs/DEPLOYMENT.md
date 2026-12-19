@@ -51,18 +51,18 @@ pnpm --filter @subdeck/server-node build
 
 `apps/server-node/src/index.ts` 支持以下环境变量：
 
-| 变量名            | 默认值                   | 必填         | 说明                                                                                                                                                                                                                                         |
-| ----------------- | ------------------------ | ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `PORT`            | `3000`                   | 否           | HTTP 监听端口。                                                                                                                                                                                                                              |
-| `HOST`            | `0.0.0.0`                | 否           | HTTP 监听地址；如仅由本机 Nginx/Caddy 反代，建议设为 `127.0.0.1`。                                                                                                                                                                           |
-| `DB_PATH`         | `./data/subdeck.db`      | 否           | SQLite 数据库文件路径（支持 `:memory:`）。启动时会自动创建父目录、`INITIAL_SCHEMA_SQL` 建表与内置模板初始化。                                                                                                                                |
-| `APP_SECRET`      | 自动生成到 `.app_secret` | 生产强烈建议 | 用于加密存储数据库中的订阅 URL、节点凭据、Profile Token 及签发登录会话的密钥，建议至少 32 字节随机字符串。若未设置且 `DB_PATH` 不是 `:memory:`，服务端会在 `DB_PATH` 同目录自动生成 `.app_secret`（权限 `0600`）以保持重启后会话与密文可用。 |
-| `WEB_DIST_DIR`    | 自动探测                 | 否           | 显式指定前端 `dist` 目录路径。未设置时会自动检查 `../../web/dist`、`../../../apps/web/dist`、`./apps/web/dist` 等相对位置。                                                                                                                  |
-| `PUBLIC_BASE_URL`    | 按请求头推导             | 否           | 显式指定对外访问的完整基础 URL（例如 `https://sub.example.com`），用于生成分享链接、Sing-box `/ruleset/:id.json`、Shadowrocket `/ruleset/:id.list` 及 MCP 端点地址。                                                                     |
-| `PROBE_CRON`         | `0 */6 * * *`（首次播种） | 否           | 首次启动时播种数据库中的定时节点体检 Cron 表达式（设为 `off`/`false` 表示默认关闭）；落库后以 Web 控制台「定时与告警设置」为准并支持热更新。                                                                                                   |
-| `SOURCE_SYNC_CRON`   | `*/15 * * * *`           | 否           | 后台订阅源到期巡检 Cron（每周期检查已到达 `syncIntervalMin` 的启用订阅源并自动同步）；设为 `off` 或 `false` 可关闭。                                                                                                                           |
-| `PROBE_INGEST_TOKEN` | 未启用                   | 否           | 外部探针节点结果上报接口（`/api/probes/ingest`）的 Bearer 鉴权令牌，Node 端与 Cloudflare Workers 端均支持。                                                                                                                                    |
-| `MIHOMO_BIN_PATH`    | 自动探测                 | 否           | 显式指定本机 Mihomo 内核二进制路径（用于节点质量体检）。未设置时自动从 `PATH` 及常见安装目录探测；Docker 镜像已内置 `/usr/local/bin/mihomo`。                                                                                                   |
+| 变量名               | 默认值                    | 必填         | 说明                                                                                                                                                                                                                                         |
+| -------------------- | ------------------------- | ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PORT`               | `3000`                    | 否           | HTTP 监听端口。                                                                                                                                                                                                                              |
+| `HOST`               | `0.0.0.0`                 | 否           | HTTP 监听地址；如仅由本机 Nginx/Caddy 反代，建议设为 `127.0.0.1`。                                                                                                                                                                           |
+| `DB_PATH`            | `./data/subdeck.db`       | 否           | SQLite 数据库文件路径（支持 `:memory:`）。启动时会自动创建父目录、`INITIAL_SCHEMA_SQL` 建表与内置模板初始化。                                                                                                                                |
+| `APP_SECRET`         | 自动生成到 `.app_secret`  | 生产强烈建议 | 用于加密存储数据库中的订阅 URL、节点凭据、Profile Token 及签发登录会话的密钥，建议至少 32 字节随机字符串。若未设置且 `DB_PATH` 不是 `:memory:`，服务端会在 `DB_PATH` 同目录自动生成 `.app_secret`（权限 `0600`）以保持重启后会话与密文可用。 |
+| `WEB_DIST_DIR`       | 自动探测                  | 否           | 显式指定前端 `dist` 目录路径。未设置时会自动检查 `../../web/dist`、`../../../apps/web/dist`、`./apps/web/dist` 等相对位置。                                                                                                                  |
+| `PUBLIC_BASE_URL`    | 按请求头推导              | 否           | 显式指定对外访问的完整基础 URL（例如 `https://sub.example.com`），用于生成分享链接、Sing-box `/ruleset/:id.json`、Shadowrocket `/ruleset/:id.list` 及 MCP 端点地址。                                                                         |
+| `PROBE_CRON`         | `0 */6 * * *`（首次播种） | 否           | 首次启动时播种数据库中的定时节点体检 Cron 表达式（设为 `off`/`false` 表示默认关闭）；落库后以 Web 控制台「定时与告警设置」为准并支持热更新。                                                                                                 |
+| `SOURCE_SYNC_CRON`   | `*/15 * * * *`            | 否           | 后台订阅源到期巡检 Cron（每周期检查已到达 `syncIntervalMin` 的启用订阅源并自动同步）；设为 `off` 或 `false` 可关闭。                                                                                                                         |
+| `PROBE_INGEST_TOKEN` | 未启用                    | 否           | 外部探针节点结果上报接口（`/api/probes/ingest`）的 Bearer 鉴权令牌，Node 端与 Cloudflare Workers 端均支持。                                                                                                                                  |
+| `MIHOMO_BIN_PATH`    | 自动探测                  | 否           | 显式指定本机 Mihomo 内核二进制路径（用于节点质量体检）。未设置时自动从 `PATH` 及常见安装目录探测；Docker 镜像已内置 `/usr/local/bin/mihomo`。                                                                                                |
 
 ### 1.4 前台试运行
 
@@ -168,7 +168,13 @@ services:
     volumes:
       - ./data:/data
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/system/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/api/system/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
       interval: 30s
       timeout: 5s
       retries: 3
@@ -495,10 +501,10 @@ SubDeck V3 在 **Node.js / Docker** 与 **Cloudflare Workers + D1** 双运行时
 
 ### 6.1 端点与鉴权机制
 
-| 端点 | 方法 | 鉴权 | 说明 |
-| --- | --- | --- | --- |
-| `/api/mcp` | `POST` | `Authorization: Bearer <mcp_token>` | Streamable HTTP JSON-RPC 2.0 MCP 端点，提供 **18 个工具**（7 读 + 11 写），支持 `initialize`、`tools/list`、`tools/call` |
-| `/api/mcp/skill.md` | `GET` | 登录态 Cookie 或 Bearer Token | 动态生成当前实例的 Agent 操作规范（`SKILL.md`），可直接喂给 AI 客户端作为系统提示或技能文档 |
+| 端点                | 方法   | 鉴权                                | 说明                                                                                                                     |
+| ------------------- | ------ | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `/api/mcp`          | `POST` | `Authorization: Bearer <mcp_token>` | Streamable HTTP JSON-RPC 2.0 MCP 端点，提供 **18 个工具**（7 读 + 11 写），支持 `initialize`、`tools/list`、`tools/call` |
+| `/api/mcp/skill.md` | `GET`  | 登录态 Cookie 或 Bearer Token       | 动态生成当前实例的 Agent 操作规范（`SKILL.md`），可直接喂给 AI 客户端作为系统提示或技能文档                              |
 
 > **安全默认关闭**：MCP 开关默认关闭；需先登录 Web 控制台进入「**MCP 接入**」页面生成独立 Bearer Token、开启 MCP 服务，并按需勾选三个独立的写域门禁：
 > - `writeNodesAndPools`（订阅源同步 / 测活 / 全局清洗 / 虚拟节点池）

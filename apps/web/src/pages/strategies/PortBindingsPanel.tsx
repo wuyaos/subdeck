@@ -106,7 +106,10 @@ function cleanPortDisplayName(binding: PortBinding): string {
   const prefix = String(binding.port);
   const trimmed = binding.name.trim();
   if (trimmed.startsWith(prefix)) {
-    const rest = trimmed.slice(prefix.length).replace(/^[\s:·-]+/, '').trim();
+    const rest = trimmed
+      .slice(prefix.length)
+      .replace(/^[\s:·-]+/, '')
+      .trim();
     return rest || trimmed;
   }
   return trimmed;
@@ -121,10 +124,7 @@ export function PortBindingsPanel({
   onSelectSimPort,
 }: PortBindingsPanelProps) {
   const bindings = ir.portBindings ?? [];
-  const ruleSetById = useMemo(
-    () => new Map(ir.ruleSets.map((rs) => [rs.id, rs])),
-    [ir.ruleSets],
-  );
+  const ruleSetById = useMemo(() => new Map(ir.ruleSets.map((rs) => [rs.id, rs])), [ir.ruleSets]);
 
   // Focused port tab when expanded ('main' or a binding.id)
   const [selectedPortId, setSelectedPortId] = useState<string>(() => bindings[0]?.id ?? 'main');
@@ -136,7 +136,8 @@ export function PortBindingsPanel({
   }, [bindings, selectedPortId]);
 
   const activeBinding = useMemo(
-    () => (selectedPortId === 'main' ? null : (bindings.find((b) => b.id === selectedPortId) ?? null)),
+    () =>
+      selectedPortId === 'main' ? null : (bindings.find((b) => b.id === selectedPortId) ?? null),
     [bindings, selectedPortId],
   );
 
@@ -398,9 +399,7 @@ export function PortBindingsPanel({
           ))}
 
           {bindings.length === 0 && (
-            <span className="text-[11px] text-slate-400 dark:text-slate-500">
-              未配置额外端口
-            </span>
+            <span className="text-[11px] text-slate-400 dark:text-slate-500">未配置额外端口</span>
           )}
         </div>
 

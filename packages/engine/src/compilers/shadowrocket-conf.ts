@@ -119,8 +119,6 @@ function mapKnownMrsToShadowrocketUrl(rsId: string): string | null {
   }
 }
 
-
-
 /**
  * Full Shadowrocket `.conf` compiler (`[General]`, `[Proxy]`, `[Proxy Group]`, `[Rule]`).
  * Added as a distinct target (`shadowrocket-conf`) in V3 so legacy `?target=shadowrocket`
@@ -292,9 +290,7 @@ export const shadowrocketConfCompiler: CompilerPlugin = {
       } else if (rs.sources.inlineRules) {
         for (const inline of rs.sources.inlineRules) {
           const hasNoResolve = /,\s*no-resolve\s*$/i.test(inline);
-          const cleanInline = hasNoResolve
-            ? inline.replace(/,\s*no-resolve\s*$/i, '')
-            : inline;
+          const cleanInline = hasNoResolve ? inline.replace(/,\s*no-resolve\s*$/i, '') : inline;
           ruleLines.push(`${cleanInline},${target}${hasNoResolve ? ',no-resolve' : ''}`);
         }
       }

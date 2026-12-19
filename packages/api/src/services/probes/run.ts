@@ -125,7 +125,7 @@ export async function handleProbeRun(c: Context<AppHonoEnv>, deps: AppDeps): Pro
         return;
       }
 
-      const { skippedDirtyWrite } = await persistProbeResults(deps.dbRuntime, results, {
+      const { written, skippedDirtyWrite } = await persistProbeResults(deps.dbRuntime, results, {
         executedPluginIds: pluginIds,
         isPartial: Boolean(body.pluginIds && body.pluginIds.length > 0),
       });
@@ -134,7 +134,13 @@ export async function handleProbeRun(c: Context<AppHonoEnv>, deps: AppDeps): Pro
         category: 'probe',
         action: explicitAbort ? 'probe.manual.aborted' : 'probe.manual.done',
         level: skippedDirtyWrite ? 'warn' : 'info',
-        detail: { total: results.length, alive: aliveCount, skippedDirtyWrite, plugins: pluginIds },
+        detail: {
+          total: results.length,
+          alive: aliveCount,
+          written,
+          skippedDirtyWrite,
+          plugins: pluginIds,
+        },
       });
 
       await stream.writeSSE({
@@ -142,6 +148,7 @@ export async function handleProbeRun(c: Context<AppHonoEnv>, deps: AppDeps): Pro
         data: JSON.stringify({
           total: results.length,
           alive: aliveCount,
+          written,
           skippedDirtyWrite,
           ...(explicitAbort ? { aborted: true } : {}),
         }),

@@ -10,7 +10,7 @@ export interface GatheredNodesResult {
   snapshotHashes: string[];
   /** Per-source display metadata (`id:name:prefixTag`) so renaming or clearing prefixTag invalidates ETags. */
   sourceLabels: string[];
-  manualMaxUpdatedAt: number;
+  manualVersions: Array<[string, number, string | null, string]>;
   diagnostics: Diagnostic[];
 }
 
@@ -92,7 +92,7 @@ export async function gatherNodesForCompile(
       .select()
       .from(manualNodes)
       .where(eq(manualNodes.enabled, 1))
-      .orderBy(asc(manualNodes.sortOrder), asc(manualNodes.createdAt));
+      .orderBy(asc(manualNodes.sortOrder), asc(manualNodes.createdAt), asc(manualNodes.id));
   } else if (options.manualNodeIds.length > 0) {
     const rawManual = await deps.dbRuntime.db
       .select()
@@ -104,11 +104,7 @@ export async function gatherNodesForCompile(
       .filter((m): m is typeof manualNodes.$inferSelect => Boolean(m));
   }
 
-  let manualMaxUpdatedAt = 0;
   for (const row of manualRows) {
-    if (row.updatedAt > manualMaxUpdatedAt) {
-      manualMaxUpdatedAt = row.updatedAt;
-    }
     const decrypted = await decryptAesGcm(row.nodeConfigEnc, deps.appSecret);
     const parsed = JSON.parse(decrypted) as ProxyNode;
     nodes.push({
@@ -130,7 +126,12 @@ export async function gatherNodesForCompile(
     sourceRows,
     snapshotHashes,
     sourceLabels,
-    manualMaxUpdatedAt,
+    manualVersions: manualRows.map((row) => [
+      row.id,
+      row.updatedAt,
+      row.sourceId ?? null,
+      row.nodeConfigEnc.slice(0, 24),
+    ]),
     diagnostics,
   };
 }

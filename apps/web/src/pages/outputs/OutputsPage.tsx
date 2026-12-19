@@ -30,7 +30,8 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useLocation, useRoute } from 'wouter';
-import { api } from '@/api/client';
+import { ApiError, api } from '@/api/client';
+import { evaluatePoolChangeState } from './pool-change-diff';
 import { queryKeys } from '@/api/query-keys';
 import { useToast } from '@/components/ui/Toast';
 import { ClientViewPreview } from '@/components/v3/ClientViewPreview';
@@ -184,20 +185,45 @@ export function OutputsPage() {
 
   const activeIdForSync = activeProfile?.id ?? null;
   const activeDefaultTarget = activeProfile?.defaultTarget ?? 'auto';
+  const [poolChange, setPoolChange] = useState<{ profileId: string; poolId: string | null } | null>(
+    null,
+  );
   useEffect(() => {
+    setPoolChange(null);
     if (!activeIdForSync) return;
     setPreviewTarget(activeDefaultTarget !== 'auto' ? activeDefaultTarget : 'mihomo');
   }, [activeIdForSync, activeDefaultTarget]);
 
   const effectivePreviewSourceIds = useMemo(() => {
     if (!activeProfile) return enabledSourceIds;
-    if (activeProfile.sourceIds.length > 0) return activeProfile.sourceIds;
-    return enabledSourceIds;
+    return activeProfile.sourceIds;
   }, [activeProfile, enabledSourceIds]);
 
+  const previewRetry = (failureCount: number, err: unknown) => {
+    if (err instanceof ApiError && err.status >= 400 && err.status < 500) return false;
+    return failureCount < 2;
+  };
+  const previewFor = (poolId: string | null) => {
+    if (!activeProfile) throw new Error('No active profile');
+    return api.previewTemplate(activeProfile.templateId, {
+      poolId,
+      useGlobalCleaning: true,
+      sourceIds: effectivePreviewSourceIds,
+      includeAllManualNodes: activeProfile.includeAllManualNodes,
+      manualNodeIds: activeProfile.manualNodeIds,
+      target: previewTarget,
+      queryOverrides: {
+        ...activeProfile.queryOverrides,
+        platform:
+          activeProfile.defaultPlatform !== 'auto'
+            ? activeProfile.defaultPlatform
+            : activeProfile.queryOverrides.platform,
+      },
+    });
+  };
   const previewQuery = useQuery({
     queryKey: [
-      'output-live-preview',
+      ...queryKeys.outputs.livePreviewAll(),
       activeProfile?.id,
       activeProfile?.templateId,
       activeProfile?.poolId ?? null,
@@ -208,27 +234,40 @@ export function OutputsPage() {
       activeProfile?.defaultPlatform ?? 'auto',
       activeProfile?.queryOverrides ?? {},
     ],
-    queryFn: () => {
-      if (!activeProfile) throw new Error('No active profile');
-      return api.previewTemplate(activeProfile.templateId, {
-        poolId: activeProfile.poolId ?? null,
-        useGlobalCleaning: true,
-        sourceIds: effectivePreviewSourceIds,
-        includeAllManualNodes: activeProfile.includeAllManualNodes,
-        manualNodeIds: activeProfile.manualNodeIds,
-        target: previewTarget,
-        queryOverrides: {
-          ...activeProfile.queryOverrides,
-          platform:
-            activeProfile.defaultPlatform !== 'auto'
-              ? activeProfile.defaultPlatform
-              : activeProfile.queryOverrides.platform,
-        },
-      });
-    },
+    queryFn: () => previewFor(activeProfile?.poolId ?? null),
     enabled: Boolean(activeProfile?.templateId),
+    retry: previewRetry,
   });
 
+  const comparing = !!poolChange && poolChange.profileId === activeProfile?.id;
+  const comparison = useQuery({
+    queryKey: [
+      ...queryKeys.outputs.livePreviewAll(),
+      'compare',
+      activeProfile?.id,
+      activeProfile?.templateId,
+      poolChange?.poolId ?? null,
+      effectivePreviewSourceIds,
+      activeProfile?.includeAllManualNodes ?? true,
+      activeProfile?.manualNodeIds ?? [],
+      previewTarget,
+      activeProfile?.defaultPlatform ?? 'auto',
+      activeProfile?.queryOverrides ?? {},
+      activeProfile?.updatedAt,
+    ],
+    enabled: comparing,
+    queryFn: () => previewFor(poolChange?.poolId ?? null),
+    staleTime: 0,
+    gcTime: 0,
+    retry: previewRetry,
+  });
+  const poolChangeState = evaluatePoolChangeState({
+    beforeNodes: previewQuery.data?.previewNodes,
+    afterNodes: comparison.data?.previewNodes,
+    beforeError: previewQuery.error,
+    afterError: comparison.error,
+    isFetching: comparison.isFetching || previewQuery.isFetching,
+  });
   const activeSubUrl = useMemo(() => {
     const detail = detailQuery.data;
     if (!detail) return '';
@@ -304,6 +343,18 @@ export function OutputsPage() {
     },
     onError: (err) =>
       toast.error('更新输出配置失败', err instanceof Error ? err.message : String(err)),
+  });
+
+  const switchPoolMut = useMutation({
+    mutationFn: ({ profileId, poolId }: { profileId: string; poolId: string | null }) =>
+      api.updateProfile(profileId, { poolId }),
+    onSuccess: (_data, vars) => {
+      void qc.invalidateQueries({ queryKey: queryKeys.profiles.all() });
+      void qc.invalidateQueries({ queryKey: ['profile-detail', vars.profileId] });
+      void qc.invalidateQueries({ queryKey: queryKeys.outputs.livePreviewAll() });
+    },
+    onError: (err) =>
+      toast.error('切换节点池失败', err instanceof Error ? err.message : String(err)),
   });
 
   const createMut = useMutation({
@@ -598,10 +649,26 @@ export function OutputsPage() {
                     <select
                       id="output-pool-select"
                       value={activeProfile.poolId ?? ''}
-                      onChange={(e) => updateMut.mutate({ poolId: e.target.value || null })}
+                      onChange={(e) => {
+                        void previewQuery.refetch();
+                        setPoolChange({
+                          profileId: activeProfile.id,
+                          poolId: e.target.value || null,
+                        });
+                      }}
                       className="v3-select h-8 w-full text-xs"
                     >
-                      <option value="">全部洗后可用池（全部启用源 · 全局清洗）</option>
+                      {activeProfile.poolId &&
+                        !pools.some((p) => p.id === activeProfile.poolId) && (
+                          <option value={activeProfile.poolId} disabled>
+                            已失效节点池（请重新绑定）
+                          </option>
+                        )}
+                      <option value="">
+                        {activeProfile.sourceIds.length
+                          ? '终端指定源 · 全局清洗'
+                          : '全部启用源 · 全局清洗'}
+                      </option>
                       {pools.map((pool) => (
                         <option key={pool.id} value={pool.id}>
                           {pool.name}
@@ -861,9 +928,7 @@ export function OutputsPage() {
                       <V3Switch
                         label="阻断 QUIC (防 AI 断流)"
                         checked={activeProfile.queryOverrides.blockQuic ?? true}
-                        onCheckedChange={(checked) =>
-                          patchQueryOverrides({ blockQuic: checked })
-                        }
+                        onCheckedChange={(checked) => patchQueryOverrides({ blockQuic: checked })}
                       />
                       <V3Switch
                         label="拉取时自动同步上游"
@@ -979,7 +1044,8 @@ export function OutputsPage() {
                   (previewTarget === 'base64' || previewTarget === 'shadowrocket') ? (
                     <div className="flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-slate-200 py-8 text-center text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
                       <p>
-                        当前目标格式（{formatLabel(previewTarget)}）为纯节点订阅列表，不包含代理分组结构。
+                        当前目标格式（{formatLabel(previewTarget)}
+                        ）为纯节点订阅列表，不包含代理分组结构。
                       </p>
                       <V3Button
                         size="xs"
@@ -1314,6 +1380,150 @@ export function OutputsPage() {
         </div>
       </V3Dialog>
 
+      <V3Dialog
+        open={comparing}
+        onOpenChange={(open) => {
+          if (!open) setPoolChange(null);
+        }}
+        title="确认节点池变更"
+        description={`${activeProfile?.name ?? ''} · ${formatLabel(previewTarget)} · ${
+          poolChange?.poolId
+            ? (pools.find((p) => p.id === poolChange.poolId)?.name ?? poolChange.poolId)
+            : activeProfile?.sourceIds.length
+              ? '终端指定源 · 全局清洗'
+              : '全部启用源 · 全局清洗'
+        }`}
+        footer={
+          <>
+            <V3Button size="sm" onClick={() => setPoolChange(null)}>
+              取消
+            </V3Button>
+            {poolChangeState.fatalErrorMessage && (
+              <V3Button
+                size="sm"
+                variant="secondary"
+                disabled={poolChangeState.busy}
+                onClick={() => {
+                  void previewQuery.refetch();
+                  void comparison.refetch();
+                }}
+              >
+                重试预览
+              </V3Button>
+            )}
+            <V3Button
+              size="sm"
+              variant="primary"
+              disabled={!poolChangeState.canConfirm || switchPoolMut.isPending}
+              onClick={() =>
+                poolChange &&
+                switchPoolMut.mutate(
+                  { profileId: poolChange.profileId, poolId: poolChange.poolId },
+                  { onSuccess: () => setPoolChange(null) },
+                )
+              }
+            >
+              确认切换
+            </V3Button>
+          </>
+        }
+      >
+        {poolChangeState.busy ? (
+          '正在对比两份配置…'
+        ) : poolChangeState.fatalErrorMessage ? (
+          <div className="space-y-2 text-xs">
+            <p className="text-rose-600 dark:text-rose-300">
+              目标配置预览失败：{poolChangeState.fatalErrorMessage}
+            </p>
+            <p className="text-slate-500 dark:text-slate-400">
+              请检查策略方案与目标节点池后点击“重试预览”。
+            </p>
+          </div>
+        ) : (
+          <div className="space-y-3 text-xs">
+            {poolChangeState.degradedBefore && (
+              <p className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-2 text-amber-700 dark:text-amber-300">
+                原配置预览失败（{poolChangeState.beforeErrorMessage}
+                ），无法计算增删差异。确认后将按目标池下发 {poolChangeState.after.length}{' '}
+                个节点以恢复绑定。
+              </p>
+            )}
+            {previewTarget === 'mihomo-js' && (
+              <p className="text-slate-500 dark:text-slate-400">
+                Mihomo JS 仅输出覆写脚本，不直接内嵌代理节点。
+              </p>
+            )}
+            {activeProfile &&
+              previewTarget !== 'mihomo-js' &&
+              (activeProfile.defaultTarget === 'auto' ||
+                previewTarget !== activeProfile.defaultTarget) && (
+                <p className="text-slate-500 dark:text-slate-400">
+                  当前对比按「{formatLabel(previewTarget)}
+                  」格式过滤，若终端同时用于其他客户端，请一并核对协议支持差异。
+                </p>
+              )}
+            <div className="flex flex-wrap items-center gap-2">
+              <strong>
+                {poolChangeState.degradedBefore
+                  ? `目标池 ${poolChangeState.after.length} 个节点`
+                  : `${poolChangeState.before.length} → ${poolChangeState.after.length} 个节点`}
+              </strong>
+              {!poolChangeState.degradedBefore && (
+                <>
+                  <SemanticBadge tone="emerald">新增 {poolChangeState.added.length}</SemanticBadge>
+                  <SemanticBadge tone="rose">移除 {poolChangeState.removed.length}</SemanticBadge>
+                </>
+              )}
+            </div>
+            {!poolChangeState.degradedBefore && poolChangeState.added.length > 0 && (
+              <p className="text-amber-600 dark:text-amber-300">
+                原订阅链接将包含新增节点，请核对来源。
+              </p>
+            )}
+            {!poolChangeState.after.length && previewTarget !== 'mihomo-js' && (
+              <p>目标池没有可分发节点。</p>
+            )}
+            {poolChangeState.degradedBefore
+              ? poolChangeState.after.length > 0 && (
+                  <details open>
+                    <summary className="cursor-pointer font-medium">
+                      目标池节点 ·{' '}
+                      {[...new Set(poolChangeState.after.map((n) => n.source))].join('、')}
+                    </summary>
+                    <ul className="mt-2 max-h-36 overflow-auto rounded-lg bg-slate-500/5 p-2">
+                      {poolChangeState.after.map((n) => (
+                        <li className="break-all py-0.5" key={n.key}>
+                          {n.source} · {n.name}
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                )
+              : [poolChangeState.added, poolChangeState.removed].map(
+                  (list, i) =>
+                    list.length > 0 && (
+                      <details key={i === 0 ? 'added' : 'removed'} open>
+                        <summary className="cursor-pointer font-medium">
+                          {i === 0 ? '新增' : '移除'} ·{' '}
+                          {[...new Set(list.map((n) => n.source))].join('、')}
+                        </summary>
+                        <ul className="mt-2 max-h-36 overflow-auto rounded-lg bg-slate-500/5 p-2">
+                          {list.map((n) => (
+                            <li className="break-all py-0.5" key={n.key}>
+                              {n.source} · {n.name}
+                            </li>
+                          ))}
+                        </ul>
+                      </details>
+                    ),
+                )}
+            {!poolChangeState.degradedBefore &&
+              !poolChangeState.added.length &&
+              !poolChangeState.removed.length &&
+              previewTarget !== 'mihomo-js' && <p>两个节点池在当前目标格式下的节点相同。</p>}
+          </div>
+        )}
+      </V3Dialog>
       {/* Rotate Token Confirm */}
       <V3Dialog
         open={rotateConfirmOpen}

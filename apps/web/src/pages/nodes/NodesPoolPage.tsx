@@ -27,7 +27,7 @@ import {
   Square,
   Trash2,
 } from 'lucide-react';
-import { type FormEvent, useEffect, useMemo, useState } from 'react';
+import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearch } from 'wouter';
 import { api } from '@/api/client';
 import { invalidateNodePoolQueries, queryKeys } from '@/api/query-keys';
@@ -43,7 +43,7 @@ import {
   V3Switch,
 } from '@/components/v3/Primitives';
 import { useProbeStream } from '@/features/probes/hooks/useProbeStream';
-import { cn, formatBytes } from '@/lib/format';
+import { cn, formatBytes, formatRelativeTime } from '@/lib/format';
 import { NodeHealthBadges } from './NodeHealthBadges';
 
 const SOURCE_UA_PRESETS: ReadonlyArray<{ label: string; value: string }> = [
@@ -144,8 +144,6 @@ function matchesCleaningPreset(cfg: InPlaceCleaningConfig, preset: InPlaceCleani
   );
 }
 
-
-
 export function NodesPoolPage({
   onProbingChange,
 }: {
@@ -227,11 +225,22 @@ export function NodesPoolPage({
   const [selectedPlugins, setSelectedPlugins] = useState<string[]>([...DEFAULT_PROBE_PLUGIN_IDS]);
   const [probeSpeedTest, setProbeSpeedTest] = useState(false);
 
-  const { probing, progress, runProbe, stop } = useProbeStream();
+  const { probing, stopping, progress, runProbe, stop } = useProbeStream();
+  const syncLockRef = useRef(false);
+  const unmountedRef = useRef(false);
+
+  useEffect(() => {
+    unmountedRef.current = false;
+    return () => {
+      unmountedRef.current = true;
+    };
+  }, []);
 
   useEffect(() => {
     onProbingChange?.(probing);
   }, [probing, onProbingChange]);
+
+  useEffect(() => () => onProbingChange?.(false), [onProbingChange]);
 
   const sourcesQuery = useQuery({
     queryKey: queryKeys.sources.all(),
@@ -320,11 +329,9 @@ export function NodesPoolPage({
     onError: (err) => toast.error('更新失败', err instanceof Error ? err.message : String(err)),
   });
 
+  const [batch, setBatch] = useState<{ done: number; total: number; failed: number } | null>(null);
   const syncSourceMut = useMutation({
-    mutationFn: (id: string) => {
-      setSyncingSourceId(id);
-      return api.syncSource(id);
-    },
+    mutationFn: (id: string) => api.syncSource(id),
     onSuccess: (res) => {
       invalidateNodePoolQueries(qc);
       if (res.status === 'fallback') {
@@ -339,8 +346,20 @@ export function NodesPoolPage({
       }
     },
     onError: (err) => toast.error('同步失败', err instanceof Error ? err.message : String(err)),
-    onSettled: () => setSyncingSourceId(null),
+    onSettled: (_data, _err, id) => {
+      syncLockRef.current = false;
+      if (!unmountedRef.current) {
+        setSyncingSourceId((cur) => (cur === id ? null : cur));
+      }
+    },
   });
+
+  const triggerSingleSync = (id: string) => {
+    if (syncLockRef.current || batch || syncSourceMut.isPending) return;
+    syncLockRef.current = true;
+    setSyncingSourceId(id);
+    syncSourceMut.mutate(id);
+  };
 
   const probeImportMut = useMutation({
     mutationFn: () =>
@@ -520,15 +539,12 @@ export function NodesPoolPage({
 
   const deletePoolMut = useMutation({
     mutationFn: (id: string) => api.deletePool(id),
-    onSuccess: (res) => {
-      void qc.invalidateQueries({ queryKey: queryKeys.pools.all() });
+    onSuccess: () => {
+      invalidateNodePoolQueries(qc);
       void qc.invalidateQueries({ queryKey: queryKeys.profiles.all() });
       setSelectedPoolId(null);
-      toast.success(
-        res.detachedProfiles > 0
-          ? `已删除节点池，${res.detachedProfiles} 个终端已安全回退`
-          : '已删除节点池',
-      );
+      setPoolDialogOpen(false);
+      toast.success('已删除节点池');
     },
     onError: (err) => toast.error('删除失败', err instanceof Error ? err.message : String(err)),
   });
@@ -679,6 +695,49 @@ export function NodesPoolPage({
     );
   };
 
+  const reasons: Record<string, string> = {
+    info_node: '提示信息',
+    dead_node: '失效',
+    high_rate: '高倍率',
+    region_excluded: '地区排除',
+    dedup_endpoint: '重复地址',
+    dedup_exit_ip: '重复出口',
+  };
+  const syncTargets = sources.filter((s) => s.enabled && s.kind === 'subscription');
+  const syncAll = async () => {
+    if (syncLockRef.current || batch || syncSourceMut.isPending || !syncTargets.length) return;
+    syncLockRef.current = true;
+    const total = syncTargets.length;
+    let done = 0,
+      failed = 0;
+    setBatch({ total, done, failed });
+    try {
+      for (const source of syncTargets) {
+        if (unmountedRef.current) break;
+        setSyncingSourceId(source.id);
+        try {
+          const result = await api.syncSource(source.id);
+          if (result.status === 'fallback' || result.status === 'error') failed++;
+        } catch {
+          failed++;
+        }
+        if (!unmountedRef.current) {
+          setBatch({ total, done: ++done, failed });
+        }
+      }
+      if (!unmountedRef.current) {
+        if (failed) toast.warn('同步结束', `${failed} 个源异常或回退，请查看源状态`);
+        else toast.success('全部同步完成', `${total} 个订阅源`);
+      }
+    } finally {
+      syncLockRef.current = false;
+      invalidateNodePoolQueries(qc);
+      if (!unmountedRef.current) {
+        setBatch(null);
+        setSyncingSourceId(null);
+      }
+    }
+  };
   const selectedPoolObj = pools.find((p) => p.id === selectedPoolId) ?? null;
 
   return (
@@ -691,12 +750,37 @@ export function NodesPoolPage({
             title="订阅源"
             count={sources.length}
             right={
-              <V3Button variant="primary" size="xs" onClick={() => setImportOpen(true)}>
-                <Plus className="h-3 w-3" />
-                <span>导入</span>
-              </V3Button>
+              <>
+                {syncTargets.length > 0 && (
+                  <V3Button
+                    variant="secondary"
+                    size="xs"
+                    disabled={!!batch || syncSourceMut.isPending}
+                    onClick={() => void syncAll()}
+                  >
+                    全部同步
+                  </V3Button>
+                )}
+                <V3Button variant="primary" size="xs" onClick={() => setImportOpen(true)}>
+                  <Plus className="h-3 w-3" />
+                  <span>导入</span>
+                </V3Button>
+              </>
             }
           />
+          {batch && (
+            <div className="task-strip">
+              <span>
+                已同步 {batch.done}/{batch.total} · 异常 {batch.failed}
+              </span>
+              <progress
+                aria-label="批量同步"
+                aria-valuetext={`已同步 ${batch.done} / ${batch.total}`}
+                value={batch.done}
+                max={batch.total}
+              />
+            </div>
+          )}
           <div className="v3-master-scroll flex flex-col gap-1.5 p-2">
             {sources.length === 0 ? (
               <p className="px-2 py-4 text-center text-xs text-slate-400">
@@ -736,9 +820,11 @@ export function NodesPoolPage({
                               ? 'bg-slate-400'
                               : src.lastStatus === 'error'
                                 ? 'bg-rose-500'
-                                : isFallback
-                                  ? 'bg-amber-500'
-                                  : 'bg-emerald-500',
+                                : src.lastStatus === 'never'
+                                  ? 'bg-slate-400'
+                                  : isFallback
+                                    ? 'bg-amber-500'
+                                    : 'bg-emerald-500',
                           )}
                         />
                         <span className="truncate text-xs font-semibold text-slate-900 dark:text-slate-100">
@@ -764,8 +850,8 @@ export function NodesPoolPage({
                                 ? 'border-amber-500/40 text-amber-700 dark:text-amber-300'
                                 : undefined
                             }
-                            disabled={syncSourceMut.isPending}
-                            onClick={() => syncSourceMut.mutate(src.id)}
+                            disabled={!!batch || syncSourceMut.isPending}
+                            onClick={() => triggerSingleSync(src.id)}
                             title="立即同步此订阅源"
                           >
                             <RefreshCw
@@ -774,7 +860,11 @@ export function NodesPoolPage({
                                 syncingSourceId === src.id && 'animate-spin',
                               )}
                             />
-                            {syncingSourceId === src.id ? '同步中' : '同步'}
+                            {syncingSourceId === src.id
+                              ? '同步中'
+                              : isFallback || src.lastStatus === 'error'
+                                ? '重试'
+                                : '同步'}
                           </V3Button>
                         )}
                         <V3Switch
@@ -798,7 +888,11 @@ export function NodesPoolPage({
                         variant="ghost"
                         items={[
                           { label: '编辑订阅源', onSelect: () => openEditSource(src) },
-                          { label: '立即同步', onSelect: () => syncSourceMut.mutate(src.id) },
+                          {
+                            label: '立即同步',
+                            disabled: !!batch || syncSourceMut.isPending,
+                            onSelect: () => triggerSingleSync(src.id),
+                          },
                           {
                             label: '仅测活此源',
                             onSelect: () => triggerProbe([src.id], src.nodeCount),
@@ -813,6 +907,18 @@ export function NodesPoolPage({
                       />
                     </div>
 
+                    <div
+                      className="mt-1.5 text-[11px] text-slate-500 dark:text-slate-400"
+                      title={
+                        src.lastSuccessAt ? new Date(src.lastSuccessAt).toLocaleString() : undefined
+                      }
+                    >
+                      {isFallback ? '快照回退 · 上次成功' : '最近成功'} ·{' '}
+                      {formatRelativeTime(src.lastSuccessAt)}
+                    </div>
+                    {syncingSourceId === src.id && (
+                      <progress className="sync-pulse" aria-label="正在同步" />
+                    )}
                     {total > 0 && (
                       <div className="mt-1 text-[10px] text-slate-400">
                         {formatBytes(used)} / {formatBytes(total)}
@@ -982,9 +1088,14 @@ export function NodesPoolPage({
                 </V3Button>
 
                 {probing ? (
-                  <V3Button variant="danger" size="xs" onClick={() => void stop()}>
+                  <V3Button
+                    variant="danger"
+                    size="xs"
+                    disabled={stopping}
+                    onClick={() => void stop()}
+                  >
                     <Square className="h-3 w-3" />
-                    <span>停止 {progress ? `${progress.completed}/${progress.total}` : ''}</span>
+                    <span>{stopping ? '停止中…' : '停止'}</span>
                   </V3Button>
                 ) : (
                   <V3Button
@@ -998,13 +1109,77 @@ export function NodesPoolPage({
                     }
                   >
                     <Activity className="h-3 w-3" />
-                    <span>测活</span>
+                    <span>{selectedSourceId ? '测活此源' : '全量测活'}</span>
                   </V3Button>
                 )}
               </div>
             }
           />
 
+          {probing && progress && (
+            <div className="task-strip">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <SemanticBadge tone="indigo">
+                  {progress.phase === 1 ? '01 · 连接测活' : '02 · 深度检测'}
+                </SemanticBadge>
+                <span className="font-mono tabular-nums">
+                  {progress.completed} / {progress.total} ·{' '}
+                  {progress.total
+                    ? `${Math.min(100, Math.floor((progress.completed * 100) / progress.total))}%`
+                    : '准备中'}
+                </span>
+              </div>
+              <progress
+                aria-label={progress.phase === 1 ? '连接测活' : '深度检测'}
+                max={progress.total || 1}
+                value={progress.total ? progress.completed : undefined}
+              />
+              <div className="flex gap-3">
+                <span className="shrink-0">
+                  存活 {progress.alive}
+                  {progress.phase === 1 && progress.completed > 0
+                    ? ` · ${Math.round((progress.alive * 100) / progress.completed)}%`
+                    : ''}
+                </span>
+                <span className="truncate">{progress.current}</span>
+              </div>
+            </div>
+          )}
+          {inspected && statusTab !== 'manual' && !selectedSourceId && !keyword.trim() && (
+            <div className="flex flex-wrap items-center gap-2 px-3 pt-2 text-[11px] text-slate-500 dark:text-slate-400">
+              <span>清洗前 {inspected.counts.input}</span>
+              <SemanticBadge tone="neutral">过滤 {inspected.counts.filteredOut}</SemanticBadge>
+              <SemanticBadge tone="neutral">去重 {inspected.counts.deduped}</SemanticBadge>
+              {selectedPoolId &&
+                (() => {
+                  const cleanedCount = Math.max(
+                    0,
+                    inspected.counts.input -
+                      inspected.counts.filteredOut -
+                      inspected.counts.deduped,
+                  );
+                  const poolFiltered = Math.max(0, cleanedCount - inspected.counts.available);
+                  return <SemanticBadge tone="neutral">池筛除 {poolFiltered}</SemanticBadge>;
+                })()}
+              <SemanticBadge tone="emerald">
+                {selectedPoolId ? '池内' : '清洗后'} {inspected.counts.available}
+              </SemanticBadge>
+              {inspected.counts.blocked > 0 && (
+                <details className="w-full">
+                  <summary className="cursor-pointer">
+                    拦截原因 · {inspected.counts.blocked}
+                  </summary>
+                  <div className="flex flex-wrap gap-1 py-1">
+                    {Object.entries(inspected.counts.blockReasons ?? {}).map(([key, count]) => (
+                      <SemanticBadge key={key} tone="amber">
+                        {reasons[key] ?? key} {count}
+                      </SemanticBadge>
+                    ))}
+                  </div>
+                </details>
+              )}
+            </div>
+          )}
           {/* Toolbar: [可用 | 已拦截 | 自建] + Search */}
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-3 py-2 dark:border-slate-800">
             <div className="inline-flex rounded-lg bg-slate-100 p-0.5 dark:bg-slate-800">
@@ -1366,7 +1541,9 @@ export function NodesPoolPage({
                           <td data-label={statusTab === 'blocked' ? '拦截原因' : 'IP 属性与解锁'}>
                             {statusTab === 'blocked' ? (
                               <SemanticBadge tone="rose">
-                                {node.blockReason ?? '已过滤'}
+                                {reasons[node.blockReason?.split(':')[0] ?? ''] ??
+                                  node.blockReason ??
+                                  '已过滤'}
                               </SemanticBadge>
                             ) : (
                               <NodeHealthBadges node={node} />
@@ -1976,7 +2153,6 @@ export function NodesPoolPage({
                 size="sm"
                 onClick={() => {
                   deletePoolMut.mutate(editingPool.id);
-                  setPoolDialogOpen(false);
                 }}
               >
                 <Trash2 className="h-3.5 w-3.5" />

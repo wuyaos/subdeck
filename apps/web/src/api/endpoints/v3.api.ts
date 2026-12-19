@@ -39,6 +39,9 @@ export interface InspectNodesResponseDto {
     filteredOut: number;
     deduped: number;
     matched: number;
+    alive?: number;
+    untested?: number;
+    blockReasons?: Record<string, number>;
   };
   cleaningConfig: InPlaceCleaningConfig;
   poolMissingHealthCount: number;

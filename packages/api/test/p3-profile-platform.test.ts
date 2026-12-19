@@ -1,3 +1,4 @@
+import { executeMcpTool } from '../src/services/mcp/handlers';
 import { seedBuiltinTemplates } from '@subdeck/db';
 import { createLocalDbRuntime } from '@subdeck/db/local';
 import type { PlatformRole } from '@subdeck/shared';
@@ -111,7 +112,7 @@ describe('P3 profile.defaultPlatform integration (GET /sub/:token)', () => {
     expect(createTplRes.status).toBe(201);
     const tpl = (await createTplRes.json()) as TemplateDetailDto;
 
-    return { app, authedHeaders, templateId: tpl.id };
+    return { app, authedHeaders, templateId: tpl.id, runtime };
   }
 
   async function createProfileWithDefaultPlatform(
@@ -135,6 +136,36 @@ describe('P3 profile.defaultPlatform integration (GET /sub/:token)', () => {
     expect(detail.defaultPlatform).toBe(defaultPlatform);
     return detail;
   }
+
+  it('applies the saved platform and global cleaning to MCP previews, with explicit all overriding router', async () => {
+    const { app, authedHeaders, templateId, runtime } = await setupAppWithPlatformRule();
+    const profile = await createProfileWithDefaultPlatform(
+      app,
+      authedHeaders,
+      templateId,
+      'router',
+    );
+    for (const target of ['rules-flat', 'mihomo']) {
+      const preview = async (platform?: string) =>
+        (await executeMcpTool(
+          'subdeck_compile_preview',
+          { profileId: profile.id, target, platform },
+          {
+            deps: {
+              dbRuntime: runtime,
+              appSecret: 'p3-platform-default-secret-01',
+              runtime: 'node',
+            },
+            publicBaseUrl: 'https://sub.example.com',
+          },
+        )) as { cleaningSource: string; text?: string; content?: string };
+      const router = await preview();
+      expect(router.cleaningSource).toBe('global');
+      expect(router.text ?? router.content).not.toContain('Weixin.exe');
+      const all = await preview('all');
+      expect(all.text ?? all.content).toContain('Weixin.exe');
+    }
+  });
 
   it('defaultPlatform=router 时无 ?platform= 与 ?platform=router 逐字节一致，且可被 ?platform=mobile 覆盖', async () => {
     const { app, authedHeaders, templateId } = await setupAppWithPlatformRule();

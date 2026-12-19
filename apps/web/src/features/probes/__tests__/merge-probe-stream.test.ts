@@ -4,6 +4,8 @@ import type { InspectNodesResponseDto } from '@/api/endpoints/v3.api';
 import {
   applyProbeBatchToHealthCache,
   applyProbeBatchToInspectCache,
+  formatProbeDoneToast,
+  phaseProgress,
 } from '../lib/merge-probe-stream';
 
 function makeHealth(overrides: Partial<NodeHealthDto> = {}): NodeHealthDto {
@@ -226,5 +228,75 @@ describe('applyProbeBatchToInspectCache', () => {
     expect(afterPass2?.items[0]?.region).toBe('JP');
     expect(afterPass2?.items[0]?.health?.checks.claude?.ok).toBe(true);
     expect(afterPass2?.items[0]?.health?.speedKbps).toBe(20480);
+  });
+});
+
+it('keeps probe progress local to each phase and handles no survivors', () => {
+  expect(phaseProgress({ phase: 1, completed: 72, total: 120, aliveCount: 64 })).toMatchObject({
+    completed: 72,
+    total: 120,
+    alive: 64,
+  });
+  expect(
+    phaseProgress({ phase: 2, type: 'start', completed: 120, total: 120, aliveTotal: 96 })
+      .completed,
+  ).toBe(0);
+  expect(phaseProgress({ phase: 2, completed: 159, total: 120, aliveTotal: 96 })).toMatchObject({
+    completed: 39,
+    total: 96,
+  });
+  expect(phaseProgress({ phase: 2, completed: 120, total: 120, aliveTotal: 0 })).toMatchObject({
+    completed: 0,
+    total: 0,
+  });
+});
+
+describe('formatProbeDoneToast', () => {
+  it('warns instead of claiming retained results when explicit abort triggers dirty-write skip', () => {
+    const msg = formatProbeDoneToast({
+      type: 'done',
+      aborted: true,
+      skippedDirtyWrite: true,
+      total: 12,
+      alive: 0,
+      written: 0,
+    });
+    expect(msg).toEqual({
+      level: 'warn',
+      title: '已停止检测',
+      detail: '存活样本不足 10%，本次结果未写入数据库',
+    });
+  });
+
+  it('reports actual written count on explicit abort', () => {
+    expect(
+      formatProbeDoneToast({
+        type: 'done',
+        aborted: true,
+        skippedDirtyWrite: false,
+        total: 12,
+        alive: 5,
+        written: 5,
+      }),
+    ).toEqual({
+      level: 'success',
+      title: '已停止检测',
+      detail: '已保留 5 条结果',
+    });
+
+    expect(
+      formatProbeDoneToast({
+        type: 'done',
+        aborted: true,
+        skippedDirtyWrite: false,
+        total: 0,
+        alive: 0,
+        written: 0,
+      }),
+    ).toEqual({
+      level: 'info',
+      title: '已停止检测',
+      detail: '尚未产出可落库的检测结果',
+    });
   });
 });

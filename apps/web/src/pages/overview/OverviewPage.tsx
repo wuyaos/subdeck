@@ -5,7 +5,13 @@ import { useLocation } from 'wouter';
 import { api } from '@/api/client';
 import { queryKeys } from '@/api/query-keys';
 import { PanelCard, PanelHead, SemanticBadge, V3Button } from '@/components/v3/Primitives';
-import { cn, copyToClipboard, formatBytes, TARGET_FORMAT_META } from '@/lib/format';
+import {
+  cn,
+  copyToClipboard,
+  formatBytes,
+  formatRelativeTime,
+  TARGET_FORMAT_META,
+} from '@/lib/format';
 
 function daysRemaining(expireSec: number | null | undefined): string {
   if (!expireSec) return '无到期限制';
@@ -61,7 +67,11 @@ export function OverviewPage() {
   });
 
   const sources = sourcesQuery.data ?? [];
-  const enabledSources = sources.filter((s) => s.enabled);
+  const priority = { error: 0, fallback: 1, never: 2, ok: 3 };
+  const enabledSources = sources
+    .filter((s) => s.enabled)
+    .sort((a, b) => priority[a.lastStatus] - priority[b.lastStatus]);
+  const pending = enabledSources.filter((s) => s.lastStatus === 'never').length;
   const warnCount = enabledSources.filter(
     (s) => s.lastStatus === 'fallback' || s.lastStatus === 'error',
   ).length;
@@ -103,8 +113,18 @@ export function OverviewPage() {
               <Server className="h-3.5 w-3.5 text-indigo-500" />
               接入订阅源
             </span>
-            <SemanticBadge tone={warnCount > 0 ? 'amber' : 'emerald'}>
-              {warnCount > 0 ? `${warnCount} 预警` : '全部正常'}
+            <SemanticBadge
+              tone={
+                warnCount > 0 ? 'amber' : !enabledSources.length || pending ? 'neutral' : 'emerald'
+              }
+            >
+              {warnCount > 0
+                ? `${warnCount} 预警`
+                : !enabledSources.length
+                  ? '暂无启用源'
+                  : pending
+                    ? `${pending} 待同步`
+                    : '全部正常'}
             </SemanticBadge>
           </div>
           <div className="my-2.5 flex items-baseline gap-1.5">
@@ -127,7 +147,7 @@ export function OverviewPage() {
           <div className="flex items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-300">
               <Layers className="h-3.5 w-3.5 text-emerald-500" />
-              洗后可用节点
+              清洗后节点
             </span>
             <SemanticBadge tone="emerald">原地清洗</SemanticBadge>
           </div>
@@ -135,7 +155,17 @@ export function OverviewPage() {
             <span className="font-mono text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
               {availableCount}
             </span>
-            <span className="text-xs text-slate-500">可用节点</span>
+            {(() => {
+              const alive = inspectQuery.data?.counts.alive ?? 0;
+              const untested = inspectQuery.data?.counts.untested ?? 0;
+              const dead = Math.max(0, availableCount - alive - untested);
+              return (
+                <span className="text-xs text-slate-500">
+                  存活 {alive}
+                  {dead > 0 ? ` · 离线 ${dead}` : ''} · 未测 {untested}
+                </span>
+              );
+            })()}
           </div>
           <div className="flex items-center justify-between border-t border-slate-100 pt-2 text-[11px] text-slate-500 dark:border-slate-800 dark:text-slate-400">
             <span>已拦截伪/死/重复</span>
@@ -223,16 +253,24 @@ export function OverviewPage() {
                     <span className="truncate text-xs font-semibold text-slate-900 dark:text-slate-100">
                       {src.name}
                     </span>
-                    <SemanticBadge tone={isWarn ? 'amber' : 'emerald'}>
+                    <SemanticBadge
+                      tone={isWarn ? 'amber' : src.lastStatus === 'never' ? 'neutral' : 'emerald'}
+                    >
                       {src.lastStatus === 'fallback'
                         ? '▲ 回退'
                         : src.lastStatus === 'error'
                           ? '异常'
-                          : '正常'}
+                          : src.lastStatus === 'never'
+                            ? '待同步'
+                            : '正常'}
                     </SemanticBadge>
                   </div>
-                  <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+                  <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[11px] text-slate-500 dark:text-slate-400">
                     <span>{daysRemaining(src.userinfo.expire)}</span>
+                    <span>
+                      {src.lastStatus === 'fallback' ? '快照' : '成功'} ·{' '}
+                      {formatRelativeTime(src.lastSuccessAt)}
+                    </span>
                     <span className="font-mono">{src.nodeCount} 节点</span>
                   </div>
                   <div className="space-y-1">

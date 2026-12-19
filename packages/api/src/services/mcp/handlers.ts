@@ -37,6 +37,7 @@ import { exportGlobalConfigV3, importGlobalConfigV3 } from '../backup/config-v3.
 import { gatherNodesForCompile } from '../compile';
 import { importManualNodesFromUri, listManualNodes } from '../manual-nodes.service';
 import { inspectCleanedNodes } from '../nodes-inspect.service';
+import { resolveProfilePlatform } from '../subscription/profile-platform';
 import { createNodePool, deleteNodePool, listNodePools, updateNodePool } from '../pools.service';
 import { createDbIpCachePort } from '../probes/ip-cache';
 import {
@@ -997,10 +998,13 @@ export async function executeMcpTool(
         sourceIds = parseJsonArray<string>(prof.sourceIdsJson);
         includeAllManualNodes = prof.includeAllManualNodes === 1;
         manualNodeIds = parseJsonArray<string>(prof.manualNodeIdsJson);
-        queryOverrides = {
-          ...parseJsonObject<QueryOverrides>(prof.queryOverridesJson, {}),
-          ...queryOverrides,
-        };
+        const saved = parseJsonObject<QueryOverrides>(prof.queryOverridesJson, {});
+        const selected = resolveProfilePlatform({
+          queryParam: args.platform === 'all' || platform !== 'all' ? platform : undefined,
+          profileDefault: prof.defaultPlatform as PlatformRole,
+          overridePlatform: saved.platform,
+        });
+        queryOverrides = { ...saved, ...(selected ? { platform: selected } : {}) };
       }
 
       if (!schemeId) {
@@ -1013,6 +1017,7 @@ export async function executeMcpTool(
 
       if (targetRaw === 'rules-flat') {
         return previewTemplateRulesFlat(deps, schemeId, {
+          useGlobalCleaning: true,
           poolId: poolId ?? null,
           sourceIds,
           includeAllManualNodes,

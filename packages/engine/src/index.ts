@@ -16,6 +16,7 @@ import type { CompileResult } from './compilers/types';
 import { buildClientViewSnapshot } from './graph/client-view';
 import { analyzeGroupDag, validateGroupReferences } from './graph/dag';
 import { expandRelayGroups } from './graph/relay';
+import { encodeProxyUri } from './parsers/index';
 import { resolveTemplateGraph } from './graph/resolve';
 
 export { DEFAULT_GHPROXY_PREFIX, rewriteRuleSourceUrl } from './compilers/mirror';
@@ -265,42 +266,99 @@ export function compileTemplate(input: CompileInput): CompileResult {
   });
 
   const filteredPlan = filterPlanByProtocolMatrix(resolvedPlan, compiler);
+  const sensitivePluginKeyRe = /pass|secret|token|key/i;
+  const sensitiveHeaderKeyRe = /^(authorization|proxy-authorization)$/i;
+  const redactRecord = (
+    record: Record<string, unknown> | undefined,
+    keyRe: RegExp,
+  ): Record<string, unknown> | undefined => {
+    if (!record) return undefined;
+    let changed = false;
+    const next: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(record)) {
+      if (keyRe.test(k) && v !== undefined && v !== null && v !== '') {
+        next[k] = '<REDACTED>';
+        changed = true;
+      } else {
+        next[k] = v;
+      }
+    }
+    return changed ? next : record;
+  };
+  const redactHeaders = (
+    headers: Record<string, string> | undefined,
+  ): Record<string, string> | undefined => {
+    if (!headers) return undefined;
+    let changed = false;
+    const next: Record<string, string> = {};
+    for (const [k, v] of Object.entries(headers)) {
+      if (sensitiveHeaderKeyRe.test(k) && v) {
+        next[k] = '<REDACTED>';
+        changed = true;
+      } else {
+        next[k] = v;
+      }
+    }
+    return changed ? next : headers;
+  };
+
   const planForEmit = input.redactCredentials
     ? {
         ...filteredPlan,
-        nodes: filteredPlan.nodes.map((node) => ({
-          ...node,
-          ...(node.password !== undefined ? { password: '<REDACTED>' } : {}),
-          ...(node.uuid !== undefined ? { uuid: '00000000-0000-0000-0000-000000000000' } : {}),
-          ...(node.username !== undefined ? { username: '<REDACTED>' } : {}),
-          ...(node.tls?.reality
-            ? {
-                tls: {
-                  ...node.tls,
-                  reality: {
-                    ...node.tls.reality,
-                    ...(node.tls.reality.shortId !== undefined ? { shortId: '<REDACTED>' } : {}),
+        nodes: filteredPlan.nodes.map((node) => {
+          const redactedPluginOpts = redactRecord(node.pluginOpts, sensitivePluginKeyRe);
+          const transportHeaders =
+            node.transport && 'headers' in node.transport ? node.transport.headers : undefined;
+          const redactedHeaders = redactHeaders(transportHeaders);
+          return {
+            ...node,
+            ...(node.password !== undefined ? { password: '<REDACTED>' } : {}),
+            ...(node.uuid !== undefined ? { uuid: '00000000-0000-0000-0000-000000000000' } : {}),
+            ...(node.username !== undefined ? { username: '<REDACTED>' } : {}),
+            ...(redactedPluginOpts ? { pluginOpts: redactedPluginOpts } : {}),
+            ...(node.transport &&
+            'headers' in node.transport &&
+            redactedHeaders !== transportHeaders
+              ? { transport: { ...node.transport, headers: redactedHeaders } }
+              : {}),
+            ...(node.tls?.reality
+              ? {
+                  tls: {
+                    ...node.tls,
+                    reality: {
+                      ...node.tls.reality,
+                      ...(node.tls.reality.shortId !== undefined ? { shortId: '<REDACTED>' } : {}),
+                    },
                   },
-                },
-              }
-            : {}),
-          ...(node.obfs?.password !== undefined
-            ? { obfs: { ...node.obfs, password: '<REDACTED>' } }
-            : {}),
-          ...(node.wg
-            ? {
-                wg: {
-                  ...node.wg,
-                  privateKey: '<REDACTED>',
-                  ...(node.wg.preSharedKey !== undefined ? { preSharedKey: '<REDACTED>' } : {}),
-                },
-              }
-            : {}),
-        })),
+                }
+              : {}),
+            ...(node.obfs?.password !== undefined
+              ? { obfs: { ...node.obfs, password: '<REDACTED>' } }
+              : {}),
+            ...(node.wg
+              ? {
+                  wg: {
+                    ...node.wg,
+                    privateKey: '<REDACTED>',
+                    ...(node.wg.preSharedKey !== undefined ? { preSharedKey: '<REDACTED>' } : {}),
+                  },
+                }
+              : {}),
+          };
+        }),
       }
     : filteredPlan;
   const compiled = compiler.compile(planForEmit);
   const clientView = buildClientViewSnapshot(filteredPlan, input.target);
+
+  const previewNodeCandidates =
+    input.target === 'mihomo-js'
+      ? []
+      : input.target === 'mihomo' || input.target === 'singbox'
+        ? filteredPlan.nodes
+        : input.target === 'base64' || input.target === 'shadowrocket'
+          ? filteredPlan.nodes.filter((n) => !n.isChainedClone && Boolean(encodeProxyUri(n)))
+          : filteredPlan.nodes.filter((n) => !n.isChainedClone);
 
   return {
     target: input.target,
@@ -311,6 +369,15 @@ export function compileTemplate(input: CompileInput): CompileResult {
     topology: filteredPlan.topology,
     stats: filteredPlan.stats,
     clientView,
+    ...(input.mode === 'preview' && !input.redactCredentials
+      ? {
+          previewNodes: previewNodeCandidates.map((n) => ({
+            key: JSON.stringify([n.meta?.sourceId, n.id]),
+            name: n.name,
+            source: n.meta?.isManual ? '自建' : (n.meta?.sourceName ?? '未知来源'),
+          })),
+        }
+      : {}),
     cleaningSource: filteredPlan.cleaningSource,
   };
 }

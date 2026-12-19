@@ -305,10 +305,9 @@ describe('lookupIpPurityWithCache', () => {
         );
       }
       if (url.includes('stat.ripe.net')) {
-        return new Response(
-          JSON.stringify({ data: { located_resources: [{ location: 'JP' }] } }),
-          { status: 200 },
-        );
+        return new Response(JSON.stringify({ data: { located_resources: [{ location: 'JP' }] } }), {
+          status: 200,
+        });
       }
       return new Response('unexpected', { status: 500 });
     };

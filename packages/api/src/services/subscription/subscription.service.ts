@@ -126,12 +126,14 @@ export async function handleSubRequest(c: Context<AppHonoEnv>, deps: AppDeps): P
     ...(groupEmojiParam !== undefined ? { groupEmoji: groupEmojiParam } : {}),
     ...(fullParam !== undefined ? { full: fullParam } : {}),
     ...(mirrorParam !== undefined ? { ruleMirror: mirrorParam } : {}),
-    ...(effectivePlatform !== 'all' ? { platform: effectivePlatform } : {}),
+    platform: effectivePlatform,
     ...(multiPortPackParam !== undefined ? { multiPortPack: multiPortPackParam } : {}),
   };
 
   const isDownload = parseBoolQuery(c.req.query('download')) === true;
   const pool = profile.poolId ? await store.pools.getNodePoolById(profile.poolId) : undefined;
+  if (profile.poolId && !pool)
+    throw new ApiError(409, '绑定的节点池已不存在，请重新绑定', 'POOL_NOT_FOUND');
   const cleaningMeta = await store.settings.getCleaningConfigWithMeta();
   const cleaningConfig: InPlaceCleaningConfig = cleaningMeta.config;
   const cleaningConfigUpdatedAt: number | null = cleaningMeta.updatedAt;
@@ -195,14 +197,26 @@ export async function handleSubRequest(c: Context<AppHonoEnv>, deps: AppDeps): P
     if (h.checkedAt > healthMaxCheckedAt) healthMaxCheckedAt = h.checkedAt;
   }
 
+  const poolFilter = pool
+    ? {
+        sourceIds: parseJsonArray<string>(pool.sourceIdsJson),
+        includeAllManualNodes: pool.includeAllManualNodes === 1,
+        manualNodeIds: parseJsonArray<string>(pool.manualNodeIdsJson),
+        onlyQuality: pool.onlyQuality === 1,
+        regions: parseJsonArray<string>(pool.regionsJson),
+        excludeRegions: parseJsonArray<string>(pool.excludeRegionsJson),
+      }
+    : undefined;
+
   const publicBaseUrl = getPublicBaseUrl(c, deps);
   const etagSource = JSON.stringify({
     tplId: template.id,
     rev: template.revision,
     tplUpdated: template.updatedAt,
+    profileName: profile.name,
     snaps: gathered.snapshotHashes,
     sourceLabels: gathered.sourceLabels,
-    manualMax: gathered.manualMaxUpdatedAt,
+    manualVersions: gathered.manualVersions,
     healthMax: healthMaxCheckedAt,
     healthSize: nodeHealthMap.size,
     target,
@@ -212,7 +226,9 @@ export async function handleSubRequest(c: Context<AppHonoEnv>, deps: AppDeps): P
     ruleMirrorProxyPrefix: effectiveRuleMirror === 'ghproxy' ? ruleMirrorProxyPrefix : null,
     cleaningSource,
     cleaningConfigUpdatedAt,
+    poolId: pool?.id ?? null,
     poolUpdatedAt: pool?.updatedAt ?? null,
+    poolFilter: poolFilter ?? null,
   });
   const etagHex = (await sha256Hex(etagSource)).slice(0, 32);
   const etagHeader = `"${etagHex}"`;
@@ -289,18 +305,7 @@ export async function handleSubRequest(c: Context<AppHonoEnv>, deps: AppDeps): P
     ruleMirrorProxyPrefix,
     nodeHealthMap,
     ...(cleaningConfig ? { cleaningConfig } : {}),
-    ...(pool
-      ? {
-          poolFilter: {
-            sourceIds: parseJsonArray<string>(pool.sourceIdsJson),
-            includeAllManualNodes: pool.includeAllManualNodes === 1,
-            manualNodeIds: parseJsonArray<string>(pool.manualNodeIdsJson),
-            onlyQuality: pool.onlyQuality === 1,
-            regions: parseJsonArray<string>(pool.regionsJson),
-            excludeRegions: parseJsonArray<string>(pool.excludeRegionsJson),
-          },
-        }
-      : {}),
+    ...(poolFilter ? { poolFilter } : {}),
   });
 
   const allDiagnostics = [...gathered.diagnostics, ...compiled.diagnostics];

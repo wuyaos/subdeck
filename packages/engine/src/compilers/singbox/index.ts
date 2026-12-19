@@ -14,10 +14,7 @@ const SINGBOX_PROTOCOLS: ReadonlySet<ProxyProtocol> = new Set([
 import type { Diagnostic, ProxyProtocol } from '@subdeck/shared';
 import type { ResolvedCompilePlan } from '../../graph/types';
 import { ruleAppliesToPlatform, ruleAppliesToPort } from '../../rules/custom-rules';
-import {
-  LEADING_LAN_RULESET_IDS,
-  resolveEffectiveRulePipeline,
-} from '../../rules/pipeline-order';
+import { LEADING_LAN_RULESET_IDS, resolveEffectiveRulePipeline } from '../../rules/pipeline-order';
 import { rewriteRuleSourceUrl } from '../mirror';
 import type { CompileOutput, CompilerPlugin } from '../types';
 import { compileSingboxDns } from './dns';

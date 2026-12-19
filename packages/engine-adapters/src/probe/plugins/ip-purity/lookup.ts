@@ -282,11 +282,7 @@ export async function lookupIpPurityWithCache(
               };
               const rawType = (data.asn?.type ?? '').toLowerCase();
               const ispType: IspType =
-                rawType === 'isp'
-                  ? 'residential'
-                  : rawType === 'business'
-                    ? 'business'
-                    : 'hosting';
+                rawType === 'isp' ? 'residential' : rawType === 'business' ? 'business' : 'hosting';
               let fraudScore = data.threat?.is_datacenter ? 35 : 5;
               if (data.threat?.is_proxy) fraudScore += 25;
               if (data.threat?.is_known_abuser) fraudScore += 30;

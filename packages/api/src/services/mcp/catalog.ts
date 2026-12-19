@@ -123,7 +123,7 @@ export const MCP_TOOL_CATALOG: readonly McpToolSpec[] = [
     access: 'write',
     labelZh: '管理虚拟节点池（增删改查）',
     description:
-      'List, create, update, or delete virtual node_pools. Deleting a pool safely detaches referencing profiles (pool_id = null).',
+      'List, create, update, or delete virtual node_pools. Rebind referencing profiles before deleting a pool.',
     inputSchema: {
       type: 'object',
       required: ['action'],

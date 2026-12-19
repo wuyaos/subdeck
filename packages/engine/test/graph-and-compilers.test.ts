@@ -314,9 +314,7 @@ describe('Graph Resolution, DAG, Threshold Folding, Chain Cloning & Compilers', 
     expect(doc.route.rules[1]).toEqual({ protocol: 'dns', action: 'hijack-dns' });
     expect(doc.route.rules.some((r) => r.action === 'reject')).toBe(true);
     expect(
-      doc.route.rule_set.some(
-        (rs) => rs.url === 'https://sub.example.com/ruleset/oc-ai.json',
-      ),
+      doc.route.rule_set.some((rs) => rs.url === 'https://sub.example.com/ruleset/oc-ai.json'),
     ).toBe(true);
     expect(res.diagnostics.some((d) => d.code === 'SINGBOX_GROUP_TYPE_DEGRADED')).toBe(true);
     expect(res.diagnostics.some((d) => d.code === 'NODE_PROTOCOL_UNSUPPORTED')).toBe(true); // xhttp skipped on Sing-box
@@ -385,5 +383,117 @@ describe('Graph Resolution, DAG, Threshold Folding, Chain Cloning & Compilers', 
       expect(res.diagnostics.some((d) => d.code === 'CAPABILITY_DOWNGRADE')).toBe(true);
       expect(res.content.length).toBeGreaterThan(0);
     }
+  });
+
+  it('previewNodes matches target emissions (omits chained clones & unserializable URIs for non-chain targets, empty for mihomo-js, hidden on distribute/redact)', () => {
+    const baseIr = createDefaultTemplateIR();
+    const relayIr: TemplateIRv1 = {
+      ...baseIr,
+      groups: [
+        {
+          id: 'front',
+          name: 'Front',
+          type: 'select',
+          hidden: false,
+          members: [
+            {
+              kind: 'dynamic',
+              matcher: {
+                includeAll: false,
+                regions: ['HK'],
+                excludeRegions: [],
+                keywords: [],
+                excludeKeywords: [],
+                sourceIds: [],
+                protocols: [],
+              },
+            },
+          ],
+          dialer: null,
+          foldWhenWeak: false,
+          isFoldableRegionGroup: false,
+          isFallbackOtherGroup: false,
+        },
+        {
+          id: 'relay-jp',
+          name: 'Relay JP',
+          type: 'select',
+          hidden: false,
+          members: [
+            {
+              kind: 'dynamic',
+              matcher: {
+                includeAll: false,
+                regions: ['JP'],
+                excludeRegions: [],
+                keywords: [],
+                excludeKeywords: [],
+                sourceIds: [],
+                protocols: [],
+              },
+            },
+          ],
+          dialer: { kind: 'group', groupId: 'front' },
+          foldWhenWeak: false,
+          isFoldableRegionGroup: false,
+          isFallbackOtherGroup: false,
+        },
+      ],
+      finalTarget: { kind: 'group', groupId: 'relay-jp' },
+    };
+
+    const nodes = sampleNodes();
+    const mihomoPreview = compileTemplate({
+      ir: relayIr,
+      nodes,
+      target: 'mihomo',
+      mode: 'preview',
+    });
+    expect(mihomoPreview.previewNodes?.length).toBeGreaterThan(2);
+
+    const base64Preview = compileTemplate({
+      ir: relayIr,
+      nodes,
+      target: 'base64',
+      mode: 'preview',
+    });
+    const decodedLines = Buffer.from(base64Preview.content, 'base64')
+      .toString('utf8')
+      .split('\n')
+      .filter(Boolean);
+    expect(base64Preview.previewNodes?.length).toBe(decodedLines.length);
+
+    const surgePreview = compileTemplate({
+      ir: relayIr,
+      nodes,
+      target: 'surge',
+      mode: 'preview',
+    });
+    expect(surgePreview.previewNodes?.length).toBe(surgePreview.stats.survivingNodeCount);
+
+    const jsPreview = compileTemplate({
+      ir: relayIr,
+      nodes,
+      target: 'mihomo-js',
+      mode: 'preview',
+    });
+    expect(jsPreview.previewNodes).toEqual([]);
+
+    const distribute = compileTemplate({
+      ir: relayIr,
+      nodes,
+      target: 'mihomo',
+      mode: 'distribute',
+    });
+    expect(distribute.previewNodes).toBeUndefined();
+
+    const redacted = compileTemplate({
+      ir: relayIr,
+      nodes,
+      target: 'mihomo',
+      mode: 'preview',
+      redactCredentials: true,
+    });
+    expect(redacted.previewNodes).toBeUndefined();
   });
 });

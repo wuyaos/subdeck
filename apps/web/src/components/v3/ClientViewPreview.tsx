@@ -50,7 +50,10 @@ function cleanPortName(p: ClientViewPort): string {
   const prefix = String(p.port);
   const trimmed = p.name.trim();
   if (trimmed.startsWith(prefix)) {
-    const rest = trimmed.slice(prefix.length).replace(/^[\s:·-]+/, '').trim();
+    const rest = trimmed
+      .slice(prefix.length)
+      .replace(/^[\s:·-]+/, '')
+      .trim();
     return rest || trimmed;
   }
   return trimmed;
@@ -320,8 +323,7 @@ export function ClientViewPreview({
           >
             {visibleMembers.map((m) => {
               const isSelectActive = grp.type === 'select' && currentChoice === m.label;
-              const matchesSearch =
-                Boolean(cardQuery) && m.label.toLowerCase().includes(cardQuery);
+              const matchesSearch = Boolean(cardQuery) && m.label.toLowerCase().includes(cardQuery);
 
               const chipClass = cn(
                 'inline-flex max-w-full items-center gap-1 rounded border px-1.5 py-0.5 text-[11px] transition-colors',
@@ -359,9 +361,7 @@ export function ClientViewPreview({
                   }
                   className={chipClass}
                 >
-                  {m.kind === 'group' && (
-                    <FolderTree className="h-2.5 w-2.5 shrink-0 opacity-75" />
-                  )}
+                  {m.kind === 'group' && <FolderTree className="h-2.5 w-2.5 shrink-0 opacity-75" />}
                   <span className="truncate">{m.label}</span>
                 </button>
               );
@@ -390,7 +390,9 @@ export function ClientViewPreview({
               ) : (
                 <>
                   <ChevronRight className="h-3 w-3" />
-                  <span>展开剩余 {hiddenCount} 项（共 {grp.members.length}）</span>
+                  <span>
+                    展开剩余 {hiddenCount} 项（共 {grp.members.length}）
+                  </span>
                 </>
               )}
             </button>
@@ -521,8 +523,7 @@ export function ClientViewPreview({
       {activeTab === 'groups' && jumpedFromPort && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-indigo-300/60 bg-indigo-500/8 px-3 py-1.5 text-xs text-indigo-700 dark:border-indigo-500/40 dark:text-indigo-200">
           <span>
-            已从「{jumpedFromPort.portLabel}」定位到分组{' '}
-            <strong>{jumpedFromPort.groupName}</strong>
+            已从「{jumpedFromPort.portLabel}」定位到分组 <strong>{jumpedFromPort.groupName}</strong>
           </span>
           <div className="flex items-center gap-2">
             <button
@@ -628,9 +629,7 @@ export function ClientViewPreview({
                     <ChevronRight className="h-3.5 w-3.5 text-slate-400" />
                   )}
                   <LayoutGrid className="h-3.5 w-3.5 text-indigo-500" />
-                  <span>
-                    本端口关联的代理分组 ({activePortGroups.length})
-                  </span>
+                  <span>本端口关联的代理分组 ({activePortGroups.length})</span>
                 </button>
 
                 {!isPortGroupsExpanded && (
@@ -712,8 +711,7 @@ export function ClientViewPreview({
                 filteredPortRules.map((rule, idx) => {
                   const km = ruleKindMeta(rule.kind);
                   const canHighlightInPort = Boolean(
-                    rule.targetGroupId &&
-                      activePortGroups.some((g) => g.id === rule.targetGroupId),
+                    rule.targetGroupId && activePortGroups.some((g) => g.id === rule.targetGroupId),
                   );
                   const isHighlighted =
                     Boolean(rule.targetGroupId) && highlightedPortGroupId === rule.targetGroupId;

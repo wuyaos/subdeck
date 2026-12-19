@@ -14,10 +14,7 @@ import {
   ruleAppliesToPlatform,
   ruleAppliesToPort,
 } from '../rules/custom-rules';
-import {
-  LEADING_LAN_RULESET_IDS,
-  resolveEffectiveRulePipeline,
-} from '../rules/pipeline-order';
+import { LEADING_LAN_RULESET_IDS, resolveEffectiveRulePipeline } from '../rules/pipeline-order';
 import type { ResolvedCompilePlan, ResolvedGroup } from './types';
 
 function formatBuiltinLabel(
@@ -402,7 +399,11 @@ export function buildClientViewSnapshot(
 
         if (binding.routingMode === 'sub-rules') {
           for (const [mIdx, mapping] of (binding.ruleMappings ?? []).entries()) {
-            const mapTargetName = resolveTargetDisplayName(mapping.target, plan.groupById, isSingbox);
+            const mapTargetName = resolveTargetDisplayName(
+              mapping.target,
+              plan.groupById,
+              isSingbox,
+            );
             const mapTargetGroupId = resolveTargetGroupId(mapping.target);
             for (const rsId of mapping.ruleSetIds) {
               const rs = findRuleSet(rsId);

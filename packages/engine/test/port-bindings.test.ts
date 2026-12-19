@@ -1196,4 +1196,42 @@ describe('Wave 2A: Youko CN bypass rulesets, per-ruleset no-resolve, Surge LAN r
     const doc = yaml.parse(out.content) as { 'find-process-mode'?: string };
     expect(doc['find-process-mode']).toBe('off');
   });
+
+  it('redactCredentials scrubs nested pluginOpts secrets and transport Authorization headers', () => {
+    const secretNode = {
+      id: 'ss-plugin-1',
+      name: 'HK ShadowTLS',
+      protocol: 'ss' as const,
+      server: 'ss.example.com',
+      port: 443,
+      cipher: 'aes-256-gcm',
+      password: 'top-secret-ss-password',
+      plugin: 'shadow-tls',
+      pluginOpts: {
+        host: 'example.com',
+        password: 'plugin-secret-password',
+        version: 3,
+      },
+      transport: {
+        type: 'ws' as const,
+        path: '/ws',
+        headers: {
+          Host: 'cdn.example.com',
+          Authorization: 'Bearer super-secret-token',
+        },
+      },
+      meta: { sourceId: 's1', sourceName: 'S1', isManual: false },
+    };
+    const out = compileTemplate({
+      target: 'mihomo',
+      mode: 'preview',
+      ir: OPENCLASH_ROUTER_TEMPLATE_IR,
+      nodes: [secretNode],
+      redactCredentials: true,
+    });
+    expect(out.content).not.toContain('top-secret-ss-password');
+    expect(out.content).not.toContain('plugin-secret-password');
+    expect(out.content).not.toContain('super-secret-token');
+    expect(out.content).toContain('<REDACTED>');
+  });
 });

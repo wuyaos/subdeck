@@ -117,9 +117,7 @@ describe('D1 migration chain — drizzle/*.sql', () => {
       applyMigration(d1, last);
 
       expect(
-        d1
-          .prepare('SELECT default_platform, pool_id FROM profiles WHERE id = ?')
-          .get('p-legacy'),
+        d1.prepare('SELECT default_platform, pool_id FROM profiles WHERE id = ?').get('p-legacy'),
       ).toEqual({ default_platform: 'auto', pool_id: null });
 
       expect(

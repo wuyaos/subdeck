@@ -91,6 +91,8 @@ export const ProbeStreamEventSchema = z.object({
   /** Pass 1 结束后确定的存活节点总数（Pass 2 帧携带）。 */
   aliveTotal: z.number().int().nonnegative().optional(),
   alive: z.number().int().nonnegative().optional(),
+  /** `done` 帧实际写入数据库的节点结果条数（脏写保护跳过时为 0）。 */
+  written: z.number().int().nonnegative().optional(),
   skippedDirtyWrite: z.boolean().optional(),
   /** 仅 `done` 帧：本次运行由 `POST /api/probes/abort` 显式中止，结果为已产出的部分数据。 */
   aborted: z.boolean().optional(),

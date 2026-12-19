@@ -376,7 +376,11 @@ export function SignalBars({ alive, latencyMs }: { alive?: boolean; latencyMs?: 
     );
   }
   if (latencyMs === undefined || latencyMs === null) {
-    return <span className="font-mono text-[11px] text-slate-400 dark:text-slate-500">未测活</span>;
+    return (
+      <SemanticBadge tone={alive ? 'emerald' : 'neutral'}>
+        {alive ? '在线 · 无延迟数据' : '未测活'}
+      </SemanticBadge>
+    );
   }
 
   const level = latencyMs < 80 ? 4 : latencyMs < 150 ? 3 : latencyMs < 300 ? 2 : 1;
@@ -390,7 +394,12 @@ export function SignalBars({ alive, latencyMs }: { alive?: boolean; latencyMs?: 
   return (
     <span
       className={cn(
-        'inline-flex items-center gap-1.5 font-mono text-[11px] font-medium',
+        'inline-flex items-center gap-1.5 rounded-md px-2 py-1 font-mono text-[11px] font-medium tabular-nums',
+        latencyMs < 80
+          ? 'bg-emerald-500/10'
+          : latencyMs <= 150
+            ? 'bg-sky-500/10'
+            : 'bg-amber-500/10',
         toneClass,
       )}
     >

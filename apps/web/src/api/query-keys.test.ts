@@ -43,6 +43,7 @@ describe('queryKeys', () => {
       ['probe-health'],
       ['template-client-view'],
       ['node-pools'],
+      ['output-live-preview'],
     ]);
   });
 });

@@ -85,7 +85,7 @@ export function V3Shell({
   const warnSources = enabledSources.filter(
     (s) => s.lastStatus === 'fallback' || s.lastStatus === 'error',
   );
-  const okSources = enabledSources.length - warnSources.length;
+  const okSources = enabledSources.filter((s) => s.lastStatus === 'ok').length;
   const availableNodes = inspectQuery.data?.counts.available ?? 0;
 
   const mcpSettings = mcpQuery.data?.settings;
@@ -303,14 +303,18 @@ export function V3Shell({
                   ? 'border-indigo-500/35 bg-indigo-500/10 text-indigo-700 dark:text-indigo-300'
                   : warnSources.length > 0
                     ? 'border-amber-500/35 bg-amber-500/12 text-amber-700 dark:text-amber-300'
-                    : 'border-emerald-500/30 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300',
+                    : !enabledSources.length || okSources < enabledSources.length
+                      ? 'border-slate-500/25 bg-slate-500/10 text-slate-600 dark:text-slate-300'
+                      : 'border-emerald-500/30 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300',
               )}
             >
               {probeRunning
                 ? '⟳ 测活中'
-                : warnSources.length > 0
-                  ? `▲ ${warnSources.length} 源预警 · ${availableNodes} 可用`
-                  : `● ${okSources}/${enabledSources.length} 源正常 · ${availableNodes} 可用`}
+                : !enabledSources.length
+                  ? `暂无启用源 · ${availableNodes} 洗后节点`
+                  : warnSources.length > 0
+                    ? `▲ ${warnSources.length} 源预警 · ${availableNodes} 洗后节点`
+                    : `● ${okSources}/${enabledSources.length} 源正常 · ${availableNodes} 洗后节点`}
             </button>
 
             {/* Live MCP status pill -> /mcp */}

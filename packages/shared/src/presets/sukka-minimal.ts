@@ -1,11 +1,7 @@
 import { createDefaultTemplateIR } from '../ir/defaults';
 import type { ProxyGroupSpec, RuleSetBinding, TemplateIRv1 } from '../ir/schema';
 import { qureIconUrl } from './icon-map';
-import {
-  RULESET_CATALOG_BY_ID,
-  SUKKA_RULESET_CATALOG,
-  toRuleSetBinding,
-} from './ruleset-catalog';
+import { RULESET_CATALOG_BY_ID, SUKKA_RULESET_CATALOG, toRuleSetBinding } from './ruleset-catalog';
 import {
   buildCoreTier1To3Groups,
   CORE_BUSINESS_FALLBACK_MEMBERS,

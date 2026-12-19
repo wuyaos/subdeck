@@ -58,6 +58,7 @@ async function loadPreviewInputs(deps: AppDeps, id: string, body: PreviewTemplat
   }
 
   const pool = body.poolId ? await store.pools.getNodePoolById(body.poolId) : undefined;
+  if (body.poolId && !pool) throw new ApiError(404, '节点池不存在', 'NOT_FOUND');
   let cleaningConfig: InPlaceCleaningConfig | undefined;
   let sourceIds = body.sourceIds;
   let includeAllManualNodes = body.includeAllManualNodes;
@@ -137,6 +138,7 @@ export async function previewTemplate(
     topology: compiled.topology,
     stats: compiled.stats,
     clientView: compiled.clientView,
+    previewNodes: compiled.previewNodes,
     cleaningSource: compiled.cleaningSource,
   };
 }

@@ -1,4 +1,5 @@
-import { seedBuiltinTemplates } from '@subdeck/db';
+import { profiles, seedBuiltinTemplates } from '@subdeck/db';
+import { eq } from 'drizzle-orm';
 import { createLocalDbRuntime } from '@subdeck/db/local';
 import {
   type GlobalConfigV3,
@@ -35,7 +36,8 @@ async function createAuthedTestEnv() {
   const dbRuntime = createLocalDbRuntime({ dbPath: ':memory:', autoMigrate: true });
   await seedBuiltinTemplates(dbRuntime);
   const fetchFn: typeof fetch = async (input) => {
-    const urlStr = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    const urlStr =
+      typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
     const body = urlStr.includes('airport2')
       ? SAMPLE_SUB_YAML.replaceAll('hk1.example.com', 'hk2.example.com').replaceAll(
           'jp1.example.com',
@@ -64,6 +66,45 @@ async function createAuthedTestEnv() {
 }
 
 describe('V3 Stage 2: orthogonal APIs, builtin overrides, ETag, pull log throttle, and config.v3', () => {
+  it('invalidates the ETag after removing an older manual node', async () => {
+    const { app, dbRuntime, headers } = await createAuthedTestEnv();
+    try {
+      const ids: string[] = [];
+      for (const name of ['hk', 'jp']) {
+        const res = await app.request('/api/manual-nodes/import-uri', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            input: `ss://YWVzLTEyOC1nY206bXlwYXNz@${name}.example.com:8443#${name}`,
+          }),
+        });
+        ids.push(((await res.json()) as { items: { id: string }[] }).items[0]?.id ?? '');
+      }
+      const res = await app.request('/api/profiles', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          name: 'ETag',
+          templateId: 'builtin-openclash-general',
+          includeAllManualNodes: true,
+        }),
+      });
+      const url = `/sub/${((await res.json()) as ProfileDetailDto).token}?target=mihomo`;
+      const first = await app.request(url);
+      expect(await first.text()).toContain('hk.example.com');
+      const etag = first.headers.get('etag') ?? '';
+      expect(etag).toBeTruthy();
+      await app.request(`/api/manual-nodes/${ids[0]}`, { method: 'DELETE', headers });
+      const next = await app.request(url, { headers: { 'If-None-Match': etag } });
+      expect(next.status).toBe(200);
+      const body = await next.text();
+      expect(body).not.toContain('hk.example.com');
+      expect(body).toContain('jp.example.com');
+      expect(next.headers.get('etag')).not.toBe(etag);
+    } finally {
+      dbRuntime.close?.();
+    }
+  });
   it('supports /api/pools CRUD, /api/settings/cleaning, /api/pools/inspect, and ETag invalidation on /sub/:token', async () => {
     const { app, dbRuntime, headers } = await createAuthedTestEnv();
     try {
@@ -170,11 +211,22 @@ describe('V3 Stage 2: orthogonal APIs, builtin overrides, ETag, pull log throttl
       expect(subAfterClean.status).toBe(200);
       expect(subAfterClean.headers.get('etag')).not.toBe(etag1);
 
-      // 7. Deleting pool detaches profile cleanly
-      const delPool = await app.request(`/api/pools/${pool.id}`, { method: 'DELETE', headers });
-      expect(delPool.status).toBe(200);
-      const delBody = (await delPool.json()) as { ok: boolean; detachedProfiles: number };
-      expect(delBody.detachedProfiles).toBe(1);
+      // A referenced pool must not silently expand the subscription.
+      const poolPath = `/api/pools/${pool.id}`;
+      const deletePool = () => app.request(poolPath, { method: 'DELETE', headers });
+      expect((await deletePool()).status).toBe(409);
+      const bound = await app.request(`/api/profiles/${profile.id}`, { headers });
+      expect(((await bound.json()) as ProfileDetailDto).poolId).toBe(pool.id);
+      expect(
+        (
+          await app.request(`/api/profiles/${profile.id}`, {
+            method: 'PATCH',
+            headers,
+            body: JSON.stringify({ poolId: null }),
+          })
+        ).status,
+      ).toBe(200);
+      expect((await deletePool()).status).toBe(200);
 
       const profAfter = await app.request(`/api/profiles/${profile.id}`, { headers });
       const profAfterBody = (await profAfter.json()) as ProfileDetailDto;
@@ -1038,6 +1090,225 @@ proxies:
       expect(clearedYaml).not.toContain('[ShortTag]');
       expect(clearedYaml).toContain('[OrigAirport]');
       expect(clearedEtag).not.toBe(withTagEtag);
+    } finally {
+      dbRuntime.close?.();
+    }
+  });
+
+  it('rotates ETag on same-timestamp imported pools with different filters, rejects missing poolId on import/inspect/preview/sub, and guards sole-source deletion', async () => {
+    const { app, headers, dbRuntime } = await createAuthedTestEnv();
+    try {
+      const src1Res = await app.request('/api/sources', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          name: 'PoolSrc1',
+          kind: 'subscription',
+          url: 'https://airport.example.com/sub',
+          syncNow: true,
+        }),
+      });
+      expect(src1Res.status).toBe(201);
+      const src1 = (await src1Res.json()) as { id: string };
+
+      const src2Res = await app.request('/api/sources', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          name: 'PoolSrc2',
+          kind: 'subscription',
+          url: 'https://airport2.example.com/sub',
+          syncNow: true,
+        }),
+      });
+      expect(src2Res.status).toBe(201);
+
+      // Export current config and import two same-source pools with different region filters
+      // in ONE batch (identical updatedAt timestamp)
+      const expRes = await app.request('/api/backup/config-v3/export', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ maskSecrets: false }),
+      });
+      expect(expRes.status).toBe(200);
+      const exported = (await expRes.json()) as GlobalConfigV3;
+
+      const badImport = await app.request('/api/backup/config-v3/import', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          mode: 'merge',
+          config: {
+            ...exported,
+            profiles: [
+              {
+                id: 'prof-dangling-check',
+                name: 'Broken Pool Profile',
+                token: 'tok-broken-pool-123456',
+                templateId: 'builtin-openclash-general',
+                poolId: 'pool-does-not-exist',
+                defaultTarget: 'mihomo',
+                defaultPlatform: 'auto',
+                sourceIds: [],
+                includeAllManualNodes: true,
+                manualNodeIds: [],
+                queryOverrides: {},
+              },
+            ],
+          },
+        }),
+      });
+      expect(badImport.status).toBe(400);
+      const badJson = (await badImport.json()) as { code?: string };
+      expect(badJson.code).toBe('POOL_NOT_FOUND');
+
+      const goodImport = await app.request('/api/backup/config-v3/import', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          mode: 'merge',
+          config: {
+            ...exported,
+            nodePools: [
+              {
+                id: 'pool-hk-same-ts',
+                name: 'HK Only',
+                description: '',
+                sourceIds: [src1.id],
+                includeAllManualNodes: false,
+                manualNodeIds: [],
+                onlyQuality: false,
+                regions: ['HK'],
+                excludeRegions: [],
+                sortOrder: 0,
+                createdAt: 1000,
+                updatedAt: 1000,
+              },
+              {
+                id: 'pool-jp-same-ts',
+                name: 'JP Only',
+                description: '',
+                sourceIds: [src1.id],
+                includeAllManualNodes: false,
+                manualNodeIds: [],
+                onlyQuality: false,
+                regions: ['JP'],
+                excludeRegions: [],
+                sortOrder: 1,
+                createdAt: 1000,
+                updatedAt: 1000,
+              },
+            ],
+          },
+        }),
+      });
+      expect(goodImport.status).toBe(200);
+
+      // Profile bound to HK pool -> fetch ETag -> switch to same-timestamp JP pool -> must NOT 304
+      const profRes = await app.request('/api/profiles', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          name: 'SameTs Pool ETag',
+          templateId: 'builtin-openclash-general',
+          poolId: 'pool-hk-same-ts',
+          defaultTarget: 'mihomo',
+        }),
+      });
+      expect(profRes.status).toBe(201);
+      const prof = (await profRes.json()) as ProfileDetailDto;
+
+      const hkSub = await app.request(`/sub/${prof.token}?target=mihomo`);
+      expect(hkSub.status).toBe(200);
+      const hkEtag = hkSub.headers.get('etag');
+      expect(hkEtag).toBeTruthy();
+      expect(await hkSub.text()).toContain('hk1.example.com');
+
+      const switchRes = await app.request(`/api/profiles/${prof.id}`, {
+        method: 'PATCH',
+        headers,
+        body: JSON.stringify({ poolId: 'pool-jp-same-ts' }),
+      });
+      expect(switchRes.status).toBe(200);
+
+      const jpSub = await app.request(`/sub/${prof.token}?target=mihomo`, {
+        headers: { 'If-None-Match': hkEtag as string },
+      });
+      expect(jpSub.status).toBe(200);
+      expect(jpSub.headers.get('etag')).not.toBe(hkEtag);
+      const jpBody = await jpSub.text();
+      expect(jpBody).toContain('jp1.example.com');
+      expect(jpBody).not.toContain('hk1.example.com');
+
+      // inspectCleanedNodes: missing poolId returns 404; valid inspect returns alive/untested/blockReasons
+      const badInspect = await app.request('/api/pools/inspect?poolId=nonexistent-pool', {
+        headers,
+      });
+      expect(badInspect.status).toBe(404);
+
+      const okInspect = await app.request('/api/pools/inspect', { headers });
+      expect(okInspect.status).toBe(200);
+      const inspectData = (await okInspect.json()) as {
+        counts: { alive: number; untested: number; blockReasons: Record<string, number> };
+      };
+      expect(typeof inspectData.counts.alive).toBe('number');
+      expect(inspectData.counts.untested).toBeGreaterThan(0);
+      expect(inspectData.counts.blockReasons.info_node).toBeGreaterThanOrEqual(1);
+
+      // preview API: returns previewNodes on valid pool and 404 on missing poolId
+      const okPrev = await app.request('/api/templates/builtin-openclash-general/preview', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          poolId: 'pool-hk-same-ts',
+          useGlobalCleaning: true,
+          target: 'mihomo',
+        }),
+      });
+      expect(okPrev.status).toBe(200);
+      const okPrevData = (await okPrev.json()) as { previewNodes?: Array<{ name: string }> };
+      expect(okPrevData.previewNodes?.length).toBeGreaterThan(0);
+
+      const badPrev = await app.request('/api/templates/builtin-openclash-general/preview', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          poolId: 'nonexistent-pool',
+          useGlobalCleaning: true,
+          target: 'mihomo',
+        }),
+      });
+      expect(badPrev.status).toBe(404);
+
+      // Unpooled profile solely bound to src1 blocks deleting src1 with 409 SOURCE_IN_USE
+      const soleProfRes = await app.request('/api/profiles', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          name: 'Sole Source Profile',
+          templateId: 'builtin-openclash-general',
+          sourceIds: [src1.id],
+          defaultTarget: 'mihomo',
+        }),
+      });
+      expect(soleProfRes.status).toBe(201);
+      const delSrcBlocked = await app.request(`/api/sources/${src1.id}`, {
+        method: 'DELETE',
+        headers,
+      });
+      expect(delSrcBlocked.status).toBe(409);
+      const delSrcJson = (await delSrcBlocked.json()) as { code?: string };
+      expect(delSrcJson.code).toBe('SOURCE_IN_USE');
+
+      // Dangling poolId on /sub/:token must fail-closed with 409 POOL_NOT_FOUND
+      await dbRuntime.db
+        .update(profiles)
+        .set({ poolId: 'pool-deleted-out-of-band' })
+        .where(eq(profiles.id, prof.id));
+      const danglingSub = await app.request(`/sub/${prof.token}?target=mihomo`);
+      expect(danglingSub.status).toBe(409);
+      const danglingJson = (await danglingSub.json()) as { code?: string };
+      expect(danglingJson.code).toBe('POOL_NOT_FOUND');
     } finally {
       dbRuntime.close?.();
     }

@@ -144,9 +144,7 @@ describe('local column migration — pre-existing v2.0 database file', () => {
           overrideBaseHash: templates.overrideBaseHash,
         })
         .from(templates);
-      expect(tplRows).toEqual([
-        { id: 'tpl-legacy', overrideIrJson: null, overrideBaseHash: null },
-      ]);
+      expect(tplRows).toEqual([{ id: 'tpl-legacy', overrideIrJson: null, overrideBaseHash: null }]);
       await v3Check.db.insert(nodePools).values({
         id: 'pool-migrated',
         name: '迁移后池',

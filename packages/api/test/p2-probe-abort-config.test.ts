@@ -260,4 +260,64 @@ describe('P2-B probe abort, persisted config & scheduled red lines', () => {
     expect(summary.skippedDisabled).toBe(true);
     expect(called).toBe(0);
   });
+
+  it('explicit abort with >=10 dead results reports skippedDirtyWrite:true and written:0 in done frame', async () => {
+    const dbRuntime = createLocalDbRuntime({ dbPath: ':memory:' });
+    cleanups.push(() => dbRuntime.close?.());
+    await seedBuiltinTemplates(dbRuntime);
+
+    let runProbeStarted!: () => void;
+    const startedPromise = new Promise<void>((r) => {
+      runProbeStarted = r;
+    });
+
+    const mockAdapter: ProbeAdapter = {
+      getStatus: () => ({ available: true, corePath: '/usr/local/bin/mihomo' }),
+      async runProbe(input) {
+        runProbeStarted();
+        await new Promise<void>((resolve) => {
+          input.signal?.addEventListener('abort', () => resolve());
+        });
+        return Array.from({ length: 12 }, (_, idx) => makeHealth(`dead-${idx}`, false));
+      },
+    };
+
+    const { app, headers } = await setupAppWithManualNode({
+      dbRuntime,
+      appSecret: 'abort-dirty-secret-0001',
+      probeAdapter: mockAdapter,
+    });
+
+    const runRes = await app.request('/api/probes/run', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ includeManualNodes: true }),
+    });
+    expect(runRes.status).toBe(200);
+    const bodyPromise = runRes.text();
+    await startedPromise;
+
+    const abortRes = await app.request('/api/probes/abort', { method: 'POST', headers });
+    expect(abortRes.status).toBe(200);
+
+    const sseBody = await bodyPromise;
+    const doneLine = sseBody
+      .split('\n')
+      .find((l) => l.startsWith('data: ') && l.includes('"aborted":true'));
+    expect(doneLine).toBeDefined();
+    const doneFrame = JSON.parse((doneLine ?? '').slice('data: '.length)) as {
+      total: number;
+      alive: number;
+      written: number;
+      skippedDirtyWrite: boolean;
+      aborted: boolean;
+    };
+    expect(doneFrame).toMatchObject({
+      total: 12,
+      alive: 0,
+      written: 0,
+      skippedDirtyWrite: true,
+      aborted: true,
+    });
+  });
 });

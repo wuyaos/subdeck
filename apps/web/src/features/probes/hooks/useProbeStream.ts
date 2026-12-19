@@ -9,6 +9,8 @@ import { useToast } from '@/components/ui/Toast';
 import {
   applyProbeBatchToHealthCache,
   applyProbeBatchToInspectCache,
+  formatProbeDoneToast,
+  phaseProgress,
   type ProbeStreamPatch,
 } from '../lib/merge-probe-stream';
 
@@ -22,6 +24,7 @@ export interface ProbeProgress {
   completed: number;
   total: number;
   alive: number;
+  phase: 1 | 2;
   current?: string;
 }
 
@@ -46,6 +49,7 @@ export function useProbeStream() {
   const qc = useQueryClient();
   const toast = useToast();
   const [probing, setProbing] = useState(false);
+  const [stopping, setStopping] = useState(false);
   const [progress, setProgress] = useState<ProbeProgress | null>(null);
   const controllerRef = useRef<AbortController | null>(null);
   const stoppedRef = useRef(false);
@@ -84,12 +88,18 @@ export function useProbeStream() {
 
   useEffect(
     () => () => {
-      // 组件卸载：先显式中止（让服务端落库），再断流。
+      // 组件卸载：先显式中止（等请求先发到服务端落库），再断流（短超时兜底）。
       const controller = controllerRef.current;
       if (controller && !stoppedRef.current) {
-        void api.abortProbeRun().catch(() => undefined);
         stoppedRef.current = true;
-        controller.abort();
+        const fallbackTimer = setTimeout(() => controller.abort(), 600);
+        void api
+          .abortProbeRun()
+          .catch(() => undefined)
+          .finally(() => {
+            clearTimeout(fallbackTimer);
+            controller.abort();
+          });
       }
       if (graceTimerRef.current !== null) clearTimeout(graceTimerRef.current);
       if (flushTimerRef.current !== null) window.clearTimeout(flushTimerRef.current);
@@ -99,12 +109,13 @@ export function useProbeStream() {
 
   const stop = useCallback(async () => {
     const controller = controllerRef.current;
-    if (!controller) return;
+    if (!controller || stoppedRef.current) return;
+    stoppedRef.current = true;
+    setStopping(true);
     try {
       const res = await api.abortProbeRun();
       if (res.aborted) {
         toast.info('正在停止检测', '服务端正在保存已产出的部分结果…');
-        stoppedRef.current = true;
         // 不立即断流：等服务端 done{aborted:true} 帧（内含保留条数），超时再兜底断开。
         if (graceTimerRef.current === null) {
           graceTimerRef.current = setTimeout(() => {
@@ -114,6 +125,8 @@ export function useProbeStream() {
           }, ABORT_GRACE_MS);
         }
       } else {
+        stoppedRef.current = false;
+        setStopping(false);
         toast.info('当前没有进行中的检测任务');
       }
     } catch (err) {
@@ -133,7 +146,7 @@ export function useProbeStream() {
     controllerRef.current = controller;
     stoppedRef.current = false;
     setProbing(true);
-    setProgress({ completed: 0, total: opts.nodeIds?.length ?? totalNodes, alive: 0 });
+    setProgress({ phase: 1, completed: 0, total: opts.nodeIds?.length ?? totalNodes, alive: 0 });
 
     try {
       await streamSse(
@@ -154,32 +167,21 @@ export function useProbeStream() {
             if (ev.result) {
               scheduleFlush({ type: ev.type, result: ev.result });
             }
-            // 两阶段口径：Pass 2 帧的 completed 是工作量（终值 = total + aliveTotal），
-            // 分母随 phase 切换，避免进度显示越过 100% 后又回退。
-            setProgress({
-              completed: ev.completed ?? 0,
-              total: ev.phase === 2 ? (ev.total ?? 0) + (ev.aliveTotal ?? 0) : (ev.total ?? 0),
-              alive: ev.aliveCount ?? 0,
-              current: ev.nodeName,
-            });
-          } else if (ev.type === 'start' && ev.phase === 2) {
-            setProgress((prev) =>
-              prev ? { ...prev, total: (ev.total ?? 0) + (ev.aliveTotal ?? 0) } : prev,
-            );
+            setProgress(phaseProgress(ev));
+          } else if (ev.type === 'start') {
+            setProgress(phaseProgress(ev));
           } else if (ev.message && ev.type === 'error') {
             toast.error('体检异常', ev.message);
-          } else if (ev.aborted) {
-            // 显式中止的收尾帧：total 即服务端本次落库的条数。
-            if (graceTimerRef.current !== null) {
+          } else if (ev.aborted || (ev.alive !== undefined && ev.total !== undefined)) {
+            if (ev.aborted && graceTimerRef.current !== null) {
               clearTimeout(graceTimerRef.current);
               graceTimerRef.current = null;
             }
-            toast.success('已停止检测', `已保留 ${ev.total ?? 0} 条结果`);
-          } else if (ev.alive !== undefined && ev.total !== undefined) {
-            if (ev.skippedDirtyWrite) {
-              toast.warn('存活率低于 10%，已跳过覆盖历史体检数据', `存活 ${ev.alive}/${ev.total}`);
-            } else {
-              toast.success('节点体检完成', `存活 ${ev.alive}/${ev.total}`);
+            const msg = formatProbeDoneToast(ev);
+            if (msg) {
+              if (msg.level === 'warn') toast.warn(msg.title, msg.detail);
+              else if (msg.level === 'info') toast.info(msg.title, msg.detail);
+              else toast.success(msg.title, msg.detail);
             }
           }
         },
@@ -190,6 +192,7 @@ export function useProbeStream() {
       }
     } finally {
       flushPatches();
+      void qc.invalidateQueries({ queryKey: queryKeys.outputs.livePreviewAll() });
       void qc.invalidateQueries({ queryKey: queryKeys.probes.health() });
       void qc.invalidateQueries({ queryKey: queryKeys.templates.clientViewsAll() });
       void qc.invalidateQueries({ queryKey: queryKeys.pools.all() });
@@ -200,9 +203,10 @@ export function useProbeStream() {
       controllerRef.current = null;
       stoppedRef.current = false;
       setProbing(false);
+      setStopping(false);
       setProgress(null);
     }
   };
 
-  return { probing, progress, runProbe, stop };
+  return { probing, stopping, progress, runProbe, stop };
 }

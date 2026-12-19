@@ -40,6 +40,10 @@ export const queryKeys = {
     all: () => ['profiles'] as const,
   },
 
+  outputs: {
+    livePreviewAll: () => ['output-live-preview'] as const,
+  },
+
   probes: {
     plugins: () => ['probe-plugins'] as const,
     health: () => ['probe-health'] as const,
@@ -90,4 +94,5 @@ export function invalidateNodePoolQueries(qc: {
   void qc.invalidateQueries({ queryKey: queryKeys.probes.health() });
   void qc.invalidateQueries({ queryKey: queryKeys.templates.clientViewsAll() });
   void qc.invalidateQueries({ queryKey: queryKeys.pools.all() });
+  void qc.invalidateQueries({ queryKey: queryKeys.outputs.livePreviewAll() });
 }

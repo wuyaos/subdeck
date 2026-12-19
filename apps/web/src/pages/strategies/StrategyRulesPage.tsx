@@ -368,9 +368,7 @@ export function StrategyRulesPage({
       // For large schemes (>12 groups), keep Core & AI expanded and fold secondary tiers by default
       // so the rule order table & port tester remain immediately visible above the fold.
       setCollapsedTiers(
-        nextIr.groups.length > 12
-          ? { region: true, service: true, multiport: true }
-          : {},
+        nextIr.groups.length > 12 ? { region: true, service: true, multiport: true } : {},
       );
     }
   }, [detailQuery.data]);
@@ -455,9 +453,7 @@ export function StrategyRulesPage({
       void qc.invalidateQueries({ queryKey: queryKeys.templates.all() });
       void qc.setQueryData(queryKeys.templates.detail(updated.id), updated);
       setDirty(false);
-      toast.success(
-        updated.isBuiltin ? '已保存内置方案覆写' : '策略方案已保存',
-      );
+      toast.success(updated.isBuiltin ? '已保存内置方案覆写' : '策略方案已保存');
     },
     onError: (err) => toast.error('保存失败', err instanceof Error ? err.message : String(err)),
   });
@@ -979,8 +975,6 @@ export function StrategyRulesPage({
     resetGroupFormState();
   };
 
-
-
   const handleBindCatalogEntry = (entry: CatalogRuleSetEntry) => {
     if (!ir) return;
     if (ir.ruleSets.some((r) => r.id === entry.id || r.catalogId === entry.id)) {
@@ -1011,8 +1005,6 @@ export function StrategyRulesPage({
     toast.success(`已加入「${entry.name}」，点击保存生效`);
   };
 
-
-
   const targetOptions = useMemo(() => {
     if (!ir) return [] as Array<{ value: string; label: string }>;
     return [
@@ -1034,8 +1026,6 @@ export function StrategyRulesPage({
         c.category.toLowerCase().includes(kw),
     );
   }, [catalogQuery.data, catalogSearch]);
-
-
 
   return (
     <div className="v3-master-detail">
@@ -1422,9 +1412,7 @@ export function StrategyRulesPage({
                             Boolean(collapsedTiers[t.key]),
                           );
                           setCollapsedTiers(
-                            anyCollapsed
-                              ? {}
-                              : { region: true, service: true, multiport: true },
+                            anyCollapsed ? {} : { region: true, service: true, multiport: true },
                           );
                         }}
                       >
@@ -1433,32 +1421,32 @@ export function StrategyRulesPage({
                           : '仅看核心与 AI'}
                       </V3Button>
                     )}
-                  <V3Dropdown
-                    label="+ 添加分组"
-                    size="xs"
-                    items={[
-                      {
-                        label: '普通策略 / 测速分组',
-                        onSelect: () => {
-                          setEditingGroupId(null);
-                          setAddGroupKind('group');
-                          resetGroupFormState();
-                          setAddGroupOpen(true);
+                    <V3Dropdown
+                      label="+ 添加分组"
+                      size="xs"
+                      items={[
+                        {
+                          label: '普通策略 / 测速分组',
+                          onSelect: () => {
+                            setEditingGroupId(null);
+                            setAddGroupKind('group');
+                            resetGroupFormState();
+                            setAddGroupOpen(true);
+                          },
                         },
-                      },
-                      {
-                        label: '两跳链式代理组',
-                        onSelect: () => {
-                          setEditingGroupId(null);
-                          setAddGroupKind('relay');
-                          setGroupName('');
-                          setRelayDialerGroupId(ir.groups[0]?.id ?? '');
-                          setRelayLandingNodeId('');
-                          setAddGroupOpen(true);
+                        {
+                          label: '两跳链式代理组',
+                          onSelect: () => {
+                            setEditingGroupId(null);
+                            setAddGroupKind('relay');
+                            setGroupName('');
+                            setRelayDialerGroupId(ir.groups[0]?.id ?? '');
+                            setRelayLandingNodeId('');
+                            setAddGroupOpen(true);
+                          },
                         },
-                      },
-                    ]}
-                  />
+                      ]}
+                    />
                   </div>
                 </div>
 
@@ -2022,7 +2010,8 @@ export function StrategyRulesPage({
                                             r.id === item.id
                                               ? {
                                                   ...r,
-                                                  position: e.target.value as CustomRule['position'],
+                                                  position: e.target
+                                                    .value as CustomRule['position'],
                                                 }
                                               : r,
                                           ),

@@ -353,12 +353,26 @@ export async function importGlobalConfigV3(
   for (const t of data.templates) {
     if (!t.isBuiltin || templateById.has(t.id)) availableTemplateIds.add(t.id);
   }
+  const availablePoolIds = new Set<string>();
+  if (input.mode === 'merge') {
+    for (const p of existingPools) availablePoolIds.add(p.id);
+  }
+  for (const p of data.nodePools) {
+    availablePoolIds.add(p.id);
+  }
   for (const prof of data.profiles) {
     if (!availableTemplateIds.has(prof.templateId)) {
       throw new ApiError(
         400,
         `Profile "${prof.name}" references missing template "${prof.templateId}".`,
         'TEMPLATE_NOT_FOUND',
+      );
+    }
+    if (prof.poolId && !availablePoolIds.has(prof.poolId)) {
+      throw new ApiError(
+        400,
+        `Profile "${prof.name}" references missing node pool "${prof.poolId}".`,
+        'POOL_NOT_FOUND',
       );
     }
   }

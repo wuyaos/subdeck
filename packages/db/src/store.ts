@@ -26,6 +26,7 @@ import {
 import {
   deleteAllNodePools,
   deleteNodePool,
+  deleteNodePoolIfUnreferenced,
   getNodePoolById,
   insertNodePool,
   listNodePools,
@@ -174,6 +175,7 @@ export const mcpRepo = {
 export const poolsRepo = {
   deleteAllNodePools,
   deleteNodePool,
+  deleteNodePoolIfUnreferenced,
   getNodePoolById,
   insertNodePool,
   listNodePools,

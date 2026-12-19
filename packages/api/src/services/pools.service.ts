@@ -122,23 +122,39 @@ export async function deleteNodePool(
     throw new ApiError(404, 'Node pool not found', 'NOT_FOUND');
   }
   const referencing = await store.profiles.listProfilesReferencingPool(id);
+  if (referencing.length) {
+    throw new ApiError(
+      409,
+      `请先在多端输出中重新绑定以下终端：${referencing.map((p) => p.name).join('、')}`,
+      'POOL_IN_USE',
+    );
+  }
+
+  const deleted = await store.pools.deleteNodePoolIfUnreferenced(id);
+  if (deleted.length === 0) {
+    const concurrentRefs = await store.profiles.listProfilesReferencingPool(id);
+    if (concurrentRefs.length > 0) {
+      throw new ApiError(
+        409,
+        `请先在多端输出中重新绑定以下终端：${concurrentRefs.map((p) => p.name).join('、')}`,
+        'POOL_IN_USE',
+      );
+    }
+    throw new ApiError(404, 'Node pool not found', 'NOT_FOUND');
+  }
+
   const now = Date.now();
+  await store.audit.createAuditLogStatement({
+    category: 'system',
+    action: 'pool.delete',
+    targetId: id,
+    level: 'info',
+    detail: {
+      name: existing.name,
+      detachedProfiles: [],
+    },
+    createdAt: now,
+  });
 
-  await deps.dbRuntime.runBatch([
-    store.profiles.clearProfilePoolId(id, now),
-    store.pools.deleteNodePool(id),
-    store.audit.createAuditLogStatement({
-      category: 'system',
-      action: 'pool.delete',
-      targetId: id,
-      level: 'info',
-      detail: {
-        name: existing.name,
-        detachedProfiles: referencing.map((p) => p.id),
-      },
-      createdAt: now,
-    }),
-  ]);
-
-  return { ok: true, detachedProfiles: referencing.length };
+  return { ok: true, detachedProfiles: 0 };
 }
