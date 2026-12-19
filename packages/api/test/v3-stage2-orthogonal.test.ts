@@ -1,5 +1,4 @@
 import { profiles, seedBuiltinTemplates } from '@subdeck/db';
-import { eq } from 'drizzle-orm';
 import { createLocalDbRuntime } from '@subdeck/db/local';
 import {
   type GlobalConfigV3,
@@ -8,6 +7,7 @@ import {
   type StrategyExportV3,
 } from '@subdeck/shared';
 import type { ProfileDetailDto, TemplateDetailDto } from '@subdeck/shared/models';
+import { eq } from 'drizzle-orm';
 import { describe, expect, it, vi } from 'vitest';
 import { createApp } from '../src/app';
 import { evaluateAndDispatchAlerts } from '../src/services/alerts/dispatch';

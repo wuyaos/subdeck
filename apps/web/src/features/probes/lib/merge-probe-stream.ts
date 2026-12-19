@@ -1,7 +1,7 @@
 import type {
-  ProbeStreamEvent,
   NodeHealthDto,
   NodeHealthListResponse,
+  ProbeStreamEvent,
   SourceHealthScorecard,
 } from '@subdeck/shared';
 import type { InspectNodesResponseDto } from '@/api/endpoints/v3.api';

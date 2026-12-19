@@ -37,7 +37,6 @@ import { exportGlobalConfigV3, importGlobalConfigV3 } from '../backup/config-v3.
 import { gatherNodesForCompile } from '../compile';
 import { importManualNodesFromUri, listManualNodes } from '../manual-nodes.service';
 import { inspectCleanedNodes } from '../nodes-inspect.service';
-import { resolveProfilePlatform } from '../subscription/profile-platform';
 import { createNodePool, deleteNodePool, listNodePools, updateNodePool } from '../pools.service';
 import { createDbIpCachePort } from '../probes/ip-cache';
 import {
@@ -58,6 +57,7 @@ import {
 import { createSource, listSources, updateSource } from '../sources/source-crud.service';
 import { syncAllEnabledSources, syncSourcesWithConcurrency } from '../sources/sync.service';
 import { resolveStore } from '../store';
+import { resolveProfilePlatform } from '../subscription/profile-platform';
 import { listAuditLogItems } from '../system.service';
 import {
   cloneTemplate,

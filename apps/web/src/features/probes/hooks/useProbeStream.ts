@@ -10,8 +10,8 @@ import {
   applyProbeBatchToHealthCache,
   applyProbeBatchToInspectCache,
   formatProbeDoneToast,
-  phaseProgress,
   type ProbeStreamPatch,
+  phaseProgress,
 } from '../lib/merge-probe-stream';
 
 export interface ProbeRunOptions {

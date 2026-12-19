@@ -5,6 +5,10 @@ import type {
   TargetRef,
 } from '@subdeck/shared';
 import {
+  PORT_BYPASS_CN_DOMAIN_RULESET_CANDIDATES,
+  PORT_BYPASS_CN_IP_RULESET_CANDIDATES,
+} from '../../compilers/port-bypass-rulesets';
+import {
   expandCustomRuleValuesForPlatform,
   resolvePortCustomRuleTarget,
   ruleAppliesToPlatform,
@@ -16,10 +20,6 @@ import {
   resolveEffectiveRulePipeline,
   resolveExcludeBypassTarget,
 } from '../pipeline-order';
-import {
-  PORT_BYPASS_CN_DOMAIN_RULESET_CANDIDATES,
-  PORT_BYPASS_CN_IP_RULESET_CANDIDATES,
-} from '../../compilers/port-bypass-rulesets';
 import { isPrivateIp, parseQuery, type RouteSimulationInput } from './matchers';
 import {
   matchCustomRuleList,

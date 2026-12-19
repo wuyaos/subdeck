@@ -31,7 +31,6 @@ import {
 import { useEffect, useMemo, useState } from 'react';
 import { useLocation, useRoute } from 'wouter';
 import { ApiError, api } from '@/api/client';
-import { evaluatePoolChangeState } from './pool-change-diff';
 import { queryKeys } from '@/api/query-keys';
 import { useToast } from '@/components/ui/Toast';
 import { ClientViewPreview } from '@/components/v3/ClientViewPreview';
@@ -46,6 +45,7 @@ import {
   V3Switch,
 } from '@/components/v3/Primitives';
 import { cn, copyToClipboard, formatRelativeTime } from '@/lib/format';
+import { evaluatePoolChangeState } from './pool-change-diff';
 
 const PRIMARY_FORMATS: Array<{ value: TargetFormat; label: string; ext: string }> = [
   { value: 'mihomo', label: 'Mihomo YAML (Clash Meta)', ext: 'yaml' },

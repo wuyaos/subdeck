@@ -7,6 +7,10 @@ import {
   ruleAppliesToPort,
 } from '../../rules/custom-rules';
 import { resolveExcludeBypassTarget } from '../../rules/pipeline-order';
+import {
+  PORT_BYPASS_CN_DOMAIN_RULESET_CANDIDATES,
+  PORT_BYPASS_CN_IP_RULESET_CANDIDATES,
+} from '../port-bypass-rulesets';
 import type { EnsureFn } from './route-rules';
 import {
   buildActionForTarget,
@@ -14,10 +18,6 @@ import {
   compileExcludedItemToSingbox,
   MCX_SING_BASE,
 } from './route-rules';
-import {
-  PORT_BYPASS_CN_DOMAIN_RULESET_CANDIDATES,
-  PORT_BYPASS_CN_IP_RULESET_CANDIDATES,
-} from '../port-bypass-rulesets';
 
 export function compileSingboxInbounds(
   ir: TemplateIRv1,

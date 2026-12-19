@@ -1,4 +1,3 @@
-import { executeMcpTool } from '../src/services/mcp/handlers';
 import { seedBuiltinTemplates } from '@subdeck/db';
 import { createLocalDbRuntime } from '@subdeck/db/local';
 import type { PlatformRole } from '@subdeck/shared';
@@ -6,6 +5,7 @@ import type { ProfileDetailDto, TemplateDetailDto } from '@subdeck/shared/models
 import { OPENCLASH_MULTIPORT_TEMPLATE_IR } from '@subdeck/shared/presets';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createApp } from '../src';
+import { executeMcpTool } from '../src/services/mcp/handlers';
 import { resolveProfilePlatform } from '../src/services/subscription/profile-platform';
 
 function extractCookie(setCookieHeader: string | null): string {

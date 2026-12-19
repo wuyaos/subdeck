@@ -16,8 +16,8 @@ import type { CompileResult } from './compilers/types';
 import { buildClientViewSnapshot } from './graph/client-view';
 import { analyzeGroupDag, validateGroupReferences } from './graph/dag';
 import { expandRelayGroups } from './graph/relay';
-import { encodeProxyUri } from './parsers/index';
 import { resolveTemplateGraph } from './graph/resolve';
+import { encodeProxyUri } from './parsers/index';
 
 export { DEFAULT_GHPROXY_PREFIX, rewriteRuleSourceUrl } from './compilers/mirror';
 export { COMPILERS, type CompilerMeta } from './compilers/registry';

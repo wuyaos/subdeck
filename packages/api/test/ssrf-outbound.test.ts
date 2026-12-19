@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import { sendAlertToProvider } from '../src/services/alerts/providers';
-import { fetchUpstreamSubscription } from '../src/services/sources/upstream';
 import {
   runScheduledSourceSync,
   type ScheduledSourceSyncDeps,
 } from '../src/services/sources/scheduled-sync';
+import { fetchUpstreamSubscription } from '../src/services/sources/upstream';
 import { probeMirrorTargets } from '../src/services/system.service';
 import type { AppDeps } from '../src/types';
 import { assertSafeOutboundUrl, assertSafeProxyUrl, safeFetch } from '../src/utils/outbound-url';
