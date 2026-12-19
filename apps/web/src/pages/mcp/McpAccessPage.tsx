@@ -268,7 +268,7 @@ export function McpAccessPage() {
 
       <div className="grid gap-3 lg:grid-cols-12">
         {/* Left 5 columns: Endpoint + Permission Scope */}
-        <div className="space-y-3 lg:col-span-5">
+        <div className="min-w-0 space-y-3 lg:col-span-5">
           <PanelCard>
             <PanelHead
               title="MCP 服务端点与接入"
@@ -433,7 +433,7 @@ export function McpAccessPage() {
         </div>
 
         {/* Right 7 columns: Single-focus 3 tabs */}
-        <div className="lg:col-span-7">
+        <div className="min-w-0 lg:col-span-7">
           <PanelCard>
             <V3Tabs value={activeTab} onValueChange={setActiveTab}>
               <div className="panel-head">

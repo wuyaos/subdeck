@@ -291,7 +291,7 @@ export function SettingsLogsPage() {
   return (
     <div className="grid gap-3 lg:grid-cols-12">
       {/* Left 7 columns: Runtime & Audit Logs */}
-      <div className="lg:col-span-7">
+      <div className="min-w-0 lg:col-span-7">
         <PanelCard>
           <PanelHead
             title="运行与审计日志"
@@ -369,7 +369,7 @@ export function SettingsLogsPage() {
       </div>
 
       {/* Right 5 columns: Global Config V3, System, Probe Schedule, Auth */}
-      <div className="space-y-3 lg:col-span-5">
+      <div className="min-w-0 space-y-3 lg:col-span-5">
         {/* Global Config V3 Export/Import */}
         <PanelCard>
           <PanelHead
