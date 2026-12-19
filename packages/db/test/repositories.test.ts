@@ -67,6 +67,7 @@ import {
   loadNodeHealthMap,
   type ManualNodeInsert,
   type ProfileInsert,
+  pruneExpiredAuditLogs,
   pruneExpiredIpCache,
   pruneStaleNodeHealth,
   rowToNodeHealthDto,
@@ -204,6 +205,11 @@ describe('@subdeck/db repositories', () => {
 
       expect(await getSourceById(rt, 's2')).toBeUndefined();
       expect(await countAuditLogs(rt)).toBe(0);
+
+      await writeAuditLog(rt, { category: 'system', action: 'old', createdAt: 100 });
+      await writeAuditLog(rt, { category: 'system', action: 'new', createdAt: 500 });
+      expect(await pruneExpiredAuditLogs(rt, 200)).toBe(1);
+      expect(await countAuditLogs(rt)).toBe(1);
     });
   });
 
