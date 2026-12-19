@@ -54,6 +54,8 @@ export async function createNodePool(
     onlyQuality: body.onlyQuality ? 1 : 0,
     regionsJson: JSON.stringify(body.regions),
     excludeRegionsJson: JSON.stringify(body.excludeRegions),
+    chainRole: 'normal',
+    autoChainMatch: 0,
     sortOrder: body.sortOrder,
     createdAt: now,
     updatedAt: now,

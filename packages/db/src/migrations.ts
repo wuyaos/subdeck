@@ -41,6 +41,7 @@ CREATE TABLE IF NOT EXISTS \`sources\` (
   \`userinfo_total\` integer,
   \`userinfo_expire\` integer,
   \`node_count\` integer DEFAULT 0 NOT NULL,
+  \`chain_role\` text DEFAULT 'normal' NOT NULL,
   \`created_at\` integer NOT NULL,
   \`updated_at\` integer NOT NULL
 );
@@ -180,6 +181,8 @@ CREATE TABLE IF NOT EXISTS \`node_pools\` (
   \`only_quality\` integer DEFAULT 0 NOT NULL,
   \`regions_json\` text DEFAULT '[]' NOT NULL,
   \`exclude_regions_json\` text DEFAULT '[]' NOT NULL,
+  \`chain_role\` text DEFAULT 'normal' NOT NULL,
+  \`auto_chain_match\` integer DEFAULT 0 NOT NULL,
   \`sort_order\` integer DEFAULT 0 NOT NULL,
   \`created_at\` integer NOT NULL,
   \`updated_at\` integer NOT NULL

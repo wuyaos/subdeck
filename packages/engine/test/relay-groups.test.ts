@@ -1,7 +1,9 @@
+import type { TemplateIRv1 } from '@subdeck/shared';
 import { createDefaultTemplateIR, type ProxyNode } from '@subdeck/shared';
 import { describe, expect, it } from 'vitest';
 import yaml from 'yaml';
 import { compileTemplate, getRelayExitGroupId, validateTemplateIR } from '../src';
+import { expandRelayGroups } from '../src/graph/relay';
 
 const sampleNodes: ProxyNode[] = [
   {
@@ -249,5 +251,101 @@ describe('First-class Relay Groups & ClientViewSnapshot', () => {
 
     expect(res.clientView.groups.some((g) => g.editorId === 'relay-empty')).toBe(false);
     expect(res.clientView.prunedGroups.some((p) => p.editorId === 'relay-empty')).toBe(true);
+  });
+});
+
+describe('autoChainMatch — same-region relay/landing synthesis', () => {
+  it('pairs landing nodes with same-region relays, falls back to global, and respects manual precedence', () => {
+    const nodes: ProxyNode[] = [
+      {
+        id: 'relay-hk',
+        name: 'HK IEPL',
+        protocol: 'trojan',
+        server: 'hk-relay.example.com',
+        port: 443,
+        password: 'pw',
+        meta: {
+          sourceId: 's-relay',
+          sourceName: 'Relay',
+          isManual: false,
+          detectedRegion: 'HK',
+          chainRole: 'relay',
+        },
+      },
+      {
+        id: 'relay-us',
+        name: 'US Transit',
+        protocol: 'trojan',
+        server: 'us-relay.example.com',
+        port: 443,
+        password: 'pw',
+        meta: {
+          sourceId: 's-relay',
+          sourceName: 'Relay',
+          isManual: false,
+          detectedRegion: 'US',
+          chainRole: 'relay',
+        },
+      },
+      {
+        id: 'land-hk',
+        name: 'HK Residential',
+        protocol: 'socks5',
+        server: '203.0.113.10',
+        port: 1080,
+        meta: {
+          sourceId: 's-land',
+          sourceName: 'Landing',
+          isManual: true,
+          detectedRegion: 'HK',
+          chainRole: 'landing',
+        },
+      },
+      {
+        id: 'land-jp',
+        name: 'JP Residential',
+        protocol: 'socks5',
+        server: '203.0.113.20',
+        port: 1080,
+        meta: {
+          sourceId: 's-land',
+          sourceName: 'Landing',
+          isManual: true,
+          detectedRegion: 'JP',
+          chainRole: 'landing',
+        },
+      },
+    ];
+
+    const expanded = expandRelayGroups(
+      {
+        version: 1,
+        name: 'test',
+        groups: [],
+        rules: [],
+        relayGroups: [],
+      } as unknown as TemplateIRv1,
+      nodes,
+      undefined,
+      { autoChainMatch: true },
+    );
+
+    const hkEntry = expanded.effectiveGroups.find((g) => g.id === 'auto-relay-hk');
+    const hkExit = expanded.effectiveGroups.find((g) => g.id === 'auto-relay-hk:exit');
+    const globalEntry = expanded.effectiveGroups.find((g) => g.id === 'auto-relay-global');
+    const globalExit = expanded.effectiveGroups.find((g) => g.id === 'auto-relay-global:exit');
+
+    expect(hkEntry?.members).toEqual([{ kind: 'node', nodeId: 'relay-hk' }]);
+    expect(hkExit?.members).toEqual([{ kind: 'node', nodeId: 'land-hk' }]);
+    expect(hkExit?.dialer).toEqual({ kind: 'group', groupId: 'auto-relay-hk' });
+
+    // JP has no JP relay -> falls back to global relays
+    expect(globalEntry?.members).toEqual([
+      { kind: 'node', nodeId: 'relay-hk' },
+      { kind: 'node', nodeId: 'relay-us' },
+    ]);
+    expect(globalExit?.members).toEqual([{ kind: 'node', nodeId: 'land-jp' }]);
+    expect(expanded.isolatedLandingNodeIds.has('land-hk')).toBe(true);
+    expect(expanded.isolatedLandingNodeIds.has('land-jp')).toBe(true);
   });
 });

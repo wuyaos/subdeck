@@ -1,4 +1,11 @@
-import type { NodeHealthDto, ProxyGroupSpec, ProxyNode, TemplateIRv1 } from '@subdeck/shared';
+import type {
+  NodeHealthDto,
+  ProxyGroupSpec,
+  ProxyNode,
+  RelayGroupSpec,
+  TemplateIRv1,
+} from '@subdeck/shared';
+import { computeNodeHealthKey } from '../pipeline/dedup';
 import { matchNodesWithHealth } from './matcher';
 
 export interface GroupEditorMeta {
@@ -24,12 +31,124 @@ export function getRelayExitGroupId(relayId: string): string {
  * placed before foldable region groups (or after normal groups), while recording
  * landing nodes to isolate from non-relay dynamic matchers.
  */
+export interface ExpandRelayOptions {
+  /** When true, synthesize same-region relay groups for `chainRole: 'landing'` nodes using `chainRole: 'relay'` nodes. */
+  autoChainMatch?: boolean;
+}
+
+function resolveNodeRegionCode(
+  node: ProxyNode,
+  nodeHealthMap?: ReadonlyMap<string, NodeHealthDto>,
+): string {
+  const healthRegion = nodeHealthMap?.get(computeNodeHealthKey(node))?.exitRegion?.trim();
+  const region = healthRegion || node.meta?.detectedRegion?.trim();
+  return region ? region.toUpperCase() : 'GLOBAL';
+}
+
+function isRelayCompatibleWithLanding(relay: ProxyNode, landing: ProxyNode): boolean {
+  // HTTP forward proxies cannot carry UDP-only transports like Hysteria2 / TUIC / WireGuard.
+  if (
+    relay.protocol === 'http' &&
+    (landing.protocol === 'hysteria2' ||
+      landing.protocol === 'tuic' ||
+      landing.protocol === 'wireguard')
+  ) {
+    return false;
+  }
+  return true;
+}
+
+/**
+ * Synthesize virtual `RelayGroupSpec[]` for `chainRole: 'landing'` nodes not already covered
+ * by manual `ir.relayGroups`, preferring same-region `chainRole: 'relay'` nodes and falling back
+ * to global relays when no same-region relay is available.
+ */
+export function synthesizeAutoRelayGroups(
+  manualRelays: readonly RelayGroupSpec[],
+  survivingNodes: readonly ProxyNode[],
+  nodeHealthMap?: ReadonlyMap<string, NodeHealthDto>,
+): RelayGroupSpec[] {
+  const relayNodes = survivingNodes.filter((n) => n.meta?.chainRole === 'relay');
+  const landingNodes = survivingNodes.filter((n) => n.meta?.chainRole === 'landing');
+  if (relayNodes.length === 0 || landingNodes.length === 0) return [];
+
+  // Manual relayGroups always take precedence over autoChainMatch.
+  const manuallyCoveredLandingIds = new Set<string>();
+  const nodeIdSet = new Set(survivingNodes.map((n) => n.id));
+  for (const relay of manualRelays) {
+    if (relay.enabled === false) continue;
+    for (const m of relay.landingMembers) {
+      if (m.kind === 'node' && nodeIdSet.has(m.nodeId)) {
+        manuallyCoveredLandingIds.add(m.nodeId);
+      } else if (m.kind === 'dynamic') {
+        for (const matched of matchNodesWithHealth(survivingNodes, m.matcher, nodeHealthMap)
+          .nodes) {
+          manuallyCoveredLandingIds.add(matched.id);
+        }
+      }
+    }
+  }
+
+  const remainingLandings = landingNodes.filter((n) => !manuallyCoveredLandingIds.has(n.id));
+  if (remainingLandings.length === 0) return [];
+
+  const relaysByRegion = new Map<string, ProxyNode[]>();
+  for (const r of relayNodes) {
+    const reg = resolveNodeRegionCode(r, nodeHealthMap);
+    const list = relaysByRegion.get(reg) ?? [];
+    list.push(r);
+    relaysByRegion.set(reg, list);
+  }
+
+  const landingsByBucket = new Map<string, { relays: ProxyNode[]; landings: ProxyNode[] }>();
+  for (const landing of remainingLandings) {
+    const reg = resolveNodeRegionCode(landing, nodeHealthMap);
+    const sameRegionRelays = (relaysByRegion.get(reg) ?? []).filter((r) =>
+      isRelayCompatibleWithLanding(r, landing),
+    );
+    const bucketKey = sameRegionRelays.length > 0 ? reg : 'GLOBAL';
+    const candidateRelays =
+      sameRegionRelays.length > 0
+        ? sameRegionRelays
+        : relayNodes.filter((r) => isRelayCompatibleWithLanding(r, landing));
+    if (candidateRelays.length === 0) continue;
+
+    const existing = landingsByBucket.get(bucketKey);
+    if (existing) {
+      existing.landings.push(landing);
+    } else {
+      landingsByBucket.set(bucketKey, { relays: candidateRelays, landings: [landing] });
+    }
+  }
+
+  const synthetic: RelayGroupSpec[] = [];
+  for (const [bucketKey, { relays, landings }] of landingsByBucket.entries()) {
+    const label = bucketKey === 'GLOBAL' ? '全局' : bucketKey;
+    synthetic.push({
+      id: `auto-relay-${bucketKey.toLowerCase()}`,
+      name: `自动中转 · ${label}`,
+      type: 'url-test',
+      enabled: true,
+      relayMembers: relays.map((n) => ({ kind: 'node', nodeId: n.id })),
+      landingMembers: landings.map((n) => ({ kind: 'node', nodeId: n.id })),
+      isolateLandingNodes: true,
+    });
+  }
+  return synthetic;
+}
+
 export function expandRelayGroups(
   ir: TemplateIRv1,
   survivingNodes?: readonly ProxyNode[],
   nodeHealthMap?: ReadonlyMap<string, NodeHealthDto>,
+  options: ExpandRelayOptions = {},
 ): ExpandedRelayData {
-  const relayGroups = ir.relayGroups ?? [];
+  const manualRelays = ir.relayGroups ?? [];
+  const autoRelays =
+    options.autoChainMatch && survivingNodes && survivingNodes.length > 0
+      ? synthesizeAutoRelayGroups(manualRelays, survivingNodes, nodeHealthMap)
+      : [];
+  const relayGroups = [...manualRelays, ...autoRelays];
   const metaByGroupId = new Map<string, GroupEditorMeta>();
   const relayExitToEntryId = new Map<string, string>();
   const relayEntryToExitId = new Map<string, string>();

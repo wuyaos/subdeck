@@ -76,6 +76,18 @@ function applyLocalColumnMigrations(sqlite: DatabaseSync): void {
   execIdempotentAlter(sqlite, 'ALTER TABLE `node_health` ADD COLUMN `circuit_open_since` integer;');
   execIdempotentAlter(sqlite, 'ALTER TABLE `node_health` ADD COLUMN `ewma_latency_ms` integer;');
   execIdempotentAlter(sqlite, 'ALTER TABLE `node_health` ADD COLUMN `last_latency_at` integer;');
+  execIdempotentAlter(
+    sqlite,
+    "ALTER TABLE `sources` ADD COLUMN `chain_role` text DEFAULT 'normal' NOT NULL;",
+  );
+  execIdempotentAlter(
+    sqlite,
+    "ALTER TABLE `node_pools` ADD COLUMN `chain_role` text DEFAULT 'normal' NOT NULL;",
+  );
+  execIdempotentAlter(
+    sqlite,
+    'ALTER TABLE `node_pools` ADD COLUMN `auto_chain_match` integer DEFAULT 0 NOT NULL;',
+  );
 }
 
 /**

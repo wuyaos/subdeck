@@ -116,6 +116,7 @@ export const ProxyNodeBaseSchema = z.object({
       isManual: z.boolean(),
       detectedRegion: z.string().optional(),
       detectedMultiplier: z.number().optional(),
+      chainRole: z.enum(['normal', 'relay', 'landing']).optional(),
     })
     .optional(),
 });
