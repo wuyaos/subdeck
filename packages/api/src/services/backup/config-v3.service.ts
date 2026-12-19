@@ -139,6 +139,8 @@ export async function exportGlobalConfigV3(
     onlyQuality: row.onlyQuality === 1,
     regions: parseJsonArray<string>(row.regionsJson),
     excludeRegions: parseJsonArray<string>(row.excludeRegionsJson),
+    chainRole: (row.chainRole as 'normal' | 'relay' | 'landing') || 'normal',
+    autoChainMatch: row.autoChainMatch === 1,
     sortOrder: row.sortOrder,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,

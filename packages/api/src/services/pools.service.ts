@@ -18,6 +18,8 @@ export function toNodePoolDto(row: NodePoolRow): NodePoolDto {
     onlyQuality: row.onlyQuality === 1,
     regions: parseJsonArray<string>(row.regionsJson),
     excludeRegions: parseJsonArray<string>(row.excludeRegionsJson),
+    chainRole: (row.chainRole as NodePoolDto['chainRole']) || 'normal',
+    autoChainMatch: row.autoChainMatch === 1,
     sortOrder: row.sortOrder,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
@@ -54,8 +56,8 @@ export async function createNodePool(
     onlyQuality: body.onlyQuality ? 1 : 0,
     regionsJson: JSON.stringify(body.regions),
     excludeRegionsJson: JSON.stringify(body.excludeRegions),
-    chainRole: 'normal',
-    autoChainMatch: 0,
+    chainRole: body.chainRole ?? 'normal',
+    autoChainMatch: body.autoChainMatch ? 1 : 0,
     sortOrder: body.sortOrder,
     createdAt: now,
     updatedAt: now,
@@ -90,6 +92,8 @@ export async function updateNodePool(
     ...(body.includeAllManualNodes !== undefined
       ? { includeAllManualNodes: body.includeAllManualNodes ? 1 : 0 }
       : {}),
+    ...(body.chainRole !== undefined ? { chainRole: body.chainRole } : {}),
+    ...(body.autoChainMatch !== undefined ? { autoChainMatch: body.autoChainMatch ? 1 : 0 } : {}),
     ...(body.manualNodeIds !== undefined
       ? { manualNodeIdsJson: JSON.stringify(body.manualNodeIds) }
       : {}),

@@ -114,6 +114,8 @@ export const NodePoolDtoSchema = z.object({
   onlyQuality: z.boolean().default(false),
   regions: z.array(z.string()).default([]),
   excludeRegions: z.array(z.string()).default([]),
+  chainRole: z.enum(['normal', 'relay', 'landing']).default('normal'),
+  autoChainMatch: z.boolean().default(false),
   sortOrder: z.number().int().default(0),
   createdAt: z.number().int(),
   updatedAt: z.number().int(),
@@ -129,6 +131,8 @@ export const CreateNodePoolRequestSchema = z.object({
   onlyQuality: z.boolean().default(false),
   regions: z.array(z.string()).default([]),
   excludeRegions: z.array(z.string()).default([]),
+  chainRole: z.enum(['normal', 'relay', 'landing']).optional(),
+  autoChainMatch: z.boolean().optional(),
   sortOrder: z.number().int().default(0),
 });
 export type CreateNodePoolRequest = z.infer<typeof CreateNodePoolRequestSchema>;

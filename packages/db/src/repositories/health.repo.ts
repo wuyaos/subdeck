@@ -148,7 +148,7 @@ export function upsertNodeHealth(
         consecutiveFailures: sql`CASE WHEN excluded.alive = 1 THEN 0 ELSE ${nodeHealth.consecutiveFailures} + 1 END`,
         circuitOpenSince: sql`CASE WHEN excluded.alive = 1 THEN NULL WHEN ${nodeHealth.consecutiveFailures} + 1 >= ${threshold} THEN COALESCE(${nodeHealth.circuitOpenSince}, excluded.checked_at) ELSE ${nodeHealth.circuitOpenSince} END`,
         ewmaLatencyMs: sql`CASE WHEN excluded.alive = 1 AND excluded.latency_ms IS NOT NULL THEN CASE WHEN ${nodeHealth.ewmaLatencyMs} IS NULL OR ${nodeHealth.lastLatencyAt} IS NULL THEN excluded.latency_ms ELSE CAST(ROUND(${nodeHealth.ewmaLatencyMs} + (excluded.latency_ms - ${nodeHealth.ewmaLatencyMs}) * (MAX(0, excluded.checked_at - ${nodeHealth.lastLatencyAt}) * 1.0 / (MAX(0, excluded.checked_at - ${nodeHealth.lastLatencyAt}) + ${decayWindowMs}))) AS INTEGER) END ELSE ${nodeHealth.ewmaLatencyMs} END`,
-        lastLatencyAt: sql`CASE WHEN excluded.alive = 1 AND excluded.latency_ms IS NOT NULL THEN excluded.checked_at ELSE ${nodeHealth.lastLatencyAt} END`,
+        lastLatencyAt: sql`CASE WHEN excluded.alive = 1 AND excluded.latency_ms IS NOT NULL THEN MAX(COALESCE(${nodeHealth.lastLatencyAt}, 0), excluded.checked_at) ELSE ${nodeHealth.lastLatencyAt} END`,
       },
     });
 }

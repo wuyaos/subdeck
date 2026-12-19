@@ -163,3 +163,27 @@ describe('health.repo — circuit breaker & TD-EWMA latency', () => {
     expect(recovered?.lastLatencyAt).toBe(1_000 + 3_600_000);
   });
 });
+
+describe('health.repo — monotonic lastLatencyAt on out-of-order write', () => {
+  const runtimes: DbRuntime[] = [];
+  const open = (): DbRuntime => {
+    const runtime = createLocalDbRuntime({ dbPath: ':memory:' });
+    runtimes.push(runtime);
+    return runtime;
+  };
+
+  afterEach(() => {
+    while (runtimes.length > 0) {
+      runtimes.pop()?.close?.();
+    }
+  });
+
+  it('never regresses lastLatencyAt when an older checkedAt arrives late', async () => {
+    const rt = open();
+    await upsertNodeHealth(rt, health('mono', { alive: true, latencyMs: 120, checkedAt: 5_000 }));
+    await upsertNodeHealth(rt, health('mono', { alive: true, latencyMs: 300, checkedAt: 2_000 }));
+    const row = (await loadNodeHealthMap(rt)).get('mono');
+    expect(row?.lastLatencyAt).toBe(5_000);
+    expect(row?.ewmaLatencyMs).toBe(120);
+  });
+});

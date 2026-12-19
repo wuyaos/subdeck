@@ -290,3 +290,10 @@ describe('parsers — socks5h and plain-text static residential proxies', () => 
     expect(invalid.nodes).toHaveLength(0);
   });
 });
+
+describe('parsers — strict IPv6 rejection', () => {
+  it('rejects malformed bracketed IPv6 addresses like [:] or [::::]', () => {
+    const res = parseSubscription('[:]:8080\n[::::]:8080');
+    expect(res.nodes).toHaveLength(0);
+  });
+});

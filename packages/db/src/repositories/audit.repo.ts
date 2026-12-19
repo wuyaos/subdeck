@@ -80,15 +80,19 @@ export function deleteAllAuditLogs(runtime: DbRuntime): DbStatement {
  * (safe for both local SQLite and Cloudflare D1's 100-bind-parameter limit).
  */
 export async function pruneExpiredAuditLogs(runtime: DbRuntime, beforeMs: number): Promise<number> {
-  const stale = await runtime.db
-    .select({ id: auditLogs.id })
-    .from(auditLogs)
-    .where(lte(auditLogs.createdAt, beforeMs));
-  if (stale.length === 0) return 0;
   const CHUNK_SIZE = 80;
-  for (let i = 0; i < stale.length; i += CHUNK_SIZE) {
-    const ids = stale.slice(i, i + CHUNK_SIZE).map((r) => r.id);
+  let deleted = 0;
+  while (true) {
+    const batch = await runtime.db
+      .select({ id: auditLogs.id })
+      .from(auditLogs)
+      .where(lte(auditLogs.createdAt, beforeMs))
+      .limit(CHUNK_SIZE);
+    if (batch.length === 0) break;
+    const ids = batch.map((r) => r.id);
     await runtime.db.delete(auditLogs).where(inArray(auditLogs.id, ids));
+    deleted += ids.length;
+    if (batch.length < CHUNK_SIZE) break;
   }
-  return stale.length;
+  return deleted;
 }

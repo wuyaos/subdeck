@@ -8,6 +8,8 @@ export interface ProbeQueueOptions {
    * normal-priority tasks are waiting, dequeue 1 normal-priority task (default 9 => 10% share).
    */
   highStreakLimit?: number;
+  /** Max total pending items across high + normal queues (default 2000). */
+  maxQueueSize?: number;
 }
 
 interface QueuedTask<T> {
@@ -28,6 +30,7 @@ interface QueuedTask<T> {
 export class ProbeQueue {
   private readonly maxConcurrency: number;
   private readonly highStreakLimit: number;
+  private readonly maxQueueSize: number;
   private readonly highQueue: QueuedTask<unknown>[] = [];
   private readonly normalQueue: QueuedTask<unknown>[] = [];
   private readonly byKey = new Map<string, QueuedTask<unknown>>();
@@ -37,6 +40,7 @@ export class ProbeQueue {
   constructor(options: ProbeQueueOptions = {}) {
     this.maxConcurrency = Math.max(1, Math.floor(options.maxConcurrency ?? 1));
     this.highStreakLimit = Math.max(1, Math.floor(options.highStreakLimit ?? 9));
+    this.maxQueueSize = Math.max(1, Math.floor(options.maxQueueSize ?? 2000));
   }
 
   get size(): number {
@@ -69,6 +73,9 @@ export class ProbeQueue {
         }
       }
     } else {
+      if (this.size >= this.maxQueueSize) {
+        return Promise.reject(new Error(`Probe queue full (max ${this.maxQueueSize})`));
+      }
       let resolveFn!: (value: T) => void;
       let rejectFn!: (err: unknown) => void;
       const promise = new Promise<T>((resolve, reject) => {

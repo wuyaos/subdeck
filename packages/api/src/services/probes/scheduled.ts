@@ -1,4 +1,4 @@
-import { pruneExpiredIpCache, pruneStaleNodeHealth } from '@subdeck/db';
+import { pruneExpiredAuditLogs, pruneExpiredIpCache, pruneStaleNodeHealth } from '@subdeck/db';
 import { getProbePluginCatalogEntry } from '@subdeck/shared';
 import type { AppDeps } from '../../types';
 import { scheduleAlertEvaluation } from '../alerts/dispatch';
@@ -116,6 +116,8 @@ export async function runScheduledHealthProbe(
     const { skippedDirtyWrite } = await persistProbeResults(deps.dbRuntime, results, {
       executedPluginIds: effectivePluginIds,
       isPartial: Boolean(dimensionFilter),
+      circuitBreakerThreshold: config.circuitBreakerThreshold,
+      latencyDecayWindowMs: config.latencyDecayWindowMs,
     });
 
     let prunedOrphans = 0;
@@ -136,6 +138,16 @@ export async function runScheduledHealthProbe(
       // ignore: ip_cache 清理失败不应导致本次探测审计失败
     }
 
+    let prunedAuditLogs = 0;
+    try {
+      prunedAuditLogs = await pruneExpiredAuditLogs(
+        deps.dbRuntime,
+        Date.now() - 30 * 24 * 60 * 60_000,
+      );
+    } catch {
+      // ignore: 审计日志清理失败不应影响主流程
+    }
+
     await writeAuditLog(deps.dbRuntime, {
       category: 'probe',
       action: abortCtrl.signal.aborted ? 'probe.scheduled.aborted' : 'probe.scheduled.done',
@@ -146,6 +158,7 @@ export async function runScheduledHealthProbe(
         skippedDirtyWrite,
         prunedOrphans,
         prunedIpCache,
+        prunedAuditLogs,
       },
     });
 

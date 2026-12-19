@@ -349,3 +349,93 @@ describe('autoChainMatch — same-region relay/landing synthesis', () => {
     expect(expanded.isolatedLandingNodeIds.has('land-jp')).toBe(true);
   });
 });
+
+describe('autoChainMatch — UDP protocol compatibility & ID collision avoidance', () => {
+  it('separates UDP landings from incompatible HTTP relays and avoids existing group IDs', () => {
+    const nodes: ProxyNode[] = [
+      {
+        id: 'relay-http',
+        name: 'HK HTTP Relay',
+        protocol: 'http',
+        server: 'http-relay.example.com',
+        port: 8080,
+        meta: {
+          sourceId: 's1',
+          sourceName: 'R',
+          isManual: false,
+          detectedRegion: 'HK',
+          chainRole: 'relay',
+        },
+      },
+      {
+        id: 'relay-trojan',
+        name: 'HK Trojan Relay',
+        protocol: 'trojan',
+        server: 'trojan-relay.example.com',
+        port: 443,
+        password: 'pw',
+        meta: {
+          sourceId: 's1',
+          sourceName: 'R',
+          isManual: false,
+          detectedRegion: 'HK',
+          chainRole: 'relay',
+        },
+      },
+      {
+        id: 'land-tcp',
+        name: 'HK VMess',
+        protocol: 'vmess',
+        server: 'land-tcp.example.com',
+        port: 443,
+        uuid: '11111111-1111-1111-1111-111111111111',
+        meta: {
+          sourceId: 's2',
+          sourceName: 'L',
+          isManual: true,
+          detectedRegion: 'HK',
+          chainRole: 'landing',
+        },
+      },
+      {
+        id: 'land-udp',
+        name: 'HK Hy2',
+        protocol: 'hysteria2',
+        server: 'land-udp.example.com',
+        port: 443,
+        password: 'pw',
+        meta: {
+          sourceId: 's2',
+          sourceName: 'L',
+          isManual: true,
+          detectedRegion: 'HK',
+          chainRole: 'landing',
+        },
+      },
+    ];
+
+    const expanded = expandRelayGroups(
+      {
+        version: 1,
+        name: 'test',
+        groups: [{ id: 'auto-relay-hk', name: 'Existing', type: 'select', members: [] }],
+        rules: [],
+        relayGroups: [],
+      } as unknown as TemplateIRv1,
+      nodes,
+      undefined,
+      { autoChainMatch: true },
+    );
+
+    // TCP bucket avoids colliding with existing 'auto-relay-hk' -> gets 'auto-relay-hk-2'
+    const tcpEntry = expanded.effectiveGroups.find((g) => g.id === 'auto-relay-hk-2');
+    expect(tcpEntry?.members).toEqual([
+      { kind: 'node', nodeId: 'relay-http' },
+      { kind: 'node', nodeId: 'relay-trojan' },
+    ]);
+
+    // UDP bucket excludes HTTP relay -> only 'relay-trojan'
+    const udpEntry = expanded.effectiveGroups.find((g) => g.id === 'auto-relay-hk-udp');
+    expect(udpEntry?.members).toEqual([{ kind: 'node', nodeId: 'relay-trojan' }]);
+  });
+});

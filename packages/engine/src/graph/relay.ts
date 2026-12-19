@@ -67,6 +67,7 @@ export function synthesizeAutoRelayGroups(
   manualRelays: readonly RelayGroupSpec[],
   survivingNodes: readonly ProxyNode[],
   nodeHealthMap?: ReadonlyMap<string, NodeHealthDto>,
+  existingIds: ReadonlySet<string> = new Set(),
 ): RelayGroupSpec[] {
   const relayNodes = survivingNodes.filter((n) => n.meta?.chainRole === 'relay');
   const landingNodes = survivingNodes.filter((n) => n.meta?.chainRole === 'landing');
@@ -100,33 +101,67 @@ export function synthesizeAutoRelayGroups(
     relaysByRegion.set(reg, list);
   }
 
-  const landingsByBucket = new Map<string, { relays: ProxyNode[]; landings: ProxyNode[] }>();
+  // Bucket by (region | GLOBAL) + protocol-family ('udp' vs 'tcp') so UDP-only landings
+  // (hysteria2/tuic/wireguard) never share a bucket with incompatible HTTP relays.
+  const landingsByBucket = new Map<
+    string,
+    { regionLabel: string; needsUdp: boolean; relays: ProxyNode[]; landings: ProxyNode[] }
+  >();
   for (const landing of remainingLandings) {
     const reg = resolveNodeRegionCode(landing, nodeHealthMap);
+    const needsUdp =
+      landing.protocol === 'hysteria2' ||
+      landing.protocol === 'tuic' ||
+      landing.protocol === 'wireguard';
     const sameRegionRelays = (relaysByRegion.get(reg) ?? []).filter((r) =>
       isRelayCompatibleWithLanding(r, landing),
     );
-    const bucketKey = sameRegionRelays.length > 0 ? reg : 'GLOBAL';
+    const regionKey = sameRegionRelays.length > 0 ? reg : 'GLOBAL';
     const candidateRelays =
       sameRegionRelays.length > 0
         ? sameRegionRelays
         : relayNodes.filter((r) => isRelayCompatibleWithLanding(r, landing));
     if (candidateRelays.length === 0) continue;
 
+    const bucketKey = `${regionKey}:${needsUdp ? 'udp' : 'tcp'}`;
     const existing = landingsByBucket.get(bucketKey);
     if (existing) {
       existing.landings.push(landing);
     } else {
-      landingsByBucket.set(bucketKey, { relays: candidateRelays, landings: [landing] });
+      landingsByBucket.set(bucketKey, {
+        regionLabel: regionKey === 'GLOBAL' ? '全局' : regionKey,
+        needsUdp,
+        relays: candidateRelays,
+        landings: [landing],
+      });
     }
   }
 
+  const usedIds = new Set<string>(existingIds);
+  const allocateId = (baseId: string): string => {
+    let candidate = baseId;
+    let suffix = 2;
+    while (usedIds.has(candidate) || usedIds.has(getRelayExitGroupId(candidate))) {
+      candidate = `${baseId}-${suffix}`;
+      suffix += 1;
+    }
+    usedIds.add(candidate);
+    usedIds.add(getRelayExitGroupId(candidate));
+    return candidate;
+  };
+
   const synthetic: RelayGroupSpec[] = [];
-  for (const [bucketKey, { relays, landings }] of landingsByBucket.entries()) {
-    const label = bucketKey === 'GLOBAL' ? '全局' : bucketKey;
+  for (const [
+    bucketKey,
+    { regionLabel, needsUdp, relays, landings },
+  ] of landingsByBucket.entries()) {
+    const regionPart = (bucketKey.split(':')[0] ?? 'global').toLowerCase();
+    const baseId = needsUdp ? `auto-relay-${regionPart}-udp` : `auto-relay-${regionPart}`;
+    const id = allocateId(baseId);
+    const suffix = needsUdp ? ' (UDP)' : '';
     synthetic.push({
-      id: `auto-relay-${bucketKey.toLowerCase()}`,
-      name: `自动中转 · ${label}`,
+      id,
+      name: `自动中转 · ${regionLabel}${suffix}`,
       type: 'url-test',
       enabled: true,
       relayMembers: relays.map((n) => ({ kind: 'node', nodeId: n.id })),
@@ -144,9 +179,13 @@ export function expandRelayGroups(
   options: ExpandRelayOptions = {},
 ): ExpandedRelayData {
   const manualRelays = ir.relayGroups ?? [];
+  const existingIds = new Set<string>([
+    ...ir.groups.map((g) => g.id),
+    ...manualRelays.flatMap((r) => [r.id, getRelayExitGroupId(r.id)]),
+  ]);
   const autoRelays =
     options.autoChainMatch && survivingNodes && survivingNodes.length > 0
-      ? synthesizeAutoRelayGroups(manualRelays, survivingNodes, nodeHealthMap)
+      ? synthesizeAutoRelayGroups(manualRelays, survivingNodes, nodeHealthMap, existingIds)
       : [];
   const relayGroups = [...manualRelays, ...autoRelays];
   const metaByGroupId = new Map<string, GroupEditorMeta>();

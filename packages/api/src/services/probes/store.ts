@@ -88,6 +88,8 @@ export async function persistProbeResults(
   options: {
     executedPluginIds: readonly string[];
     isPartial?: boolean;
+    circuitBreakerThreshold?: number;
+    latencyDecayWindowMs?: number;
   },
 ): Promise<{ written: number; skippedDirtyWrite: boolean }> {
   if (results.length === 0) return { written: 0, skippedDirtyWrite: false };
@@ -95,8 +97,12 @@ export async function persistProbeResults(
   const ranAllDefaults = DEFAULT_PROBE_PLUGIN_IDS.every((id) => executedSet.has(id));
   const shouldMerge = Boolean(options.isPartial) && !ranAllDefaults;
 
+  const upsertOpts = {
+    circuitBreakerThreshold: options.circuitBreakerThreshold,
+    latencyDecayWindowMs: options.latencyDecayWindowMs,
+  };
   if (!shouldMerge) {
-    return upsertNodeHealthBatchRepo(dbRuntime, results);
+    return upsertNodeHealthBatchRepo(dbRuntime, results, upsertOpts);
   }
 
   const prevMap = await loadNodeHealthMapRepo(dbRuntime);
@@ -114,7 +120,7 @@ export async function persistProbeResults(
       checks: { ...prev.checks, ...item.checks },
     };
   });
-  return upsertNodeHealthBatchRepo(dbRuntime, merged);
+  return upsertNodeHealthBatchRepo(dbRuntime, merged, upsertOpts);
 }
 
 export function buildSourceScorecards(

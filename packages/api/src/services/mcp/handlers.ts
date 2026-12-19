@@ -351,6 +351,8 @@ export async function executeMcpTool(
           excludeRegions: Array.isArray(args.excludeRegions)
             ? (args.excludeRegions as string[])
             : [],
+          chainRole: (args.chainRole as 'normal' | 'relay' | 'landing' | undefined) ?? 'normal',
+          autoChainMatch: Boolean(args.autoChainMatch ?? false),
           sortOrder: 0,
         });
       }

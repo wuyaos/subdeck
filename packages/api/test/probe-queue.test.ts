@@ -73,3 +73,24 @@ describe('ProbeQueue — dual-priority, anti-starvation, dedup & isolated abort'
     expect(runCount).toBe(1);
   });
 });
+
+describe('ProbeQueue — maxQueueSize guard', () => {
+  it('rejects new tasks when pending queue reaches maxQueueSize', async () => {
+    const queue = new ProbeQueue({ maxConcurrency: 1, maxQueueSize: 1 });
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+
+    const p1 = queue.enqueue('k1', 'high', async () => {
+      await gate;
+      return 1;
+    });
+    const p2 = queue.enqueue('k2', 'normal', async () => 2);
+    await expect(queue.enqueue('k3', 'normal', async () => 3)).rejects.toThrow(/Probe queue full/);
+
+    release();
+    await expect(p1).resolves.toBe(1);
+    await expect(p2).resolves.toBe(2);
+  });
+});

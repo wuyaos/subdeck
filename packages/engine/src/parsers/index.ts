@@ -75,7 +75,14 @@ function isValidIpv4(host: string): boolean {
 }
 
 function isValidIpv6Bracketed(host: string): boolean {
-  return /^[0-9a-fA-F:]+$/.test(host) && host.includes(':');
+  if (!host || !/^[0-9a-fA-F:]+$/.test(host) || !host.includes(':')) return false;
+  if (!/[0-9a-fA-F]/.test(host)) return false;
+  const doubleColonCount = (host.match(/::/g) ?? []).length;
+  if (doubleColonCount > 1 || host.includes(':::')) return false;
+  const groups = host.split(':').filter((g) => g.length > 0);
+  if (doubleColonCount === 0 && groups.length !== 8) return false;
+  if (doubleColonCount === 1 && groups.length > 7) return false;
+  return groups.every((g) => /^[0-9a-fA-F]{1,4}$/.test(g));
 }
 
 function parsePlainProxyLine(rawLine: string, nodeId: string): ProxyNode | null {
@@ -155,7 +162,8 @@ function parsePlainProxyLines(
     }
   }
 
-  if (nodes.length === 0) return null;
+  // Avoid misclassifying arbitrary text containing a stray IP:PORT line.
+  if (nodes.length === 0 || nodes.length < Math.ceil(lines.length / 2)) return null;
   return { nodes, warnings };
 }
 
@@ -205,16 +213,6 @@ export function parseSubscription(input: string, sourceMeta?: ParseSourceMeta): 
     };
   }
 
-  // 3b. Plain-text static proxy list (IP:PORT or IP:PORT:USER:PASS, IPv4 / [IPv6])
-  const plainRes = parsePlainProxyLines(trimmed, idPrefix);
-  if (plainRes) {
-    return {
-      format: 'uri-list',
-      nodes: attachMeta(plainRes.nodes, sourceMeta),
-      warnings: plainRes.warnings,
-    };
-  }
-
   // 4. Base64-encoded payload (URI list, Clash YAML, or Sing-box JSON)
   const decoded = decodeBase64Utf8(trimmed);
   if (decoded) {
@@ -255,6 +253,16 @@ export function parseSubscription(input: string, sourceMeta?: ParseSourceMeta): 
         warnings: decPlain.warnings,
       };
     }
+  }
+
+  // 5. Plain-text static proxy list (IP:PORT or IP:PORT:USER:PASS, IPv4 / [IPv6])
+  const plainRes = parsePlainProxyLines(trimmed, idPrefix);
+  if (plainRes) {
+    return {
+      format: 'uri-list',
+      nodes: attachMeta(plainRes.nodes, sourceMeta),
+      warnings: plainRes.warnings,
+    };
   }
 
   // Fallback Clash YAML attempt (e.g. if comments preceded `proxies:`)

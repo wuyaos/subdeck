@@ -10,6 +10,7 @@ export { resolveAlertProvider, sendAlertToProvider } from './services/alerts/pro
 export { gatherNodesForCompile } from './services/compile';
 export { listNodeHealth } from './services/probes/health-view';
 export { createDbIpCachePort } from './services/probes/ip-cache';
+export { type ProbePriority, ProbeQueue, type ProbeQueueOptions } from './services/probes/queue';
 export type { ScheduledProbeDeps, ScheduledProbeRunResult } from './services/probes/scheduled';
 export { runScheduledHealthProbe } from './services/probes/scheduled';
 export {
